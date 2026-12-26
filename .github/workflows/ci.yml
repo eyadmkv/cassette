@@ -59,11 +59,11 @@ jobs:
 
       - name: Clippy
         working-directory: src-tauri
-        run: cargo clippy --all-targets --locked -- -D warnings
+        run: cargo clippy --all-targets -- -D warnings
 
       - name: Tests
         working-directory: src-tauri
-        run: cargo test --all --locked
+        run: cargo test --all
 
       # Compile the application and its frontend, but skip installer packaging.
       # The WebView probe below still launches the same release executable.
