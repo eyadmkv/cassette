@@ -20,6 +20,8 @@ export type ApiErrorKind =
   | "rate-limit"
   | "network"
   | "not-found"
+  | "permission"
+  | "forbidden"
   | "unknown";
 
 export class SpotifyApiError extends Error {
@@ -178,7 +180,7 @@ export function createApi(options: {
     }
   };
 
-  const failure = (response: Response, path: string): SpotifyApiError => {
+  const failure = (response: Response, path: string, payload: unknown): SpotifyApiError => {
     if (response.status === 401) {
       return new SpotifyApiError(
         "Your Spotify session has expired. Connect again in Settings.",
@@ -187,9 +189,31 @@ export function createApi(options: {
       );
     }
     if (response.status === 403) {
+      const outer = payload && typeof payload === "object" ? (payload as Record<string, unknown>) : {};
+      const detail = outer.error && typeof outer.error === "object"
+        ? (outer.error as Record<string, unknown>)
+        : outer;
+      const reason = typeof detail.reason === "string" ? detail.reason : "";
+      const message = typeof detail.message === "string" ? detail.message : "";
+      const diagnostic = `${reason} ${message}`.toLowerCase();
+
+      if (diagnostic.includes("scope") || diagnostic.includes("permission")) {
+        return new SpotifyApiError(
+          "Spotify denied this request because Cassette does not have the required permission. Reconnect in Settings and approve the requested access.",
+          "permission",
+          403,
+        );
+      }
+      if (diagnostic.includes("premium") || reason.toLowerCase() === "premium_required") {
+        return new SpotifyApiError(
+          "Spotify Premium is required for this playback action on the account currently in use.",
+          "premium",
+          403,
+        );
+      }
       return new SpotifyApiError(
-        "Spotify refused this. Playback needs Spotify Premium, and some items cannot be played by other apps.",
-        "premium",
+        "Spotify denied this request. Check that the account can access this item and that the current Spotify access tier allows this endpoint.",
+        "forbidden",
         403,
       );
     }
@@ -229,7 +253,17 @@ export function createApi(options: {
       return parse(response);
     }
 
-    const error = failure(response, path);
+    const errorText = await response.text().catch(() => "");
+    throwIfAborted(signal);
+    let errorPayload: unknown = null;
+    if (errorText) {
+      try {
+        errorPayload = JSON.parse(errorText) as unknown;
+      } catch {
+        errorPayload = null;
+      }
+    }
+    const error = failure(response, path, errorPayload);
     if (response.status === 401 && attempt === 0) {
       return request(path, init, 1, true, true, signal);
     }
