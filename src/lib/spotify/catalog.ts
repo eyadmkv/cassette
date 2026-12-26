@@ -3,6 +3,7 @@
  * this module for a typed page, so a payload change is handled in one place.
  */
 import { query, type Api } from "./api";
+import { cursorPage, offsetPage, readPaged, type CollectionPage } from "../collection";
 import {
   pageOf,
   toAlbum,
@@ -13,6 +14,7 @@ import {
   type Album,
   type Artist,
   type Page,
+
   type Playlist,
 } from "./types";
 import type { Track } from "../playback";
@@ -30,18 +32,23 @@ const API_TYPE: Record<SearchKind, string> = {
   playlists: "playlist",
 };
 
+
 const tracksOf = (raw: unknown, offset = 0): Page<Track> =>
   pageOf(raw, (entry) => toTrack(entry), offset);
 
-/** Spotify wraps each playlist entry in `{ item }`; older payloads used `{ track }`. */
-const entriesOf = (raw: unknown, offset = 0): Page<Track> =>
-  pageOf(raw, (entry) => toTrack(unwrapEntry(entry)), offset);
+/** A page of a library or detail collection, with where the next one starts. */
+const collection = <T>(
+  body: unknown,
+  map: (entry: unknown) => T | null,
+  offset: number,
+): CollectionPage<T> => offsetPage(body, pageOf(body, map).items, offset, PAGE_SIZE);
 
 export function createCatalog(api: Api) {
   const search = async (
     kind: SearchKind,
     term: string,
     offset = 0,
+
     signal?: AbortSignal,
   ): Promise<unknown> => {
     const trimmed = term.trim();
@@ -58,6 +65,7 @@ export function createCatalog(api: Api) {
     return body?.[kind] ?? null;
   };
 
+
   return {
     searchTracks: async (term: string, offset = 0, signal?: AbortSignal) =>
       tracksOf(await search("tracks", term, offset, signal), offset),
@@ -70,16 +78,18 @@ export function createCatalog(api: Api) {
 
     album: async (id: string, signal?: AbortSignal): Promise<Album | null> =>
       toAlbum(await api.get(`/albums/${id}`, signal)),
-    albumTracks: async (id: string, offset = 0, signal?: AbortSignal): Promise<Page<Track>> =>
-      tracksOf(
+    albumTracks: async (id: string, offset = 0, signal?: AbortSignal) =>
+      collection(
         await api.get(`/albums/${id}/tracks${query({ limit: PAGE_SIZE, offset })}`, signal),
+        (entry) => toTrack(entry),
+
         offset,
       ),
 
     artist: async (id: string, signal?: AbortSignal): Promise<Artist | null> =>
       toArtist(await api.get(`/artists/${id}`, signal)),
-    artistAlbums: async (id: string, offset = 0, signal?: AbortSignal): Promise<Page<Album>> =>
-      pageOf(
+    artistAlbums: async (id: string, offset = 0, signal?: AbortSignal) =>
+      collection(
         await api.get(
           `/artists/${id}/albums${query({ include_groups: "album,single", limit: PAGE_SIZE, offset })}`,
           signal,
@@ -89,6 +99,7 @@ export function createCatalog(api: Api) {
       ),
 
     playlist: async (id: string, signal?: AbortSignal): Promise<Playlist | null> =>
+
       toPlaylist(await api.get(`/playlists/${id}`, signal)),
 
     /**
@@ -96,14 +107,16 @@ export function createCatalog(api: Api) {
      * and replaced by `GET /playlists/{id}/items`, so there is nothing to fall
      * back to.
      */
-    playlistTracks: async (id: string, offset = 0, signal?: AbortSignal): Promise<Page<Track>> =>
-      entriesOf(
+    playlistTracks: async (id: string, offset = 0, signal?: AbortSignal) =>
+      collection(
         await api.get(`/playlists/${id}/items${query({ limit: PAGE_SIZE, offset })}`, signal),
+        (entry) => toTrack(unwrapEntry(entry)),
         offset,
       ),
 
-    savedAlbums: async (offset = 0, signal?: AbortSignal): Promise<Page<Album>> =>
-      pageOf(
+    savedAlbums: async (offset = 0, signal?: AbortSignal) =>
+      collection(
+
         await api.get(`/me/albums${query({ limit: PAGE_SIZE, offset })}`, signal),
         (entry) =>
           toAlbum(
@@ -114,26 +127,30 @@ export function createCatalog(api: Api) {
         offset,
       ),
 
-    playlists: async (offset = 0, signal?: AbortSignal): Promise<Page<Playlist>> =>
-      pageOf(
+    playlists: async (offset = 0, signal?: AbortSignal) =>
+      collection(
         await api.get(`/me/playlists${query({ limit: PAGE_SIZE, offset })}`, signal),
         toPlaylist,
         offset,
       ),
 
-    followedArtists: async (offset = 0, signal?: AbortSignal): Promise<Page<Artist>> => {
+
+    /** This endpoint has no offset. It continues from the `after` cursor. */
+    followedArtists: async (after?: string, signal?: AbortSignal) => {
       const body = (await api.get(
-        `/me/following${query({ type: "artist", limit: PAGE_SIZE, offset })}`,
+        `/me/following${query({ type: "artist", limit: PAGE_SIZE, after })}`,
         signal,
       )) as { artists?: unknown } | null;
-      return pageOf(body?.artists ?? null, toArtist, offset);
+      const artists = readPaged(body?.artists);
+      return cursorPage(artists, pageOf(artists, toArtist).items);
     },
 
-    likedTracks: async (offset = 0, signal?: AbortSignal): Promise<Page<Track>> =>
-      pageOf(
+    likedTracks: async (offset = 0, signal?: AbortSignal) =>
+      collection(
         await api.get(`/me/tracks${query({ limit: PAGE_SIZE, offset })}`, signal),
         (entry) =>
           toTrack(
+
             entry && typeof entry === "object" && "track" in entry
               ? (entry as { track: unknown }).track
               : entry,
@@ -150,6 +167,7 @@ export function createCatalog(api: Api) {
     recentlyPlayed: async (signal?: AbortSignal): Promise<Page<Track>> =>
       pageOf(
         await api.get(`/me/player/recently-played${query({ limit: 20 })}`, signal),
+
         (entry) =>
           toTrack(
             entry && typeof entry === "object" && "track" in entry
