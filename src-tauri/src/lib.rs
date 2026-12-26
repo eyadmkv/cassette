@@ -90,6 +90,33 @@ fn soloist_get_state(
     supervisor.get_snapshot()
 }
 
+#[tauri::command]
+fn soloist_is_configured(app: tauri::AppHandle) -> Result<bool, String> {
+    Ok(secure::soloist_key_read(&app)?.is_some())
+}
+
+#[tauri::command]
+fn soloist_start(
+    app: tauri::AppHandle,
+    supervisor: tauri::State<'_, soloist_runtime::Supervisor>,
+) -> Result<(), String> {
+    if secure::soloist_key_read(&app)?.is_none() {
+        return Err("Soloist key not configured".to_string());
+    }
+    supervisor.start(app);
+    Ok(())
+}
+
+#[tauri::command]
+fn soloist_stop(
+    app: tauri::AppHandle,
+    supervisor: tauri::State<'_, soloist_runtime::Supervisor>,
+) {
+    supervisor.shutdown();
+    supervisor.set_stopped_state(&app);
+}
+
+
 /// Send one validated Soloist WebSocket operation through the native connection.
 #[tauri::command]
 fn soloist_send(
@@ -427,6 +454,9 @@ pub fn run() {
             soloist_key_set,
             soloist_key_clear,
             soloist_get_state,
+            soloist_is_configured,
+            soloist_start,
+            soloist_stop,
             soloist_send,
             soloist_executable_path_set,
             soloist_resolve_executable,
