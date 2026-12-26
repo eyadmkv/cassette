@@ -36,6 +36,41 @@ struct Loopback {
     cancel: Mutex<Option<Arc<AtomicBool>>>,
 }
 
+#[derive(Default)]
+struct SoloistState {
+    snapshot: Mutex<serde_json::Value>,
+}
+
+fn soloist_snapshot(connection: &str, message: Option<&str>) -> serde_json::Value {
+    serde_json::json!({
+        "connection": connection,
+        "activeDevice": null,
+        "pending": false,
+        "playing": false,
+        "track": null,
+        "positionMs": 0,
+        "durationMs": 0,
+        "volume": 1.0,
+        "shuffle": false,
+        "repeat": "off",
+        "message": message
+    })
+}
+
+fn publish_soloist_state(
+    app: &tauri::AppHandle,
+    state: &SoloistState,
+    snapshot: serde_json::Value,
+) -> Result<(), String> {
+    let mut current = state
+        .snapshot
+        .lock()
+        .map_err(|_| "Cassette could not update Soloist connection state.".to_string())?;
+    *current = snapshot.clone();
+    app.emit("soloist://state", snapshot)
+        .map_err(|e| format!("Cassette could not publish Soloist connection state: {e}"))
+}
+
 // ---------------------------------------------------------------------------
 // Credential storage
 // ---------------------------------------------------------------------------
@@ -61,13 +96,35 @@ fn secure_clear(app: tauri::AppHandle) -> Result<(), String> {
 /// Save the user's Soloist API key in native credential storage.
 /// The secret is never returned to the WebView.
 #[tauri::command]
-fn soloist_key_set(app: tauri::AppHandle, value: String) -> Result<(), String> {
-    secure::soloist_key_write(&app, &value)
+fn soloist_key_set(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, SoloistState>,
+    value: String,
+) -> Result<(), String> {
+    secure::soloist_key_write(&app, &value)?;
+    publish_soloist_state(&app, &state, soloist_snapshot("signed-out", None))
 }
 
 #[tauri::command]
-fn soloist_key_clear(app: tauri::AppHandle) -> Result<(), String> {
-    secure::soloist_key_clear(&app)
+fn soloist_key_clear(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, SoloistState>,
+) -> Result<(), String> {
+    secure::soloist_key_clear(&app)?;
+    publish_soloist_state(
+        &app,
+        &state,
+        soloist_snapshot("error", Some("Soloist key not configured")),
+    )
+}
+
+#[tauri::command]
+fn soloist_get_state(state: tauri::State<'_, SoloistState>) -> Result<serde_json::Value, String> {
+    state
+        .snapshot
+        .lock()
+        .map(|snapshot| snapshot.clone())
+        .map_err(|_| "Cassette could not read Soloist connection state.".to_string())
 }
 
 #[tauri::command]
@@ -364,6 +421,23 @@ fn probe_result(app: tauri::AppHandle, payload: String) -> Result<(), String> {
 pub fn run() {
     let builder = tauri::Builder::default()
         .manage(Loopback::default())
+        .manage(SoloistState::default())
+        .setup(|app| {
+            let snapshot = match secure::soloist_key_read(app.handle()) {
+                Ok(Some(_)) => soloist_snapshot("signed-out", None),
+                Ok(None) => {
+                    soloist_snapshot("error", Some("Soloist key not configured"))
+                }
+                Err(message) => soloist_snapshot("error", Some(&message)),
+            };
+            let state = app.state::<SoloistState>();
+            *state
+                .snapshot
+                .lock()
+                .map_err(|_| "Cassette could not initialize Soloist connection state.")? = snapshot.clone();
+            app.emit("soloist://state", snapshot)?;
+            Ok(())
+        })
         .plugin(tauri_plugin_process::init());
 
     // The updater exists only on desktop, and its key is the one thing that must never
@@ -379,6 +453,7 @@ pub fn run() {
             soloist_key_set,
             soloist_key_clear,
             soloist_resolve_executable,
+            soloist_get_state,
             open_external,
             oauth_start,
             oauth_cancel,
