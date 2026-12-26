@@ -88,10 +88,8 @@ export function Setup({
           {local || message || (value && !valid ? "A Client ID is 32 letters and numbers." : "")}
         </p>
         <p className="caveat">
-          <strong>Your Spotify account needs Premium.</strong> The Web Playback SDK only streams for
-          Premium accounts, and Spotify also requires Premium on the account that owns the developer
-          app. On Free, Cassette will connect and then refuse to play, which is Spotify's rule, not a
-          Cassette bug.
+          <strong>Spotify's access requirements apply.</strong> The developer app owner needs Premium.
+          Cassette reports any account or playback restrictions when you connect.
         </p>
       </div>
 
