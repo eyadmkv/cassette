@@ -222,6 +222,23 @@ fn kill_child_for(inner: &Inner, generation: u64) {
     }
 }
 
+fn poll_child_exit(inner: &Inner, generation: u64) -> Result<Option<Option<i32>>, String> {
+    let mut slot = inner
+        .child
+        .lock()
+        .map_err(|_| "Cassette could not inspect the Soloist process.".to_string())?;
+    let Some((owner, child)) = slot.as_mut() else {
+        return Ok(None);
+    };
+    if *owner != generation {
+        return Ok(None);
+    }
+    child
+        .try_wait()
+        .map(|status| status.map(|status| status.code()))
+        .map_err(|error| format!("Cassette could not monitor Soloist: {error}"))
+}
+
 fn take_child_exit(inner: &Inner, generation: u64) -> Result<Option<Option<i32>>, String> {
     let mut slot = inner
         .child
@@ -254,7 +271,7 @@ fn monitor_child(
 ) {
     thread::spawn(move || {
         while session_running.load(Ordering::SeqCst) && is_current(&inner, generation) {
-            match take_child_exit(&inner, generation) {
+            match poll_child_exit(&inner, generation) {
                 Ok(Some(code)) => {
                     if let Ok(mut exit_status) = inner.exit_status.lock() {
                         *exit_status = Some((generation, code));
@@ -752,7 +769,7 @@ fn read_message(
             length = u16::from_be_bytes(extended) as u64;
         } else if length == 127 {
             let mut extended = [0u8; 8];
-            stream.read_exact(&mut extended)?;
+            stream.read_exact(&mut extended).map_err(|error| error.to_string())?;
             length = u64::from_be_bytes(extended);
         }
 
@@ -804,7 +821,7 @@ fn read_message(
                 .ok_or_else(|| "Soloist sent an empty WebSocket message.".to_string())?;
             return String::from_utf8(bytes)
                 .map(Some)
-                 .map_err(|_| "Soloist sent a non-UTF-8 WebSocket message.".to_string());
+                .map_err(|_| "Soloist sent a non-UTF-8 WebSocket message.".to_string());
         }
     }
 }
