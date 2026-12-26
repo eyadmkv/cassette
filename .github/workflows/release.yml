@@ -1,7 +1,5 @@
 name: Windows release
 
-# Nothing is built here. The installer that the Checks workflow built, and that was
-# tested by hand, is found, verified, signed for the updater and drafted as it is.
 on:
   push:
     tags: ["v*"]
@@ -11,68 +9,144 @@ permissions:
   actions: read
 
 jobs:
-  promote:
-    name: Promote the tested installer
+  verify:
+    name: Require successful push checks
     runs-on: ubuntu-latest
-
+    outputs:
+      source_commit: ${{ steps.source.outputs.source_commit }}
+      source_tree: ${{ steps.source.outputs.source_tree }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
+      - name: Verify the tagged commit passed Checks on push
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          commit="$(git rev-parse HEAD)"
+          tree="$(git rev-parse "HEAD^{tree}")"
+          run_id="$(gh run list --workflow ci.yml --commit "$commit" --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
+          if [ -z "$run_id" ]; then
+            echo "No successful Checks push run exists for tagged commit $commit." >&2
+            exit 1
+          fi
+          echo "source_commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "source_tree=$tree" >> "$GITHUB_OUTPUT"
+          echo "Verified successful Checks run $run_id for $commit (tree $tree)."
+
+  build:
+    name: Build tag-only Windows installers
+    needs: verify
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          shared-key: cassette-windows-x64
+          key: ${{ hashFiles('src-tauri/Cargo.lock') }}
+          add-rust-environment-hash-key: true
+          cache-targets: true
+          cache-workspace-crates: true
 
-      # A release is the tagged commit or, after a merge commit, a parent with an
-      # identical tree. Only push runs count: a pull_request run builds a synthetic commit.
-      - name: Find and download the tested artifact
+      - name: Install dependencies
+        run: npm ci
+
+      # Installer and updater signing are deliberately confined to tag builds.
+      # This CI config builds NSIS/MSI installers without trying to sign them.
+      - name: Build the Windows x64 installers
+        run: npm run tauri build -- --config src-tauri/tauri.ci.conf.json
+
+      - name: Record installer provenance
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release | Out-Null
+          $files = Get-ChildItem -Recurse src-tauri/target/release/bundle -Include *.exe, *.msi
+          if (-not $files) { throw "No Windows installer was produced." }
+          $entries = foreach ($f in $files) {
+            $hash = (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLower()
+            Copy-Item $f.FullName (Join-Path release $f.Name)
+            [pscustomobject]@{
+              file   = $f.Name
+              bytes  = $f.Length
+              sha256 = $hash
+            }
+          }
+          $manifest = [pscustomobject]@{
+            source_commit = "${{ needs.verify.outputs.source_commit }}"
+            source_tree   = "${{ needs.verify.outputs.source_tree }}"
+            source_ref    = "${{ github.ref_name }}"
+            run_id        = "${{ github.run_id }}"
+            built_at      = (Get-Date).ToUniversalTime().ToString("o")
+            files         = $entries
+          }
+          $manifest | ConvertTo-Json -Depth 5 | Set-Content release/manifest.json
+          Get-Content release/manifest.json
+          "### Installer provenance" | Out-File -Append -FilePath $env:GITHUB_STEP_SUMMARY
+          "source commit: ${{ needs.verify.outputs.source_commit }}" | Out-File -Append -FilePath $env:GITHUB_STEP_SUMMARY
+          "source tree:   ${{ needs.verify.outputs.source_tree }}" | Out-File -Append -FilePath $env:GITHUB_STEP_SUMMARY
+          $entries | ForEach-Object { "$($_.file) — $($_.bytes) bytes — sha256 $($_.sha256)" } | Out-File -Append -FilePath $env:GITHUB_STEP_SUMMARY
+
+      - name: Upload the installers and manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: cassette-windows-x64-${{ github.sha }}
+          path: release/*
+          if-no-files-found: error
+          retention-days: 30
+
+  draft:
+    name: Sign updater and draft release
+    needs: [verify, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Download tag-built installers
+        uses: actions/download-artifact@v4
+        with:
+          name: cassette-windows-x64-${{ github.sha }}
+          path: release
+
+      - name: Verify tag, source and checksums
         env:
-          GH_TOKEN: ${{ github.token }}
-
+          SOURCE_COMMIT: ${{ needs.verify.outputs.source_commit }}
+          SOURCE_TREE: ${{ needs.verify.outputs.source_tree }}
         run: |
           set -euo pipefail
-          tree=$(git rev-parse "HEAD^{tree}")
-          read -r -a parents <<< "$(git log -1 --format=%P HEAD)"
-          candidates=()
-          for ((i=${#parents[@]}-1; i>0; i--)); do
-            if [ "$(git rev-parse "${parents[$i]}^{tree}")" = "$tree" ]; then candidates+=("${parents[$i]}"); fi
-          done
-          candidates+=("$(git rev-parse HEAD)")
-
-          for commit in "${candidates[@]}"; do
-            run=$(gh run list --workflow ci.yml --commit "$commit" --event push --status success \
-              --limit 1 --json databaseId --jq '.[0].databaseId // empty')
-            [ -n "$run" ] || continue
-            gh run download "$run" --name "cassette-windows-x64-$commit" --dir release
-            echo "SOURCE_COMMIT=$commit" >> "$GITHUB_ENV"
-
-            echo "SOURCE_TREE=$tree" >> "$GITHUB_ENV"
-            exit 0
-          done
-          echo "No successful Checks artifact exists for the tagged source (missing or expired)." >&2
-          exit 1
-
-      - name: Verify commit, tree and checksums
-        run: |
-          set -euo pipefail
-          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
-          [ "$GITHUB_REF_NAME" = "v$version" ] || { echo "Tag $GITHUB_REF_NAME does not match version $version" >&2; exit 1; }
-          setup=$(node scripts/verify-provenance.mjs release "$SOURCE_COMMIT" "$SOURCE_TREE" "$version")
+          version="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          [ "$GITHUB_REF_NAME" = "v$version" ] || {
+            echo "Tag $GITHUB_REF_NAME does not match version $version" >&2
+            exit 1
+          }
+          setup="$(node scripts/verify-provenance.mjs release "$SOURCE_COMMIT" "$SOURCE_TREE" "$version")"
           echo "SETUP=$setup" >> "$GITHUB_ENV"
           echo "VERSION=$version" >> "$GITHUB_ENV"
 
-      # Signing writes a .sig beside the file and leaves the installer's bytes alone.
-
-      - name: Sign for the updater and write latest.json
+      - name: Sign the installer and create latest.json
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] || { echo "TAURI_SIGNING_PRIVATE_KEY is not set" >&2; exit 1; }
+          [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] || {
+            echo "TAURI_SIGNING_PRIVATE_KEY is not set" >&2
+            exit 1
+          }
           npx tauri signer sign "release/$SETUP"
           node -e '
             const fs = require("node:fs");
@@ -82,15 +156,12 @@ jobs:
               notes: `Cassette ${VERSION}. See the release notes on this page for what changed.`,
               pub_date: new Date().toISOString(),
               platforms: { "windows-x86_64": {
-
                 signature: fs.readFileSync(`release/${SETUP}.sig`, "utf8").trim(),
                 url: `https://github.com/${repo}/releases/download/${tag}/${SETUP}`,
               } },
             }, null, 2));
           '
 
-      # A draft only. Publishing stays a human decision while the Spotify policy
-      # questions in docs/SPOTIFY_INTEGRATION.md are open.
       - name: Draft the release
         uses: softprops/action-gh-release@v2
         with:
@@ -99,11 +170,9 @@ jobs:
           generate_release_notes: true
           fail_on_unmatched_files: true
           body: |
-
-            These installers are the files built by the Checks workflow from commit
-            ${{ env.SOURCE_COMMIT }} (tree ${{ env.SOURCE_TREE }}). They were not rebuilt.
-            manifest.json lists their sizes and SHA-256 hashes.
-
-            Playback has not been verified by the maintainers: it needs a Spotify
-            Premium account on Windows. See docs/SPOTIFY_INTEGRATION.md section 9.
+            These installers were built on the tagged source commit
+            ${{ needs.verify.outputs.source_commit }}
+            (tree ${{ needs.verify.outputs.source_tree }}), after the Checks workflow
+            completed successfully for that commit. manifest.json records installer
+            sizes and SHA-256 hashes. Playback still requires manual Windows verification.
           files: release/*
