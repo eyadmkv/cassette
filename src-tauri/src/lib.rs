@@ -21,7 +21,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use tauri::Emitter;
+use tauri::{Emitter, Manager};
 
 /// How long the loopback listener waits for Spotify before giving up.
 const CALLBACK_TIMEOUT: Duration = Duration::from_secs(300);
@@ -149,8 +149,6 @@ fn soloist_resolve_executable(
     app: tauri::AppHandle,
     configured_path: Option<String>,
 ) -> Result<String, String> {
-    use tauri::Manager;
-
     let app_data_dir = app
         .path()
         .app_data_dir()
