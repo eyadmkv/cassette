@@ -13,7 +13,7 @@ export const getClientId = () => {
 };
 export const setClientId = (id: string) => localStorage.setItem("spotifyClientId", id);
 export const redirect = "http://127.0.0.1:1420/";
-const scope = "user-read-playback-state user-modify-playback-state user-read-recently-played user-top-read user-library-read user-follow-read playlist-read-private playlist-read-collaborative";
+const scope = "streaming user-read-email user-read-private user-read-playback-state user-modify-playback-state user-read-recently-played user-top-read user-library-read user-follow-read playlist-read-private playlist-read-collaborative";
 const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const random = () => b64(crypto.getRandomValues(new Uint8Array(48)));
 
@@ -53,13 +53,31 @@ const toTrack = (t: any, album = t.album): Track => ({
 });
 
 export function createSpotify(token: string, onError: (message: string) => void) {
+  // Web Playback SDK: makes Cassette a Spotify Connect device, so the Spotify app can stay closed.
+  let deviceId = "";
+  let sdk: any;
+  const w = window as any;
+  w.onSpotifyWebPlaybackSDKReady = () => {
+    sdk = new w.Spotify.Player({ name: "Cassette", getOAuthToken: (cb: (t: string) => void) => cb(token), volume: 0.8 });
+    sdk.addListener("ready", (d: { device_id: string }) => { deviceId = d.device_id; });
+    sdk.addListener("not_ready", () => { deviceId = ""; });
+    for (const type of ["initialization_error", "authentication_error", "account_error", "playback_error"]) {
+      sdk.addListener(type, (e: { message: string }) => onError(`Cassette’s own player failed: ${e.message}`));
+    }
+    void sdk.connect();
+  };
+  const script = document.createElement("script");
+  script.src = "https://sdk.scdn.co/spotify-player.js";
+  script.onerror = () => onError("Couldn’t load Spotify’s player. Check your connection.");
+  document.head.append(script);
+
   async function api(path: string, method = "GET", body?: unknown): Promise<any> {
     const res = await fetch("https://api.spotify.com/v1" + path, {
       method, headers: { Authorization: `Bearer ${token}` }, body: body ? JSON.stringify(body) : undefined,
     });
     if (!res.ok) {
       const message = res.status === 401 ? "Your Spotify session expired. Connect again."
-        : res.status === 404 && path.startsWith("/me/player") ? "Open Spotify on a device, play anything once, then try again."
+        : res.status === 404 && path.startsWith("/me/player") ? "Cassette’s player isn’t ready yet. Wait a few seconds and try again."
         : res.status === 403 ? "Spotify refused this. Check Premium, and that you own or collaborate on the playlist."
         : res.status === 429 ? "Spotify is limiting requests. Wait a moment." : `Spotify error ${res.status}.`;
       onError(message);
@@ -99,10 +117,19 @@ export function createSpotify(token: string, onError: (message: string) => void)
     const p = await api("/me/player");
     state = { ...state, playing: Boolean(p?.is_playing), progressMs: p?.progress_ms ?? 0, shuffle: Boolean(p?.shuffle_state),
       repeat: ({ context: "all", track: "one" } as Record<string, Repeat>)[p?.repeat_state] ?? "off",
-      track: p?.item?.type === "track" ? toTrack(p.item) : null };
+      // Keep the last tape in the deck when no device is active.
+      track: p?.item?.type === "track" ? toTrack(p.item) : p ? null : state.track };
     listeners.forEach((l) => l(state));
   };
   const command = async (path: string, method = "PUT", body?: unknown) => {
+    if (path === "/play") {
+      void sdk?.activateElement();
+      const current = await api("/me/player");
+      if (!current?.device && deviceId) {
+        path += `?device_id=${deviceId}`;
+        if (!body && state.track) body = { uris: [state.track.id], position_ms: state.progressMs };
+      }
+    }
     await api("/me/player" + path, method, body);
     window.setTimeout(() => void refresh(), 500);
   };

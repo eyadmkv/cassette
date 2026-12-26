@@ -50,6 +50,38 @@ function Tracks({ load, id, currentId, onPlay, onQueue }: Omit<Props, "view" | "
   );
 }
 
+type Play = Omit<Props, "view" | "library">;
+
+function Playlist({ shelf, ...play }: Play & { shelf: Shelf }) {
+  const { data, error } = useLoad(shelf.load, shelf.id);
+  const start = (list: Track[]) => play.onPlay(list[0].id, list);
+  const shuffle = (list: Track[]) => {
+    const mixed = [...list];
+    for (let i = mixed.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [mixed[i], mixed[j]] = [mixed[j], mixed[i]];
+    }
+    start(mixed);
+  };
+  const cover = shelf.image ?? data?.[0]?.artworkUrl;
+  return (
+    <div className="playlist">
+      <aside>
+        {cover && <img src={cover} alt="" />}
+        <h2 dir="auto">{shelf.name}</h2>
+        <p>{data ? `${data.length} tracks` : "Loading…"}</p>
+        <div className="row">
+          <button className="key primary" disabled={!data?.length} onClick={() => data && start(data)}>Play</button>
+          <button className="key" disabled={!data?.length} onClick={() => data && shuffle(data)}>Shuffle</button>
+        </div>
+      </aside>
+      <div>
+        {error ? <p role="alert">{error}</p> : <Tracks {...play} id={shelf.id} load={async () => data ?? []} key={data ? "ready" : "wait"} />}
+      </div>
+    </div>
+  );
+}
+
 function Shelves({ load, id, onOpen }: { load: () => Promise<Shelf[]>; id: string; onOpen: (s: Shelf) => void }) {
   const { data, error } = useLoad(load, id);
   if (error) return <p role="alert">{error}</p>;
@@ -87,9 +119,8 @@ export function Browse({ view, library, ...play }: Props) {
   } else if (open) {
     body = (
       <>
-        <button className="text" onClick={() => setOpen(null)}>Back to library</button>
-        <h2>{open.name}</h2>
-        <Tracks {...play} id={open.id} load={open.load} />
+        <button className="key" onClick={() => setOpen(null)}>Back to library</button>
+        <Playlist {...play} shelf={open} />
       </>
     );
   } else {

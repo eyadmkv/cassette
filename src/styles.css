@@ -132,3 +132,19 @@ nav button:active, nav button[aria-current] { transform: translateY(3px); box-sh
   header::after, .view, .tapes > *, .tape .tape-reels i, .page > p { animation: none !important; }
   nav button { transition: none; }
 }
+
+/* Coloured shells, screws and head opening */
+.tape { position: relative; background: radial-gradient(circle at 8px 8px, #e9ebec 0 2px, transparent 3px), radial-gradient(circle at calc(100% - 8px) 8px, #e9ebec 0 2px, transparent 3px), linear-gradient(160deg, color-mix(in srgb, var(--ink) 85%, #fff), color-mix(in srgb, var(--ink) 60%, #000)); padding: 14px 12px 24px; }
+.tape::after { content: ""; position: absolute; left: 20%; right: 20%; bottom: 0; height: 18px; background: radial-gradient(circle, #0e1012 0 4px, transparent 5px) center / 33.3% 100%, #00000040; clip-path: polygon(8% 0, 92% 0, 100% 100%, 0 100%); }
+.tape-label { border-top: 4px solid var(--ink); }
+
+/* Playlist page: cover and controls stay beside the tapes */
+.page { max-width: 1240px; }
+.playlist { display: grid; grid-template-columns: 260px 1fr; gap: 32px; margin-top: 24px; align-items: start; }
+.playlist aside { position: sticky; top: 16px; animation: screen-in 280ms ease-out; }
+.playlist aside img { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; border-radius: 4px; box-shadow: 0 10px 20px #00000040; }
+.playlist aside h2 { margin: 16px 0 0; font-size: 26px; font-stretch: 110%; }
+.playlist aside p { margin-bottom: 16px; }
+.playlist .row .key { flex: 1; height: 48px; font-weight: 700; }
+@media (max-width: 1000px) { .playlist { grid-template-columns: 200px 1fr; gap: 20px; } }
+@media (prefers-reduced-motion: reduce) { .playlist aside { animation: none; } }
