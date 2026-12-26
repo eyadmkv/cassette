@@ -420,7 +420,7 @@ pub fn run() {
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
 
-    builder
+    let app = builder
         .invoke_handler(tauri::generate_handler![
             secure_get,
             secure_set,
