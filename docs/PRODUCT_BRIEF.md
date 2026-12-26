@@ -1,49 +1,48 @@
 # Product Brief
 
-## One-line definition
+## What Cassette is
 
-**Cassette is a Windows desktop music player that turns listening to Spotify into the feeling of putting a favorite mixtape into a beautifully made cassette deck.**
+Cassette is a Windows desktop music player that connects to Spotify and presents the listening session through a cassette-deck interface.
 
-## The idea
+The current player is built around a cassette with a printed label, two reels, a tape window, and transport controls. The label shows the current track. The reels move with playback. Search, Explore, Library, and detail pages provide access to the user's Spotify catalogue.
 
-The desktop is full of music clients that treat music as rows, thumbnails, and controls. Cassette gives the act of listening a physical centre: a cassette with a printed label, two visible reels, a tape window, and a small set of deliberate transport controls.
+## Product character
 
-The cassette is a live representation of the current track or listening session. Its label carries the track identity. Its reels respond to actual playback state. The surrounding application gives users access to their music without competing with the deck.
+The interface takes its visual language from aluminium hi-fi equipment, smoked plastic, printed labels, and mechanical controls. It should feel considered and tactile while remaining clear and responsive as desktop software.
 
-## Desired feeling
+## Principles
 
-- Warm, personal, and slightly nostalgic.
-- Designed with the restraint of a well-made object.
-- Tactile without becoming difficult to use.
-- Quiet enough for the music to remain the focus.
-- Modern in responsiveness, accessibility, and reliability.
-
-## Product principles
-
-1. **The deck is the product's signature.** The cassette should be memorable and carefully crafted, not a decorative thumbnail.
-2. **Music comes first.** Artwork and track information support listening. They should not create a feed or social-content experience.
-3. **Physical metaphors must remain useful.** A knob, switch, or transport button needs a clear function and accessible alternative.
-4. **Motion reflects reality.** Reels move when the player is playing, settle when paused, and respond to track changes.
-5. **A personal library feels curated.** Mixtapes should feel like collections with names, artwork, notes, and a deliberate order.
-6. **The desktop app should feel native.** It should have predictable window behavior, keyboard shortcuts, system media integration, and sensible resource use.
-7. **Be honest about connection state.** Disconnected, loading, restricted, and error states must be explicit.
-8. **Original, legally safe design.** Take broad inspiration from analog hardware, but create original forms, labels, icons, and layout.
+1. **The cassette is the centre of Now Playing.** Its shape, typography, and details should carry the identity of the application.
+2. **Playback state must be real.** The display and animation follow the playback provider's confirmed state.
+3. **Controls should behave predictably.** A physical reference does not excuse ambiguous controls or inaccessible interactions.
+4. **Browsing stays practical.** Search and library pages should make it easy to find and play music.
+5. **Keep the interface focused.** Avoid social feeds, recommendation streams, and decorative panels that compete with the player.
+6. **Respect the desktop.** Keep startup, navigation, keyboard interaction, resource use, and window sizing in mind.
+7. **Be clear about limitations.** Connection, authorization, account requirements, and unsupported actions should be explained accurately.
+8. **Use original design work.** Take broad inspiration from cassette decks without copying a manufacturer's product, branding, or graphics.
 
 ## Audience
 
-People who listen to music on a Windows PC, care about the atmosphere of their tools, and enjoy collecting or curating music. The initial implementation is optimized for an individual desktop listener.
+People who listen to Spotify on a Windows PC and want a dedicated desktop player with a distinctive visual identity.
 
-## Platform
+## Platform and service
 
-- Initial platform: Windows 10/11 desktop.
-- Initial music service: Spotify, subject to its current developer access and product terms.
-- Initial player requirement: Spotify Premium if the selected playback implementation uses the Web Playback SDK.
-- Future platform expansion is possible, but Windows quality comes first.
+- Windows 10 and Windows 11, x64.
+- Spotify through the Web API and Web Playback SDK.
+- Spotify Premium is required for Web Playback SDK streaming.
+- Access to Spotify's developer platform is subject to the current account tier, API limits, Developer Terms, and Developer Policy.
 
-## What Cassette is not
+## Current product scope
 
-- A Spotify replacement or music streaming service.
-- A social network, recommendation feed, or podcast application.
-- A general-purpose audio workstation.
-- A pixel-perfect recreation of any existing cassette player or competing application.
-- A wrapper that claims to play music while only animating a mock cassette.
+The application includes Now Playing, Explore, Search, Library, album pages, artist pages, playlist pages, and Settings.
+
+Windows media keys, system tray integration, dark theme, window-state persistence, and a dedicated Mixtapes destination remain future work.
+
+## What Cassette does not do
+
+- Host or distribute music.
+- Download Spotify audio.
+- Replace a Spotify subscription.
+- Provide social networking, chat, or public profiles.
+- Claim playback when no real Spotify session is active.
+- Recreate a particular manufacturer's cassette deck.

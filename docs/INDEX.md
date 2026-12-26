@@ -1,36 +1,33 @@
-# Cassette Documentation
+# Documentation
 
-This folder contains the product definition and implementation handoff. Start at the root `CLAUDE.md` when using Claude Code.
+This directory contains the product requirements, design specifications, architecture, integration notes, and development instructions for Cassette.
 
-## Read in this order
+## Documents
 
-| Order | Document | Purpose |
-|---:|---|---|
-| 1 | [Product brief](PRODUCT_BRIEF.md) | What Cassette is and the experience it should create |
-| 2 | [PRD](PRD.md) | Goals, users, functional requirements, priorities, and acceptance criteria |
-| 3 | [Design direction](DESIGN_DIRECTION.md) | Visual concept, materials, hierarchy, and motion character |
-| 4 | [Design system](DESIGN_SYSTEM.md) | Color, typography, spacing, shape, components, and accessibility |
-| 5 | [Screen specifications](SCREEN_SPECIFICATIONS.md) | Intended content and states for each screen |
-| 6 | [Interaction specification](INTERACTION_SPEC.md) | Playback, reel motion, controls, and feedback behavior |
-| 7 | [User flows](USER_FLOWS.md) | Core task paths |
-| 8 | [Architecture](architecture.md) | Frontend, Rust, Tauri, provider boundaries, and state ownership |
-| 9 | [Technical decisions](TECHNICAL_DECISIONS.md) | Why the stack and architecture were selected |
-| 10 | [Spotify integration](SPOTIFY_INTEGRATION.md) | Authentication, playback, Premium, compliance gates |
-| 11 | [Development guide](DEVELOPMENT.md) | Local setup and verification commands |
-| 12 | [Asset guide](ASSET_GUIDE.md) | SVG, fonts, artwork, icons, and licenses |
-| 13 | [Quality checklist](QUALITY_CHECKLIST.md) | Definition of done and release review |
-| 14 | [Roadmap](roadmap.md) | Implementation phases |
+| Document | Contents |
+|---|---|
+| [Product brief](PRODUCT_BRIEF.md) | Product idea, audience, and principles |
+| [PRD](PRD.md) | Scope, requirements, and release criteria |
+| [Design direction](DESIGN_DIRECTION.md) | Visual language, materials, and layout |
+| [Design system](DESIGN_SYSTEM.md) | Colors, typography, spacing, and components |
+| [Screen specifications](SCREEN_SPECIFICATIONS.md) | Current screens and planned screen behavior |
+| [Interaction specification](INTERACTION_SPEC.md) | Playback, controls, navigation, and accessibility |
+| [User flows](USER_FLOWS.md) | Setup, sign-in, playback, search, and library tasks |
+| [Architecture](architecture.md) | Application layers and code organization |
+| [Technical decisions](TECHNICAL_DECISIONS.md) | Recorded technology and integration decisions |
+| [Spotify integration](SPOTIFY_INTEGRATION.md) | OAuth, playback, API access, and platform restrictions |
+| [Development](DEVELOPMENT.md) | Local commands, CI, and release process |
+| [Asset guide](ASSET_GUIDE.md) | Fonts, artwork, icons, and other assets |
+| [Quality checklist](QUALITY_CHECKLIST.md) | Checks for features and releases |
+| [Roadmap](roadmap.md) | Completed work and remaining tasks |
 
-## Source of truth
+## Sources of truth
 
-- The PRD owns product scope and feature requirements.
-- Design Direction and Design System own visual decisions.
-- Screen Specifications and Interaction Specification own intended UI behavior.
-- Architecture and Technical Decisions own code boundaries.
-- Spotify Integration owns service-specific constraints, subject to current official Spotify terms.
-- Roadmap tracks progress. Update it when implementation changes.
-- README is the public-facing overview and must describe the actual implementation accurately.
+- Product scope and requirements belong in the PRD.
+- Visual decisions belong in Design Direction and Design System.
+- Screen content and interaction behavior belong in the screen and interaction specifications.
+- Runtime boundaries belong in Architecture.
+- Spotify-specific behavior and restrictions belong in Spotify Integration.
+- Current implementation status belongs in the Roadmap and README.
 
-## Working rule
-
-When implementation changes a requirement or design decision, update the relevant document in the same change. Do not let the documentation describe a feature that is only mocked.
+Keep these documents aligned with the application. When a feature or technical decision changes, update the relevant documentation in the same change.

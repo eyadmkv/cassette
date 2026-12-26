@@ -1,96 +1,69 @@
 # Design Direction
 
-## 1. Creative brief
+## Concept
 
-Design Cassette as a modern Windows music application whose visual language comes from the physical cassette deck. The central object should feel designed, proportioned, and tangible. The surrounding software should be calm and understated.
+Cassette is a Windows music player whose main screen takes its visual cues from a physical cassette deck. The cassette is the focal point: a smoked shell, a paper label, a tape window, two reels, and a small set of transport controls.
 
-The desired result is nostalgic without looking dated, detailed without looking cluttered, and tactile without sacrificing usability.
+The interface should have the clarity of a desktop application and the character of a piece of audio hardware. The details should support the object and the current playback state.
 
-## 2. The visual idea
+## Visual language
 
-The Now Playing screen is organized around a large cassette object:
-- A molded shell with believable thickness and a restrained edge highlight.
-- A printed paper label with track title, artist, side, and small-format details.
-- A recessed tape window with two reels and visible tape.
-- A small number of physical-style transport controls.
-- A separate, quiet information area for album art, album details, and connection state.
+The current direction is an aluminium hi-fi deck.
 
-The cassette should occupy the visual centre of the screen. It should be large enough to reward attention but leave space for the playback information and controls.
+- Cool brushed aluminium for the application background.
+- Smoked charcoal plastic for the cassette shell and recessed areas.
+- An off-white label with strong, clean typography.
+- Red and blue label bands as the main graphic accents.
+- Warm amber readouts for small metadata where needed.
 
-## 3. Material language
+The current implementation uses these principal colors:
 
-**Superseded:** the warm ivory, beige and serif direction was rejected. Use the aluminium hi-fi palette in the Design System.
+| Element | Color |
+|---|---|
+| App background | #C5C9CC |
+| Main surface | #E9EBEC |
+| Inset surface | #959CA3 |
+| Main text | #15171A |
+| Secondary text | #3D434A |
+| Red accent | #C8321F |
+| Blue label band | #1D49B8 |
+| Cassette shell | #41464D to #1C1F23 |
+| Cassette label | #F7F8F8 |
+| Tape window | #292C29 |
 
-Use a limited material palette:
-- Warm ivory and aged paper for the main surface and tape label.
-- Muted beige and warm grey for the cassette shell.
-- Charcoal for the tape window and recessed details.
-- Rust or faded burnt orange for the main action and selected states.
-- Soft olive/green can appear sparingly in status details.
+## Cassette construction
 
-Surface treatments should be restrained:
-- Layered fills to suggest molded plastic.
-- Thin inset borders and small edge highlights.
-- Soft contact shadows rather than large floating shadows.
-- Paper label texture only if it remains subtle at normal scale.
-- Slightly imperfect printed alignment may add character, but typography must stay crisp.
+The main cassette is drawn as SVG. It is built from separate shapes for the outer shell, label, window, reels, tape path, screws, and lower mechanism.
 
-Avoid generic glass panels, excessive blur, glossy gradients, random grain overlays, heavy drop shadows, skeuomorphic knobs that obscure their function, and neon synthwave colors.
+Keep track title and artist as live text. Do not bake them into a raster asset. The reel geometry should make the tape look plausible as it moves from one hub to the other.
 
-## 4. Layout and hierarchy
+Album artwork belongs in the supporting track information and library views. Keep its original proportions and use a neutral fallback when Spotify does not return artwork.
 
-### Application shell
-- Persistent left navigation with a simple brand mark and primary destinations.
-- Main content canvas with a small breadcrumb or contextual heading.
-- Connection and account status placed predictably.
-- Avoid stacking cards inside cards.
+## Typography
 
-### Now Playing
-1. Quiet top bar.
-2. Page title and short context.
-3. Large cassette deck.
-4. Transport controls and progress.
-5. Supporting track information and artwork.
-6. Optional queue or next-up area only when it adds value.
+The application currently uses Archivo, bundled locally as a variable WOFF2 font. It is used throughout the interface, including the cassette label and small readouts.
 
-### Library
-Use a readable collection layout with artwork and editorial spacing. Avoid copying Spotify's exact layout. The user's playlists should be recognizable as mixtapes where appropriate, while retaining their real identity and order.
+Keep typography compact and clear. Use weight, size, and spacing to establish hierarchy instead of adding several typefaces. Preserve the bundled font's OFL notice.
 
-## 5. Typography
+## Layout
 
-Use a deliberate three-role system:
-- **Display/editorial:** a warm serif such as Playfair Display or a comparable locally bundled family for large track titles and page headings.
-- **Interface:** a highly readable sans-serif such as DM Sans for navigation, controls, and body text.
-- **Machine/readout:** a monospaced face such as DM Mono for deck markings, timestamps, format labels, and small metadata.
+- Reference window: 1280 × 800.
+- Minimum design target: 900 × 640.
+- Keep the cassette and transport controls visible together.
+- Use the top navigation for Now Playing, Explore, Search, Library, and Settings.
+- Let library and detail pages use the available width for artwork and track lists.
+- At narrower widths, reduce secondary information before shrinking the cassette or clipping controls.
 
-Do not use the display face for long paragraphs or dense controls. Avoid using mono for normal body copy.
+## Motion
 
-Prefer bundled fonts for predictable rendering and offline availability. If external font loading is temporarily used during prototyping, provide local/system fallbacks and do not block first paint.
+Reel rotation is tied to confirmed playback state. Paused or disconnected playback leaves the reels still. Track changes update the printed label with a short transition.
 
-## 6. Density and proportion
+Keep interface transitions brief. Avoid motion that does not communicate an action or state. Respect the reduced-motion preference by disabling continuous reel rotation and non-essential transitions.
 
-- Start from a 1280 × 800 desktop canvas.
-- Support a minimum app window of 900 × 640.
-- Keep primary controls visible without scrolling at the target size.
-- At narrow widths, reduce side information before shrinking the cassette beyond legibility.
-- Never let the reel animation or decorative artwork push core controls below the fold.
+## Design constraints
 
-## 7. Motion character
-
-Motion should be quiet and mechanical:
-- Reels rotate continuously only during confirmed playback.
-- Paused reels stop cleanly.
-- Track changes update the label with a short, restrained transition.
-- Buttons have concise press feedback.
-- Screen navigation should be subtle and quick.
-- No bounce-heavy motion, elastic overshoot, parallax, or looping decoration unrelated to playback.
-
-Respect `prefers-reduced-motion`. In reduced-motion mode, remove continuous rotation and use a static playback indicator.
-
-## 8. Originality and references
-
-Use physical cassette decks as a broad reference for materials, proportions, labels, and transport concepts. Create original artwork, branding, cassette geometry, and controls. Do not trace a manufacturer's distinctive industrial design, logo, typography, or product graphics.
-
-## 9. Quality bar
-
-The result should look like a considered desktop product that could plausibly ship. Every small detail must support hierarchy, state, usability, or material realism. If an effect exists only to make a screenshot look busy, remove it.
+- Keep the cassette recognizable at normal desktop sizes.
+- Use physical details to explain the object, not to obscure controls.
+- Maintain keyboard focus indicators and accessible names.
+- Keep text readable against metallic and dark surfaces.
+- Create original cassette geometry and branding. Do not reproduce a manufacturer's distinctive product design or logos.

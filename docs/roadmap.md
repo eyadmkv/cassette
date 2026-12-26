@@ -1,70 +1,45 @@
 # Roadmap
 
-This file is the canonical roadmap. Priorities are directional. Work should be split into small vertical slices and validated in the Windows desktop runtime.
+## Implemented
 
-## Phase 0 - Foundation and design prototype
+- Tauri 2 desktop shell with a React and TypeScript interface.
+- Cassette Now Playing screen and SVG cassette.
+- First-run setup for a user-supplied Spotify Client ID.
+- Authorization Code with PKCE and a loopback callback.
+- Access-token refresh and Windows DPAPI storage for the refresh token.
+- Web Playback SDK player registered as Cassette's own Spotify Connect device.
+- Playback controls, progress, volume, shuffle, and repeat.
+- Search across tracks, artists, albums, and playlists.
+- Result filters, local sorting, and pagination.
+- Explore, Library, and album, artist, and playlist pages.
+- Settings for connection, disconnect, and local reset.
+- Frontend and Rust tests, CI checks, and Windows installer packaging.
 
-- [x] Tauri 2 + React + TypeScript scaffold.
-- [x] Initial Cassette Now Playing prototype.
-- [x] Demo track switching and play/pause state.
-- [x] Initial playback provider contract.
-- [x] Product, architecture, design, and AI handoff documentation.
-- [ ] Refine cassette geometry and responsive layout.
-- [ ] Add real component boundaries and design tokens.
-- [x] Add a local demo provider that implements the playback contract.
-- [ ] Validate clean Windows install and packaged build.
+Implementation does not mean every Spotify flow has been verified with a real account. See the next section.
 
-## Phase 1 - Playback technical spike
+## Before a public release
 
-- [ ] Verify Spotify Developer Terms and app registration model.
-- [ ] Resolve the user-provided Client ID proposal with Spotify's current rules.
-- [ ] Prove Web Playback SDK compatibility inside Tauri's WebView2 runtime.
-- [ ] Prove Authorization Code with PKCE and callback handling.
-- [ ] Confirm Premium gating and Connect device behavior.
-- [ ] Confirm token storage and disconnect lifecycle.
-- [ ] Record a go/no-go decision before production integration.
+- [ ] Complete OAuth sign-in in the packaged Windows application.
+- [ ] Test audio output with a Spotify Premium account on Windows.
+- [ ] Test playback transfer, seek, volume, shuffle, repeat, and track changes with a real session.
+- [ ] Test install, launch, upgrade, and uninstall on a clean Windows machine.
+- [ ] Confirm the Spotify Personal-tier access limits and the intended distribution model.
+- [ ] Resolve the Developer Policy questions about visual synchronization and replacing Spotify's core experience.
+- [ ] Review the privacy information required for Spotify user data.
+- [ ] Change the tag workflow to attach the exact installer artifact produced by the reviewed CI run.
+- [ ] Decide whether to sign the Windows installer.
 
-## Phase 2 - Functional Now Playing
+## Later improvements
 
-- [ ] Real connection state.
-- [ ] Current track, artist, album, and artwork.
-- [ ] Confirmed playback state and reel synchronization.
-- [ ] Previous, play/pause, and next.
-- [ ] Progress and seeking where supported.
-- [ ] Error handling and recovery.
+- Windows media transport controls and media keys.
+- System tray integration.
+- Window position and size persistence.
+- Dark theme.
+- A dedicated Mixtapes destination.
+- Additional playback providers, if there is a clear need and a supported integration route.
 
-## Phase 3 - Library and mixtapes
+## Release rule
 
-- [ ] Saved tracks.
-- [ ] Albums.
-- [ ] Artists.
-- [ ] User playlists presented as mixtapes.
-- [ ] Playlist detail and ordered tracks.
-- [ ] Search.
+Do not publish a Spotify-connected release until the account requirements, API access tier, Developer Terms, Developer Policy, and any required written permissions have been reviewed.
 
-## Phase 4 - Windows integration and polish
-
-- [ ] Windows media transport controls.
-- [ ] Media keys.
-- [ ] Taskbar/tray behavior if useful.
-- [ ] Settings and preferences.
-- [ ] Light and dark themes.
-- [ ] Installer assets and application icon.
-- [ ] Release workflow and update strategy.
-
-## Release gate
-
-Do not ship public Spotify integration until the authorization model, access tier, Premium requirement, terms, and distribution permissions have been checked against current official Spotify documentation.
-
-
-## Status as of 2026-12-26
-
-Done: the desktop shell, the cassette interface bound to real playback state,
-PKCE sign-in with a loopback redirect and DPAPI storage, the SDK as Cassette's own
-device, multi-type search with local sorting, album/artist/playlist views, the
-library, settings, the test suite, CI, and Windows packaging.
-
-Not done, and deliberately not claimed: verification that audio plays, a real
-OAuth round trip in the packaged build, Windows media-key integration, tray
-behaviour, window state persistence, a dark theme, and an answer from Spotify on
-the two Developer Policy clauses in `SPOTIFY_INTEGRATION.md`.
+The source tree used for the manual test and the installer must match the reviewed CI source tree. The current release workflow rebuilds installers on tags, so it does not yet satisfy the exact-artifact requirement.
