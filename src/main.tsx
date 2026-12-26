@@ -13,7 +13,10 @@ import { probeResult, probeTarget } from "./lib/native";
 async function runProbe(): Promise<void> {
   const config = (robustness?: string): MediaKeySystemConfiguration[] => [
     {
-      initDataTypes: ["cmaf"],
+      // "cenc" is the ISO Common Encryption init-data type for audio/mp4.
+      // "cmaf" is a container name, not an init-data type: asking for it makes a
+      // capable key system answer "unsupported", which is what the first probe did.
+      initDataTypes: ["cenc"],
       audioCapabilities: [
         {
           contentType: 'audio/mp4; codecs="mp4a.40.2"',
