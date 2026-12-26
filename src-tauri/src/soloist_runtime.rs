@@ -1163,10 +1163,15 @@ fn sha1(input: &[u8]) -> [u8; 20] {
     let mut h3 = 0x10325476u32;
     let mut h4 = 0xC3D2E1F0u32;
 
-    for chunk in message.chunks_exact(64) {
+    let (blocks, remainder) = message.as_chunks::<64>();
+    debug_assert!(remainder.is_empty());
+
+    for chunk in blocks {
         let mut words = [0u32; 80];
-        for (index, word) in chunk.chunks_exact(4).enumerate() {
-            words[index] = u32::from_be_bytes([word[0], word[1], word[2], word[3]]);
+        let (byte_words, remainder) = chunk.as_chunks::<4>();
+        debug_assert!(remainder.is_empty());
+        for (index, word) in byte_words.iter().enumerate() {
+            words[index] = u32::from_be_bytes(*word);
         }
         for index in 16..80 {
             words[index] =
