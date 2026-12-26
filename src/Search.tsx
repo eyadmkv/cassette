@@ -5,6 +5,7 @@ import type { Track } from "./lib/playback";
 import type { Route } from "./App";
 import { TrackList } from "./TrackList";
 import { formatRelease, plural } from "./lib/format";
+import { isStale, mergePage } from "./lib/search-paging";
 import {
   coerceSort,
   sortLabel,
@@ -57,6 +58,12 @@ export function Search({
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
   const requestId = useRef(0);
+  // Mirrors the rendered results so a page that arrives later can be merged
+  // against what is actually on screen, not against a stale closure.
+  const resultsRef = useRef(results);
+  useEffect(() => {
+    resultsRef.current = results;
+  }, [results]);
 
   // Debounce typing. A slow earlier request is discarded by requestId, so a late
   // answer can never replace a newer one.
@@ -132,29 +139,44 @@ export function Search({
 
   const loadMore = useCallback(async () => {
     if (filter === "all" || loadingMore || !query) return;
-    const offset = results[filter].length;
+    const kind = filter;
+    const offset = resultsRef.current[kind].length;
     if (!offset) return;
+
+    // Take the guard at request time. A response that lands after the query or the
+    // filter has changed is dropped instead of being appended to newer results.
+    const id = ++requestId.current;
+    const askedFor = query;
+
+    const finish = <T extends { id: string }>(items: T[], page: { items: T[]; total: number }) => {
+      if (isStale(id, requestId.current)) return;
+      const merged = mergePage({ items, total: items.length, done: false }, page);
+      setResults((current) => ({ ...current, [kind]: merged.items }) as Results);
+      setTotals((values) => ({ ...values, [kind]: page.total }));
+    };
+
     setLoadingMore(true);
     try {
-      if (filter === "tracks") {
-        const page = await catalog.searchTracks(query, offset);
-        setResults((current) => ({ ...current, tracks: [...current.tracks, ...page.items] }));
-      } else if (filter === "artists") {
-        const page = await catalog.searchArtists(query, offset);
-        setResults((current) => ({ ...current, artists: [...current.artists, ...page.items] }));
-      } else if (filter === "albums") {
-        const page = await catalog.searchAlbums(query, offset);
-        setResults((current) => ({ ...current, albums: [...current.albums, ...page.items] }));
+      if (kind === "tracks") {
+        const page = await catalog.searchTracks(askedFor, offset);
+        finish(resultsRef.current.tracks, page);
+      } else if (kind === "artists") {
+        const page = await catalog.searchArtists(askedFor, offset);
+        finish(resultsRef.current.artists, page);
+      } else if (kind === "albums") {
+        const page = await catalog.searchAlbums(askedFor, offset);
+        finish(resultsRef.current.albums, page);
       } else {
-        const page = await catalog.searchPlaylists(query, offset);
-        setResults((current) => ({ ...current, playlists: [...current.playlists, ...page.items] }));
+        const page = await catalog.searchPlaylists(askedFor, offset);
+        finish(resultsRef.current.playlists, page);
       }
     } catch (cause) {
+      if (isStale(id, requestId.current)) return;
       setError(cause instanceof Error ? cause.message : "Search did not work.");
     } finally {
-      setLoadingMore(false);
+      if (!isStale(id, requestId.current)) setLoadingMore(false);
     }
-  }, [catalog, filter, loadingMore, query, results]);
+  }, [catalog, filter, loadingMore, query]);
 
   const kindForSort: SearchKind = filter === "all" ? "tracks" : filter;
   const activeSort = coerceSort(kindForSort, sort);
