@@ -24,11 +24,37 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self' https://sdk.scdn.co; frame-src https://sdk.scdn.co; img-src 'self' asset: http://asset.localhost data: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; connect-src ipc: http://ipc.localhost https://api.spotify.com https://accounts.spotify.com"
+      "csp": "default-src 'self'; script-src 'self' https://sdk.scdn.co; frame-src https://sdk.scdn.co; worker-src 'self' blob:; img-src 'self' data: https://i.scdn.co https://mosaic.scdn.co https://*.scdn.co https://image-cdn-ak.spotifycdn.com https://image-cdn-fa.spotifycdn.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost https://api.spotify.com https://accounts.spotify.com https://*.scdn.co wss://dealer.spotify.com wss://*.spotify.com; media-src 'self' blob: https://*.scdn.co"
     }
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "msi"]
+    "targets": [
+      "nsis",
+      "msi"
+    ],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico",
+      "icons/icon.png"
+    ],
+    "publisher": "Eyad Mohammed",
+    "copyright": "Copyright (c) 2026 Eyad Mohammed",
+    "category": "Music",
+    "shortDescription": "A desktop music player with an analog soul.",
+    "longDescription": "Cassette is an open source Spotify desktop client with a cassette-deck interface. It plays through Spotify's Web Playback SDK as its own playback device. You supply your own Spotify Client ID; Cassette ships no credentials.",
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    },
+    "resources": [
+      "../src/assets/fonts/OFL.txt"
+    ]
   }
 }

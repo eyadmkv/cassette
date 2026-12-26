@@ -1,0 +1,53 @@
+import type { Track } from "./lib/playback";
+import { formatTime } from "./lib/format";
+
+export function TrackList({
+  tracks,
+  currentUri,
+  onPlay,
+  onQueue,
+  empty = "No tracks here.",
+}: {
+  tracks: Track[];
+  currentUri?: string;
+  onPlay: (tracks: Track[], startUri?: string) => void;
+  onQueue?: (uri: string) => void;
+  empty?: string;
+}) {
+  if (!tracks.length) return <p>{empty}</p>;
+  return (
+    <ol className="tracklist">
+      {tracks.map((track, index) => {
+        const current = track.id === currentUri;
+        return (
+          <li key={`${track.id}-${index}`}>
+            <button
+              className="track"
+              aria-current={current || undefined}
+              onClick={() => onPlay(tracks, track.id)}
+            >
+              <span className="track-index">{current ? "▶" : index + 1}</span>
+              <span className="track-main">
+                <strong>{track.title}</strong>
+                <small>
+                  {track.artist}
+                  {track.album ? ` — ${track.album}` : ""}
+                </small>
+              </span>
+              <span className="track-time">{formatTime(track.durationMs)}</span>
+            </button>
+            {onQueue && (
+              <button
+                className="text"
+                aria-label={`Add ${track.title} to the queue`}
+                onClick={() => onQueue(track.id)}
+              >
+                Queue
+              </button>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}

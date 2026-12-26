@@ -1,55 +1,45 @@
-# Asset Guide
+# Assets
 
-## 1. General rule
+## The cassette
 
-Every asset must serve the product's analog identity, communicate state, or improve usability. Avoid decorative clutter.
+Drawn as SVG in `src/Cassette.tsx`: shell, label, tape window, reels, tape path, screws and the lower mechanism, each its own element where that keeps the file readable.
 
-## 2. Cassette artwork
+Title and artist are live text on the label. Anything that changes with playback stays out of the artwork.
 
-Prefer an original SVG/CSS construction for the main cassette:
-- Shell shape and thickness.
-- Inner rim and edge highlights.
-- Label and label markings.
-- Recessed tape window.
-- Reels, hubs, tape path, and fasteners.
-- Subtle contact shadow.
+The geometry is mine. No manufacturer's logo, printed label or product graphic is copied.
 
-Keep geometry in a reusable component. Do not bake dynamic track text into a raster image.
+## Icons
 
-## 3. Icons
+- One style across the controls.
+- The mechanical markings stay simple enough to read at a glance.
+- No emoji in the interface.
+- Every icon-only action has an accessible name.
+- No third-party logos borrowed as navigation icons.
 
-- Use one consistent icon family for normal application controls.
-- Use original simple geometry for custom cassette/deck indicators.
-- Avoid emoji as production interface icons.
-- Every icon-only action needs an accessible name.
-- Do not use third-party logos as generic navigation icons.
+## Artwork
 
-## 4. Album artwork
+- Show the artwork Spotify returns, where the API terms allow it.
+- Keep its proportions.
+- Fall back to something neutral when there is none.
+- Follow Spotify's current rules on attribution, display and caching.
+- Nothing from Spotify goes into the repository unless its licence and distribution rights are clear.
 
-- Display artwork only when returned by a permitted provider endpoint.
-- Preserve its aspect ratio and avoid modifying it.
-- Provide an original neutral fallback for missing artwork.
-- Follow Spotify's current requirements for attribution, display, caching, and treatment of Spotify Content.
-- Do not package album images in the repository unless their license and distribution rights are clear.
+## Type
 
-## 5. Fonts
+Archivo, bundled at `src/assets/fonts/archivo-latin-var.woff2`, with its SIL Open Font License at `src/assets/fonts/OFL.txt`. The licence ships with the font in the repository and in the installer.
 
-Prefer local/bundled font files with clear licenses. Record the font family, source, license, and included files when adding a font.
+A second bundled font needs its source and licence recorded at the same time.
 
-Do not rely on a remote font request for the primary rendering path.
+## Sound
 
-## 6. Sound
+No interface sound effects. A cassette feels physical through its switches and its reels, not through tape hiss, and a click that cannot be turned off is a click somebody has to live with.
 
-Cassette does not need UI sound effects to feel tactile. Do not add clicks, tape hiss, rewind sounds, or fake transport audio unless they are explicitly designed, optional, subtle, and can be disabled.
+Nothing the interface plays may be mistaken for part of the Spotify stream.
 
-Never imply that a UI sound is coming from the actual Spotify audio stream.
+## Where things live
 
-## 7. File organization
+- `src/Cassette.tsx`: the deck, as SVG.
+- `src/styles.css`: layout, materials, motion.
+- `src/assets/fonts/`: the typeface and its licence.
 
-Suggested locations:
-- `src/assets/brand/`
-- `src/assets/cassette/`
-- `src/assets/icons/`
-- `src/assets/fonts/`
-
-Keep SVGs optimized and readable. Use descriptive filenames.
+New asset folders appear when there are assets that need one. SVGs stay readable and files get names that say what they are.

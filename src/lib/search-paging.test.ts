@@ -1,0 +1,40 @@
+import { describe, expect, it } from "vitest";
+import { emptyPageState, mergePage } from "./search-paging";
+
+type Item = { id: string; name: string };
+
+const item = (id: string): Item => ({ id, name: `item ${id}` });
+const page = (ids: string[], total: number) => ({ items: ids.map(item), total });
+
+/**
+ * What the previous implementation did: append whatever came back. It is kept
+ * here so the test can show the behaviour it had, rather than asserting only that
+ * the new code is different.
+ */
+const naiveAppend = (state: Item[], incoming: Item[]): Item[] => [...state, ...incoming];
+
+describe("merging a page of results", () => {
+  it("drops an item that arrives twice when the ordering shifts between requests", () => {
+    // Page 1 ends with "c"; by the time page 2 is requested, "b" has moved down
+    // and is delivered again. The old append kept both copies.
+    const first = page(["a", "b", "c"], 9);
+    const second = page(["c", "d", "e"], 9);
+
+    const naive = naiveAppend(naiveAppend([], first.items), second.items);
+    expect(naive.filter((entry) => entry.id === "c")).toHaveLength(2);
+
+    const merged = mergePage(mergePage(emptyPageState<Item>(), first), second);
+    expect(merged.items.map((entry) => entry.id)).toEqual(["a", "b", "c", "d", "e"]);
+    expect(merged.items.filter((entry) => entry.id === "c")).toHaveLength(1);
+  });
+
+  it("keeps the first copy and its order", () => {
+    const merged = mergePage(mergePage(emptyPageState<Item>(), page(["x", "y"], 4)), page(["y", "z"], 4));
+    expect(merged.items.map((entry) => entry.id)).toEqual(["x", "y", "z"]);
+  });
+
+  it("carries the total from the newest page", () => {
+    const merged = mergePage(mergePage(emptyPageState<Item>(), page(["a"], 30)), page(["b"], 31));
+    expect(merged.total).toBe(31);
+  });
+});

@@ -1,204 +1,95 @@
-# Product Requirements Document
+# Product requirements
 
-**Product:** Cassette  
-**Platform:** Windows desktop first  
-**Status:** Product definition for implementation  
-**Current build:** Early visual prototype. Real playback is not implemented.
+## The product
 
-## 1. Problem
+A Windows desktop music player built around a cassette deck. Spotify supplies the catalogue and the playback; Cassette supplies the deck, the controls, search and the library.
 
-Most desktop music interfaces prioritize content density and navigation. They provide access to music but rarely create a distinct listening atmosphere. Cassette should make the Now Playing experience feel like using a physical music object while keeping the convenience expected from a modern desktop application.
+Tauri 2, Rust, React, TypeScript, the Spotify Web API and the Web Playback SDK.
 
-## 2. Product goal
+## The goal
 
-Build a polished Windows desktop music client where the cassette deck is the central expression of playback, Spotify supplies the user's music, and the rest of the interface stays calm, clear, and practical.
+A focused player with a design of its own, where the label and the reels follow the real playback session, and where finding music is still quick.
 
-## 3. Success criteria
+## Who it is for
 
-The first usable release should let a Spotify Premium user:
+Windows users who already pay for Spotify and would rather listen from a dedicated application than from a browser tab. Playback through the SDK needs Premium.
 
-- Install and launch Cassette on Windows.
-- Understand the connection state and connect their Spotify account through an approved OAuth flow.
-- See the current track, artist, album, artwork, and playback progress.
-- Play, pause, skip, return to the previous track, and seek when supported by the selected Spotify integration.
-- See the cassette label update when the track changes.
-- See reel animation match actual playback state.
-- Browse a useful subset of their library.
-- Disconnect their account and clear locally stored authentication data.
-- Use the core player with a keyboard and assistive technology.
+## What is built
 
-The build must remain honest when Spotify access, scopes, account tier, network, or device availability prevents an action.
+- First-run setup for a Client ID you supply.
+- Authorization Code with PKCE and a loopback callback.
+- Refresh token in Windows DPAPI.
+- A Web Playback SDK player that registers Cassette as its own Connect device.
+- Play, pause, previous, next, seek, volume, shuffle, repeat.
+- A cassette that draws the current track and its playback state.
+- Search across tracks, artists, albums and playlists, with filters, sorting and paging.
+- Explore and Library.
+- Album, artist and playlist pages.
+- Settings for connecting, changing the Client ID, disconnecting and clearing the local session.
+- Linux and Windows CI, including the Windows installer.
 
-## 4. Target user and core job
+No one has yet played audio from the packaged app with a Premium account. A green build and a DRM probe are not that test.
 
-**Primary user:** A Windows listener who already uses Spotify and values a distinctive, carefully crafted desktop experience.
+## What it has to do
 
-**Core job:** "When I sit down at my PC to listen to music, give me a music player that feels personal and enjoyable to look at without slowing down or getting in the way."
+### Playback
 
-## 5. Product scope
+- Show track, artist, album, artwork and progress when the provider has them.
+- Send commands to Cassette's own device.
+- Draw the controls and the reels from confirmed state, not from the click.
+- Offer seek and volume only where the provider says they exist.
+- Say when an action failed instead of leaving the interface in a state nobody confirmed.
 
-### P0: Required for the first functional release
+### Spotify connection
 
-- Windows installation and reliable launch.
-- Application shell, navigation, and settings entry point.
-- Spotify connection flow using an approved public-client authentication architecture.
-- Explicit connection states: disconnected, authorizing, connected, refreshing, expired, restricted, and failed.
-- Now Playing view with real track metadata.
-- Cassette label bound to the actual current track.
-- Cassette reel motion bound to actual playback state.
-- Playback controls for operations supported by the approved Spotify integration.
-- Progress display and seeking where supported.
-- Clear errors and recovery paths.
-- Secure token lifecycle and disconnect/revoke handling.
-- Keyboard-accessible player and navigation.
-- Reduced-motion behavior.
-- Honest demo mode for development only, clearly separated from connected playback.
+- Public-client OAuth with PKCE.
+- Check the callback state before exchanging the code.
+- Access token in memory only.
+- Refresh token in Windows DPAPI.
+- A way to disconnect and clear the local session.
+- No Spotify password, ever, and no Client Secret.
 
-### P1: Core library experience
+### Search and library
 
-- Browse saved tracks.
-- Browse albums and artists.
-- Browse the user's playlists.
-- Search the available Spotify catalog and/or user's library according to permitted API capabilities.
-- Mixtape-style presentation for selected playlists.
-- Empty, loading, offline, rate-limited, and no-results states.
-- Remember non-sensitive app preferences.
+- Tracks, artists, albums, playlists.
+- Real loading, empty and error states.
+- Respect Spotify's result limit and page by offset.
+- Sort what is loaded, never mutate the response.
+- Only the scopes and endpoints Spotify actually grants.
 
-### P2: Desktop polish
+### Interface
 
-- Windows media transport controls and media keys.
-- System tray behavior if it improves the user workflow.
-- Global keyboard shortcuts with conflict-safe defaults.
-- Dark theme.
-- Window state persistence.
-- Installer polish, application icon, and update strategy.
-- Additional playback-provider capability only if it can be supported without compromising the core experience.
+- The cassette is the centre of Now Playing.
+- Track metadata is live text on the label.
+- Reels turn only while playback is confirmed.
+- Everything primary works from the keyboard.
+- Reduced motion is respected.
+- Usable at the supported window sizes.
 
-## 6. Explicit non-goals
+## Out of scope
 
-- Building a music hosting or streaming backend.
-- Downloading or storing Spotify audio.
-- Replacing Spotify's catalog, licensing, billing, or subscription.
-- Asking for Spotify passwords or Client Secrets.
-- Social features, public profiles, comments, feeds, or chat.
-- AI recommendations or AI-generated music.
-- Cross-platform parity during the first Windows release.
-- Building a complex plugin system before a second provider exists.
-- Adding a database before persistent data requirements justify one.
+- Hosting or distributing audio.
+- Downloading Spotify audio.
+- Any backend or account service of mine.
+- Feeds, comments, chat, public profiles.
+- Playlist editing until Spotify's access for it is settled.
+- Other platforms while this is Windows-first.
+- Media keys, tray controls and automatic updates until they exist and have been tested.
 
-## 7. Key user journeys
+## What Spotify allows
 
-### First launch
+Spotify decides which accounts, apps, scopes and endpoints may use its platform. The Personal tier is for personal, non-commercial use, the owner needs Premium, and the app serves the owner plus up to five other users on its allowlist. The Web Playback SDK needs Premium. The updated Developer Policy applies to existing developers from 7 January 2027.
 
-1. User opens Cassette.
-2. Cassette shows a short welcome screen with the product identity and a clear explanation of the Spotify requirement.
-3. User can connect Spotify or enter a clearly marked demo mode.
-4. Authentication takes place through the approved OAuth flow.
-5. Cassette shows a connected state only after receiving and validating a usable authorization result.
-6. User lands on Now Playing with a useful empty or current-track state.
+The restrictions on synchronising recordings with visual media, and on products that replace a core Spotify experience, have to be settled before public distribution. See [Spotify integration](SPOTIFY_INTEGRATION.md).
 
-### Listening
+## What has to be true before this ships
 
-1. User opens Now Playing.
-2. Cassette displays current track metadata and artwork.
-3. User presses play or pause.
-4. The command is sent through the playback provider.
-5. The UI reflects confirmed provider state, with immediate pending feedback if needed.
-6. Reels move only while actual playback is active.
-7. On track change, the printed label updates with a restrained transition.
-
-### Browsing the library
-
-1. User selects Library, Playlists, Albums, or Artists.
-2. Cassette shows loading feedback and a calm content layout.
-3. Selecting a playable item sends the supported action to Spotify.
-4. The Now Playing state updates from provider events or a confirmed snapshot.
-
-### Disconnecting
-
-1. User opens Settings and chooses Disconnect Spotify.
-2. Cassette explains what local authentication data will be removed.
-3. User confirms.
-4. Cassette clears stored tokens and connection state.
-5. The UI returns to the disconnected state.
-
-## 8. Functional requirements
-
-| ID | Requirement | Priority |
-|---|---|---|
-| FR-001 | The app launches into a designed, useful state without requiring a connection. | P0 |
-| FR-002 | The user can initiate and cancel Spotify authorization. | P0 |
-| FR-003 | The app shows accurate authentication and connection states. | P0 |
-| FR-004 | Current track metadata updates from the playback provider. | P0 |
-| FR-005 | Cassette label shows the current track and artist. | P0 |
-| FR-006 | Reel animation follows confirmed playing/paused state. | P0 |
-| FR-007 | Playback commands expose pending, success, and failure feedback. | P0 |
-| FR-008 | Progress and seeking reflect provider state and capability. | P0 |
-| FR-009 | User can disconnect and remove locally stored tokens. | P0 |
-| FR-010 | User can browse playlists and saved library content where permitted. | P1 |
-| FR-011 | User can browse albums and artists. | P1 |
-| FR-012 | User can search with clear empty and error states. | P1 |
-| FR-013 | Non-sensitive preferences persist between launches. | P1 |
-| FR-014 | Windows media controls map to provider commands. | P2 |
-
-## 9. Non-functional requirements
-
-### Performance
-
-- Cold launch should feel immediate on a typical supported Windows PC.
-- Keep the initial interface lightweight and avoid large animation or UI dependencies without a clear benefit.
-- Avoid continuous high-frequency React renders for the playback progress indicator.
-- Animate only while the relevant motion is visible and playback is active.
-- Avoid polling more frequently than the provider requires.
-- Do not block the UI thread with native or CPU-heavy work.
-
-### Reliability
-
-- A network failure must not crash the desktop shell.
-- Expired authorization and API rate limits must be recoverable.
-- Provider errors must be mapped to user-understandable messages.
-- The app must remain navigable while metadata is loading.
-
-### Security and privacy
-
-- No Spotify password collection.
-- No Client Secret in the distributed app.
-- Use PKCE for public desktop authorization when required by Spotify's current guidance.
-- Store refresh tokens only through an appropriate OS-backed secure-storage mechanism after threat-model review.
-- Do not log tokens, authorization codes, or private user data.
-- Request the minimum scopes required for the shipped features.
-- Do not add telemetry or analytics by default. Any future diagnostic collection must be explicit, documented, and privacy-conscious.
-
-### Accessibility
-
-- Keyboard access to all primary controls.
-- Visible focus indicators.
-- Accessible names for icon-only controls.
-- Tooltips for unfamiliar physical metaphors.
-- Text contrast suitable for normal reading.
-- Reduced-motion support.
-- Do not communicate playback state with color or animation alone.
-
-## 10. Constraints and dependencies
-
-- Spotify is an external platform and may change API availability, authorization requirements, quotas, supported endpoints, and developer tiers.
-- Playback through Spotify's Web Playback SDK requires Spotify Premium.
-- The Web Playback SDK is a JavaScript browser-side SDK. Its behavior inside the Tauri Windows WebView2 runtime must be proven in a small technical spike.
-- The user-provided Client ID idea is not approved for implementation until it is checked against Spotify's current terms. See `SPOTIFY_INTEGRATION.md`.
-- Windows WebView2 availability and Tauri's Windows build prerequisites are part of installation planning.
-
-## 11. Release acceptance criteria
-
-A release candidate is not ready until:
-
-- A clean Windows build succeeds.
-- The app launches and remains responsive.
-- The approved OAuth path works end-to-end.
-- Premium requirement and unsupported account/device states are communicated accurately.
-- Playback state, track metadata, and reel motion remain synchronized.
-- No secrets or tokens appear in logs or source control.
-- Disconnect removes local authentication data.
-- Main tasks are keyboard operable.
-- Reduced-motion mode stops or simplifies decorative animation.
-- README and user-facing setup instructions match the actual build.
-- All known Spotify Platform restrictions are reviewed against the current official documentation.
+- A clean Windows build.
+- OAuth completes in the packaged app against a real Spotify app.
+- A Premium session registers Cassette as a device and produces audio.
+- The controls and state updates are checked against that session.
+- Disconnect actually clears the local credentials.
+- Tauri permissions stay limited to what the app uses.
+- The README matches the build being released.
+- The access tier and Developer Policy have been read again.
+- The installer can be traced to the exact tree that was reviewed.

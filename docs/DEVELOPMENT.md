@@ -1,87 +1,109 @@
-# Development Guide
+# Development
 
-## 1. Prerequisites
+## What you need
 
-For Windows development, install:
-- A supported Node.js release and npm.
-- Rust stable toolchain.
-- Microsoft C++ Build Tools.
-- Windows SDK.
-- Microsoft Edge WebView2 Runtime.
+- Node.js 22 or later, with npm.
+- A stable Rust toolchain.
+- On Windows: the MSVC Rust target, the Microsoft C++ Build Tools and the Windows SDK.
+- The Microsoft Edge WebView2 runtime.
 
-Follow the current official Tauri Windows prerequisites:
-https://v2.tauri.app/start/prerequisites/
+The [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) page keeps the Windows list current.
 
-## 2. Install
+## Commands
 
-From the repository root in PowerShell:
+All of these run from the repository root.
 
-```powershell
-npm install
-```
+| Command | What it does |
+|---|---|
+| npm install | Installs the JavaScript dependencies |
+| npm run tauri dev | Runs Cassette with its native layer |
+| npm run dev | Runs the frontend in a plain browser |
+| npm run typecheck | TypeScript, no emit |
+| npm run lint | ESLint |
+| npm run test | Vitest |
+| npm run check | Typecheck, lint and tests together |
+| npm run build | Builds the frontend |
+| npm run tauri build | Builds the Windows installers |
 
-## 3. Run the desktop app
-
-```powershell
-npm run tauri dev
-```
-
-This runs Vite and opens the Tauri desktop shell.
-
-For frontend-only work:
+The Rust checks run from the native project:
 
 ```powershell
-npm run dev
+Set-Location src-tauri
+cargo fmt --all -- --check
+cargo clippy --all-targets -- -D warnings
+cargo test --all
 ```
 
-Frontend-only mode does not prove native Tauri commands or Windows integrations work.
+## What the checks cover
 
-## 4. Checks
+The Linux job runs typecheck, lint, the unit tests and a production frontend build.
 
-Frontend production build:
+The Windows job runs Rust formatting, Clippy and the Rust tests, builds the x64 installer, then starts the packaged executable for the DRM check.
+
+The DRM check asks WebView2 whether it can reach Widevine or PlayReady. It does not sign in to Spotify and it does not test audio output, so a pass means the shell can reach a key system and nothing more.
+
+These still need a person on a Windows machine with a Premium account:
+
+- Finishing the OAuth sign-in in the packaged app.
+- Seeing Spotify register Cassette as a Connect device.
+- Pressing play and hearing audio.
+- Checking pause, seek, volume, shuffle, repeat and track changes against a real session.
+
+## Working on the frontend in a browser
+
+`npm run dev` serves the interface without Tauri. Nothing native works there: no credential store, no OAuth listener. Sign-in and playback have to be tested in the desktop build.
+
+## Where the code lives
+
+```text
+src/
+  App.tsx
+  Setup.tsx
+  Search.tsx
+  Browse.tsx
+  Settings.tsx
+  TrackList.tsx
+  Cassette.tsx
+  lib/
+    playback.ts
+    session.ts
+    native.ts
+    format.ts
+    sort.ts
+    spotify/
+      auth.ts
+      api.ts
+      catalog.ts
+      player.ts
+      provider.ts
+      types.ts
+
+src-tauri/
+  src/
+    lib.rs
+    secure.rs
+```
+
+React owns rendering and interaction. Everything that talks to Spotify sits under `src/lib/spotify`. `src/lib/native.ts` is the only file that calls into Tauri, so the native surface can be read on one screen.
+
+## Releases and provenance
+
+The Checks workflow builds Windows installers on every push and uploads them with a manifest that records the source commit, the source tree, the run, the installer sizes and their SHA-256 hashes.
+
+Record what was tested before merging:
 
 ```powershell
-npm run build
+git rev-parse HEAD
+git rev-parse HEAD^{tree}
 ```
 
-Rust formatting:
+Merge with a merge commit, never a squash or a rebase, so the tested tree survives the merge. Then compare both trees:
 
 ```powershell
-cargo fmt --manifest-path src-tauri/Cargo.toml --check
+git rev-parse main^{tree}
+git rev-parse v0.1.0^{tree}
 ```
 
-Rust checks:
+Both must equal the tree that produced the installer. A different tree means the artifact came from different source and must not be used. Check the tag as well as main, because a tag can point at a commit that main does not contain.
 
-```powershell
-cargo check --manifest-path src-tauri/Cargo.toml
-```
-
-Windows installer build:
-
-```powershell
-npm run tauri build
-```
-
-Run all checks that are relevant to the code changed. Do not claim checks passed unless the commands were actually run.
-
-## 5. Environment configuration
-
-- Never commit `.env` files containing credentials.
-- If a local-only Spotify Client ID is needed for a test spike, document the required variable and keep it untracked.
-- Never place a Client Secret in Vite environment variables. Vite variables prefixed for frontend exposure are bundled into client code.
-- Do not add a real OAuth configuration until `docs/SPOTIFY_INTEGRATION.md` is updated with the approved model.
-
-## 6. Coding conventions
-
-- TypeScript strict mode stays enabled.
-- Prefer small feature modules and typed domain models.
-- Keep Spotify SDK and API details out of presentational components.
-- Keep provider state transitions testable without the real Spotify service.
-- Use CSS variables from `docs/DESIGN_SYSTEM.md`.
-- Respect reduced motion and keyboard interaction.
-- Keep Tauri capabilities minimal.
-- Avoid unnecessary dependencies.
-
-## 7. Current prototype boundaries
-
-The existing Now Playing screen uses a fixed sample track list and local React state. It is suitable for visual experimentation only. There is no audio output, Spotify authentication, real track metadata, or secure token storage yet.
+The release workflow still rebuilds the installers when a version tag is pushed. It does not promote the artifact from the tested branch run, so the tagged files are new binaries with new hashes. The draft release says so, and so should anyone describing the release: they are the same source, not the same bytes. Promoting the tested artifact is the change that would make an exact-artifact release possible, and it is not in the workflow yet.

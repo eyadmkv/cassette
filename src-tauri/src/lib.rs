@@ -1,6 +1,360 @@
+//! Cassette's native layer.
+//!
+//! Deliberately small. The interface, the Spotify Web API and the Web Playback
+//! SDK all live in the WebView; Rust only does the things a WebView cannot do
+//! safely or at all:
+//!
+//! * store the Spotify refresh token through Windows DPAPI (`secure`),
+//! * run the loopback HTTP listener that receives Spotify's OAuth redirect,
+//! * open the system browser for sign-in,
+//! * answer the DRM probe the release workflow runs on a Windows runner.
+//!
+//! Every command takes primitives and returns primitives, so the IPC surface
+//! stays narrow and there is no serialisable model to keep in sync with TypeScript.
+
+mod secure;
+
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use tauri::Emitter;
+
+/// How long the loopback listener waits for Spotify before giving up.
+const CALLBACK_TIMEOUT: Duration = Duration::from_secs(300);
+
+/// The path Spotify sends the user back to. It must match the path of the
+/// redirect URI the user registers, because Spotify accepts any loopback port
+/// for a PKCE request but requires the path to match.
+const CALLBACK_PATH: &str = "/callback";
+
+#[derive(Default)]
+struct Loopback {
+    cancel: Arc<AtomicBool>,
+}
+
+// ---------------------------------------------------------------------------
+// Credential storage
+// ---------------------------------------------------------------------------
+
+#[tauri::command]
+fn secure_get(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    secure::read(&app)
+}
+
+#[tauri::command]
+fn secure_set(app: tauri::AppHandle, value: String) -> Result<(), String> {
+    if value.is_empty() {
+        return Err("Refusing to store an empty credential.".to_string());
+    }
+    secure::write(&app, &value)
+}
+
+#[tauri::command]
+fn secure_clear(app: tauri::AppHandle) -> Result<(), String> {
+    secure::clear(&app)
+}
+
+// ---------------------------------------------------------------------------
+// Opening the system browser
+// ---------------------------------------------------------------------------
+
+/// Only these destinations may be opened. The frontend cannot ask the OS to open
+/// anything else, which keeps this command from becoming a general-purpose
+/// launcher.
+const ALLOWED_PREFIXES: [&str; 3] = [
+    "https://accounts.spotify.com/authorize",
+    "https://developer.spotify.com/dashboard",
+    "https://www.spotify.com/account/overview",
+];
+
+fn url_is_allowed(url: &str) -> bool {
+    if url.contains(['"', '\'', '\\', '\n', '\r', ' ', '\0']) {
+        return false;
+    }
+    ALLOWED_PREFIXES
+        .iter()
+        .any(|prefix| url.starts_with(prefix))
+}
+
+#[tauri::command]
+fn open_external(url: String) -> Result<(), String> {
+    if !url_is_allowed(&url) {
+        return Err("Cassette will not open that address.".to_string());
+    }
+    open_in_browser(&url)
+}
+
+#[cfg(windows)]
+fn open_in_browser(url: &str) -> Result<(), String> {
+    use std::ffi::c_void;
+
+    #[link(name = "shell32")]
+    extern "system" {
+        fn ShellExecuteW(
+            hwnd: *mut c_void,
+            operation: *const u16,
+            file: *const u16,
+            parameters: *const u16,
+            directory: *const u16,
+            show: i32,
+        ) -> *mut c_void;
+    }
+
+    let wide: Vec<u16> = url.encode_utf16().chain(std::iter::once(0)).collect();
+    let verb: Vec<u16> = "open".encode_utf16().chain(std::iter::once(0)).collect();
+    // SAFETY: both strings are null-terminated and outlive the call.
+    let result = unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            verb.as_ptr(),
+            wide.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            1,
+        )
+    };
+    if result as isize <= 32 {
+        return Err(
+            "Cassette could not open your browser. Open the sign-in link manually.".to_string(),
+        );
+    }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn open_in_browser(url: &str) -> Result<(), String> {
+    let opener = if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    std::process::Command::new(opener)
+        .arg(url)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("Cassette could not open your browser: {e}"))
+}
+
+// ---------------------------------------------------------------------------
+// OAuth loopback listener
+// ---------------------------------------------------------------------------
+
+fn first_line(request: &str) -> Option<&str> {
+    request.lines().next()
+}
+
+/// Pull the query string out of `GET /callback?code=...&state=... HTTP/1.1`.
+fn query_of(request_line: &str) -> Option<String> {
+    let mut parts = request_line.split_whitespace();
+    let method = parts.next()?;
+    let target = parts.next()?;
+    if method != "GET" {
+        return None;
+    }
+    let (path, query) = match target.split_once('?') {
+        Some((path, query)) => (path, query),
+        None => (target, ""),
+    };
+    if path != CALLBACK_PATH {
+        return None;
+    }
+    Some(query.to_string())
+}
+
+fn respond(stream: &mut TcpStream, title: &str, message: &str) {
+    let body = format!(
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
+         <title>{title}</title><style>\
+         body{{margin:0;min-height:100vh;display:grid;place-items:center;\
+         font-family:'Segoe UI',system-ui,sans-serif;background:#c5c9cc;color:#15171a}}\
+         main{{max-width:30rem;padding:2rem;border-radius:12px;background:#e9ebec;\
+         border:1px solid #9aa0a6;box-shadow:0 3px 0 #9aa0a6}}\
+         h1{{font-size:1.35rem;margin:0 0 .5rem}}p{{margin:0;line-height:1.6;color:#3d434a}}\
+         </style></head><body><main><h1>{title}</h1><p>{message}</p></main></body></html>"
+    );
+    let response = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+        body.len(),
+        body
+    );
+    let _ = stream.write_all(response.as_bytes());
+    let _ = stream.flush();
+}
+
+fn serve(listener: TcpListener, cancel: Arc<AtomicBool>, app: tauri::AppHandle) {
+    let deadline = Instant::now() + CALLBACK_TIMEOUT;
+    let _ = listener.set_nonblocking(true);
+
+    while Instant::now() < deadline {
+        if cancel.load(Ordering::SeqCst) {
+            let _ = app.emit("oauth://cancelled", ());
+            return;
+        }
+        match listener.accept() {
+            Ok((mut stream, _addr)) => {
+                let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+                let mut buffer = [0u8; 8192];
+                let read = match stream.read(&mut buffer) {
+                    Ok(n) => n,
+                    Err(_) => continue,
+                };
+                let request = String::from_utf8_lossy(&buffer[..read]).to_string();
+                let line = match first_line(&request) {
+                    Some(line) => line.to_string(),
+                    None => continue,
+                };
+                // Ignore stray requests such as /favicon.ico and keep waiting.
+                let query = match query_of(&line) {
+                    Some(query) => query,
+                    None => {
+                        respond(
+                            &mut stream,
+                            "Cassette",
+                            "Waiting for Spotify to send you back.",
+                        );
+                        continue;
+                    }
+                };
+                if query.contains("error=") {
+                    respond(
+                        &mut stream,
+                        "Sign-in was not completed",
+                        "Spotify reported that permission was not granted. You can close this tab and try again in Cassette.",
+                    );
+                } else {
+                    respond(
+                        &mut stream,
+                        "You are signed in",
+                        "Close this tab and return to Cassette.",
+                    );
+                }
+                let _ = app.emit("oauth://callback", query);
+                return;
+            }
+            Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                std::thread::sleep(Duration::from_millis(120));
+            }
+            Err(_) => {
+                std::thread::sleep(Duration::from_millis(200));
+            }
+        }
+    }
+    let _ = app.emit(
+        "oauth://error",
+        "Spotify did not send you back in time. Try connecting again.",
+    );
+}
+
+/// Binds the loopback listener and returns the port actually in use.
+///
+/// Spotify accepts any port on a loopback address for a PKCE request as long as
+/// the path matches the registered redirect URI, so falling back to a free port
+/// is safe and avoids "port already in use" failures.
+#[tauri::command]
+fn oauth_start(
+    state: tauri::State<'_, Loopback>,
+    app: tauri::AppHandle,
+    port_hint: u16,
+) -> Result<u16, String> {
+    let cancel = Arc::clone(&state.cancel);
+    cancel.store(false, Ordering::SeqCst);
+
+    let listener = TcpListener::bind(("127.0.0.1", port_hint))
+        .or_else(|_| TcpListener::bind(("127.0.0.1", 0)))
+        .map_err(|e| format!("Cassette could not open a local port for sign-in: {e}"))?;
+    let port = listener
+        .local_addr()
+        .map_err(|e| format!("Cassette could not read the local port: {e}"))?
+        .port();
+
+    std::thread::spawn(move || serve(listener, cancel, app));
+    Ok(port)
+}
+
+#[tauri::command]
+fn oauth_cancel(state: tauri::State<'_, Loopback>) {
+    state.cancel.store(true, Ordering::SeqCst);
+}
+
+// ---------------------------------------------------------------------------
+// DRM probe (release workflow only)
+// ---------------------------------------------------------------------------
+
+/// The release workflow sets CASSETTE_EME_PROBE to a file path. When it is set,
+/// the interface reports what the WebView2 runtime can decrypt and the app exits,
+/// so the runner can answer "can this shell play Spotify audio at all?" without
+/// a Spotify account.
+#[tauri::command]
+fn probe_target() -> Option<String> {
+    std::env::var("CASSETTE_EME_PROBE")
+        .ok()
+        .filter(|path| !path.is_empty())
+}
+
+#[tauri::command]
+fn probe_result(app: tauri::AppHandle, payload: String) -> Result<(), String> {
+    let path =
+        std::env::var("CASSETTE_EME_PROBE").map_err(|_| "No probe target is set.".to_string())?;
+    std::fs::write(&path, payload).map_err(|e| format!("Could not write the probe result: {e}"))?;
+    app.exit(0);
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .manage(Loopback::default())
+        .invoke_handler(tauri::generate_handler![
+            secure_get,
+            secure_set,
+            secure_clear,
+            open_external,
+            oauth_start,
+            oauth_cancel,
+            probe_target,
+            probe_result,
+        ])
         .run(tauri::generate_context!())
         .expect("error while running Cassette");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_callback_query() {
+        let line = "GET /callback?code=abc123&state=xyz HTTP/1.1";
+        assert_eq!(query_of(line).as_deref(), Some("code=abc123&state=xyz"));
+    }
+
+    #[test]
+    fn ignores_other_paths_and_methods() {
+        assert_eq!(query_of("GET /favicon.ico HTTP/1.1"), None);
+        assert_eq!(query_of("POST /callback?code=1 HTTP/1.1"), None);
+        assert_eq!(query_of("garbage"), None);
+    }
+
+    #[test]
+    fn accepts_a_callback_without_a_query() {
+        assert_eq!(query_of("GET /callback HTTP/1.1").as_deref(), Some(""));
+    }
+
+    #[test]
+    fn only_opens_known_destinations() {
+        assert!(url_is_allowed(
+            "https://accounts.spotify.com/authorize?client_id=1&response_type=code"
+        ));
+        assert!(url_is_allowed("https://developer.spotify.com/dashboard"));
+        assert!(!url_is_allowed("https://example.com/"));
+        assert!(!url_is_allowed(
+            "https://accounts.spotify.com/authorize\" --flag"
+        ));
+        assert!(!url_is_allowed("file:///C:/Windows/System32/calc.exe"));
+    }
 }
