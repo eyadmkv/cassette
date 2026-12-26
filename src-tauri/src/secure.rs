@@ -75,7 +75,8 @@ pub fn soloist_key_file(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 
 /// Store a Soloist API key encrypted with the platform credential protection.
 pub fn soloist_key_write(app: &tauri::AppHandle, key: &str) -> Result<(), String> {
-    if key.is_empty() || key.len() > 4096 || !key.bytes().all(|byte| (0x21..=0x7e).contains(&byte)) {
+    if key.is_empty() || key.len() > 4096 || !key.bytes().all(|byte| (0x21..=0x7e).contains(&byte))
+    {
         return Err(
             "The Soloist API key must be 1-4096 printable ASCII characters with no spaces."
                 .to_string(),
@@ -223,7 +224,9 @@ mod platform {
             )
         };
         if ok == 0 {
-            return Err("The saved secret can no longer be read on this Windows account.".to_string());
+            return Err(
+                "The saved secret can no longer be read on this Windows account.".to_string(),
+            );
         }
         Ok(take(&output))
     }
