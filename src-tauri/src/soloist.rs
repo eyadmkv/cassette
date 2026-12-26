@@ -29,6 +29,64 @@ pub fn resolve_executable(
     ))
 }
 
+
+/// Read the optional executable override saved in Cassette's native settings.
+/// This setting contains a path only, so it does not need credential encryption.
+pub fn read_configured_executable_path(
+    app: &tauri::AppHandle,
+) -> Result<Option<PathBuf>, String> {
+    use tauri::Manager;
+
+    let dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|error| format!("Cassette could not locate its settings folder: {error}"))?;
+    let file = dir.join("soloist-executable-path.txt");
+    match std::fs::read_to_string(file) {
+        Ok(value) => {
+            let value = value.trim();
+            if value.is_empty() {
+                Ok(None)
+            } else {
+                Ok(Some(PathBuf::from(value)))
+            }
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!(
+            "Cassette could not read the Soloist executable setting: {error}"
+        )),
+    }
+}
+
+/// Save or clear the optional executable override used by the resolver.
+pub fn save_configured_executable_path(
+    app: &tauri::AppHandle,
+    value: Option<&str>,
+) -> Result<(), String> {
+    use tauri::Manager;
+
+    let dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|error| format!("Cassette could not locate its settings folder: {error}"))?;
+    std::fs::create_dir_all(&dir)
+        .map_err(|error| format!("Cassette could not create its settings folder: {error}"))?;
+    let file = dir.join("soloist-executable-path.txt");
+
+    match value.map(str::trim).filter(|value| !value.is_empty()) {
+        Some(value) => std::fs::write(file, value).map_err(|error| {
+            format!("Cassette could not save the Soloist executable setting: {error}")
+        }),
+        None => match std::fs::remove_file(file) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(format!(
+                "Cassette could not clear the Soloist executable setting: {error}"
+            )),
+        },
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
