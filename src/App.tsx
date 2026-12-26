@@ -284,7 +284,7 @@ export default function App() {
             </button>
           ))}
         </nav>
-        <p>{status}</p>
+        <p role="status">{status}</p>
       </header>
 
 
