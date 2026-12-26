@@ -177,6 +177,14 @@ Verified in this repository, by automated checks:
 - The packaged app launches on a Windows runner and reports whether it can reach a
   Widevine or PlayReady key system.
 
+Known gaps in the implementation, stated rather than hidden:
+
+- Search pages by `offset` and does not deduplicate, so a shifting result order can
+  repeat a row. It cannot drop one.
+- Playback commands are not serialised. Two commands in the same tick can both
+  decide a transfer is needed; the second is a no-op on the same device, but
+  nothing prevents it.
+
 Not verified, and not claimed:
 
 - That audio actually plays. This needs a Spotify Premium account signed in through
