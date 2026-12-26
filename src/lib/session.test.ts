@@ -197,9 +197,9 @@ async function signInWith(listenerPort: number) {
 describe("startup", () => {
   it("coalesces overlapping session starts into one playback engine", async () => {
     const { createSession } = await import("./session");
+    playbackRuntime.instances = 0;
     const session = createSession();
     await session.saveClientId(CLIENT_ID);
-    playbackRuntime.instances = 0;
     playbackRuntime.restores = 0;
     playbackRuntime.starts = 0;
 
@@ -233,6 +233,7 @@ describe("playback engine selection", () => {
   it("selects Soloist when a key is configured and endpoint validation succeeds", async () => {
     const { createSession } = await import("./session");
     native.soloistConfigured = true;
+    playbackRuntime.starts = 0;
     soloistRuntime.instances = 0;
     soloistRuntime.starts = 0;
     soloistRuntime.stops = 0;
