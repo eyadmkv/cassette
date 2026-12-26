@@ -175,6 +175,8 @@ describe("Soloist PlaybackEngine", () => {
     await engine.enqueue("spotify:track:4");
     await engine.setShuffle(true);
     await engine.setRepeat("one");
+    await engine.setRepeat("all");
+    await engine.setRepeat("off");
 
     const commands = native.commands.map((entry) => ({
       command: entry.command,
@@ -197,6 +199,19 @@ describe("Soloist PlaybackEngine", () => {
       (entry) => entry.command === "play" && entry.uri === "spotify:track:2",
     );
     expect(playWithTrack).toBeDefined();
+
+    expect(
+      native.commands
+        .filter((entry) => String(entry.command).startsWith("set_repeat"))
+        .map(({ command, enabled }) => [command, enabled]),
+    ).toEqual([
+      ["set_repeat_context", false],
+      ["set_repeat_track", true],
+      ["set_repeat_track", false],
+      ["set_repeat_context", true],
+      ["set_repeat_track", false],
+      ["set_repeat_context", false],
+    ]);
     await engine.stop();
   });
 
