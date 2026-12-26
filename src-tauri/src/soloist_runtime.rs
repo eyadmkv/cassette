@@ -437,7 +437,7 @@ fn supervise(app: AppHandle, inner: Arc<Inner>, generation: u64) -> Result<(), S
         }
 
         let exit_code = match take_recorded_child_exit(&inner, generation) {
-            Some(code) => code.flatten(),
+            Some(code) => code,
             None => take_child_exit(&inner, generation)?.flatten(),
         };
         kill_child_for(&inner, generation);
