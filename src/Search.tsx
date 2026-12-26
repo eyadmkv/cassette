@@ -35,6 +35,13 @@ const emptyResults = (): Results => ({ tracks: [], artists: [], albums: [], play
 
 const noTotals: Record<SearchKind, number> = { tracks: 0, artists: 0, albums: 0, playlists: 0 };
 
+const noDone: Record<SearchKind, boolean> = {
+  tracks: false,
+  artists: false,
+  albums: false,
+  playlists: false,
+};
+
 export function Search({
   catalog,
   currentUri,
@@ -57,6 +64,7 @@ export function Search({
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
+  const [done, setDone] = useState<Record<SearchKind, boolean>>(noDone);
   const requestId = useRef(0);
   // Mirrors the rendered results so a page that arrives later can be merged
   // against what is actually on screen, not against a stale closure.
@@ -153,6 +161,7 @@ export function Search({
       const merged = mergePage({ items, total: items.length, done: false }, page);
       setResults((current) => ({ ...current, [kind]: merged.items }) as Results);
       setTotals((values) => ({ ...values, [kind]: page.total }));
+      setDone((values) => ({ ...values, [kind]: merged.done }));
     };
 
     setLoadingMore(true);
@@ -363,10 +372,15 @@ export function Search({
         </div>,
       )}
 
-      {filter !== "all" && sorted[filter].length > 0 && sorted[filter].length < totals[filter] && (
+      {filter !== "all" && sorted[filter].length > 0 && !done[filter] && (
         <button className="key" disabled={loadingMore} onClick={() => void loadMore()}>
           {loadingMore ? "Loading…" : "Load more"}
         </button>
+      )}
+      {filter !== "all" && done[filter] && sorted[filter].length > 0 && (
+        <p className="muted" role="status">
+          That is everything Spotify returned for this search.
+        </p>
       )}
     </section>
   );
