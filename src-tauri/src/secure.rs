@@ -53,7 +53,9 @@ pub fn clear(app: &tauri::AppHandle) -> Result<(), String> {
     match std::fs::remove_file(&path) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(format!("Cassette could not clear your Spotify session: {e}")),
+        Err(e) => Err(format!(
+            "Cassette could not clear your Spotify session: {e}"
+        )),
     }
 }
 
@@ -104,7 +106,8 @@ mod platform {
             return Vec::new();
         }
         // SAFETY: the API filled the blob with `cb_data` bytes it allocated.
-        let out = unsafe { std::slice::from_raw_parts(blob.pb_data, blob.cb_data as usize).to_vec() };
+        let out =
+            unsafe { std::slice::from_raw_parts(blob.pb_data, blob.cb_data as usize).to_vec() };
         // SAFETY: the buffer came from the API and is freed exactly once here.
         unsafe {
             LocalFree(blob.pb_data as *mut c_void);
@@ -113,7 +116,7 @@ mod platform {
     }
 
     pub fn seal(plain: &[u8]) -> Result<Vec<u8>, String> {
-        let mut input = DataBlob {
+        let input = DataBlob {
             cb_data: plain.len() as u32,
             pb_data: plain.as_ptr() as *mut u8,
         };
@@ -133,7 +136,6 @@ mod platform {
                 &mut output as *mut DataBlob,
             )
         };
-        let _ = &mut input;
         if ok == 0 {
             return Err("Windows could not encrypt the Spotify session for this user.".to_string());
         }
@@ -141,7 +143,7 @@ mod platform {
     }
 
     pub fn open(cipher: &[u8]) -> Result<Vec<u8>, String> {
-        let mut input = DataBlob {
+        let input = DataBlob {
             cb_data: cipher.len() as u32,
             pb_data: cipher.as_ptr() as *mut u8,
         };
@@ -161,7 +163,6 @@ mod platform {
                 &mut output as *mut DataBlob,
             )
         };
-        let _ = &mut input;
         if ok == 0 {
             return Err(
                 "The saved Spotify session can no longer be read on this Windows account. Reconnect in Settings."
