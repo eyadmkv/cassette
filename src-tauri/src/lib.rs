@@ -20,7 +20,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use tauri::{Emitter, Manager};
+use tauri::Emitter;
 
 /// How long the loopback listener waits for Spotify before giving up.
 const CALLBACK_TIMEOUT: Duration = Duration::from_secs(300);
