@@ -14,7 +14,6 @@ export type Track = {
 export type Repeat = "off" | "all" | "one";
 
 export type PlaybackDevice = {
-  id: string;
   name: string;
   /** True when this is the device owned by the current playback engine. */
   isLocal: boolean;
