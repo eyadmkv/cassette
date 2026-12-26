@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emptyPageState, mergePage } from "./search-paging";
+import { createPageRequestGate, emptyPageState, mergePage, pageRequestKey } from "./search-paging";
 
 type Item = { id: string; name: string };
 
@@ -36,5 +36,35 @@ describe("merging a page of results", () => {
   it("carries the total from the newest page", () => {
     const merged = mergePage(mergePage(emptyPageState<Item>(), page(["a"], 30)), page(["b"], 31));
     expect(merged.total).toBe(31);
+  });
+});
+
+
+describe("duplicate page request protection", () => {
+  it("rejects a second in-flight request for the same query, type and offset", () => {
+    const gate = createPageRequestGate();
+    const key = pageRequestKey("night drive", "tracks", 10);
+
+    expect(gate.acquire(key)).toBe(true);
+    expect(gate.acquire(key)).toBe(false);
+    gate.release(key);
+    expect(gate.acquire(key)).toBe(true);
+  });
+
+  it("allows independent pages and queries to load concurrently", () => {
+    const gate = createPageRequestGate();
+
+    expect(gate.acquire(pageRequestKey("night drive", "tracks", 10))).toBe(true);
+    expect(gate.acquire(pageRequestKey("night drive", "tracks", 20))).toBe(true);
+    expect(gate.acquire(pageRequestKey("night drive", "albums", 10))).toBe(true);
+    expect(gate.acquire(pageRequestKey("daylight", "tracks", 10))).toBe(true);
+  });
+
+  it("marks a shrinking Spotify total as the end of the result list", () => {
+    const loaded = mergePage(emptyPageState<Item>(), { items: items("a", "b", "c"), total: 20 });
+    const final = mergePage(loaded, { items: items("d"), total: 3 });
+
+    expect(final.items.map((entry) => entry.id)).toEqual(["a", "b", "c", "d"]);
+    expect(final.done).toBe(true);
   });
 });
