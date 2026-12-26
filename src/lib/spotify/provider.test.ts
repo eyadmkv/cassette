@@ -1,0 +1,82 @@
+import { describe, expect, it } from "vitest";
+import { mapSdkState, orderFrom } from "./provider";
+import type { SdkState } from "./player";
+
+const state = (patch: Partial<SdkState> = {}): SdkState => ({
+  paused: false,
+  position: 30_000,
+  duration: 200_000,
+  ...patch,
+});
+
+describe("SDK state mapping", () => {
+  it("reports playing only when the SDK says it is playing", () => {
+    expect(mapSdkState(state()).playing).toBe(true);
+    expect(mapSdkState(state({ paused: true })).playing).toBe(false);
+    expect(mapSdkState(null)).toEqual({ playing: false });
+  });
+
+  it("maps Spotify's repeat modes", () => {
+    expect(mapSdkState(state({ repeat_mode: 0 })).repeat).toBe("off");
+    expect(mapSdkState(state({ repeat_mode: 1 })).repeat).toBe("all");
+    expect(mapSdkState(state({ repeat_mode: 2 })).repeat).toBe("one");
+    expect(mapSdkState(state({ repeat_mode: 9 })).repeat).toBe("off");
+  });
+
+  it("reads the current track, its largest artwork and its duration", () => {
+    const mapped = mapSdkState(
+      state({
+        track_window: {
+          current_track: {
+            uri: "spotify:track:1",
+            name: "Window Seat",
+            duration_ms: 180_000,
+            artists: [{ name: "The Paper Lanterns" }],
+            album: {
+              name: "Night Buses",
+              uri: "spotify:album:1",
+              images: [{ url: "small", width: 64 }, { url: "large", width: 640 }],
+            },
+          },
+        },
+      }),
+    );
+    expect(mapped.track).toMatchObject({
+      id: "spotify:track:1",
+      title: "Window Seat",
+      artist: "The Paper Lanterns",
+      album: "Night Buses",
+      albumId: "spotify:album:1",
+      artworkUrl: "large",
+      durationMs: 180_000,
+    });
+    expect(mapped.progressMs).toBe(30_000);
+  });
+
+  it("has no track before playback starts", () => {
+    expect(mapSdkState(state({ track_window: {} })).track).toBeNull();
+  });
+});
+
+describe("play list ordering", () => {
+  const uris = ["a", "b", "c", "d"];
+
+  it("starts the list at the chosen track and keeps the rest in order", () => {
+    expect(orderFrom(uris, "c")).toEqual(["c", "d", "a", "b"]);
+  });
+
+  it("leaves the order alone when the start track is already first", () => {
+    expect(orderFrom(uris, "a")).toEqual(uris);
+  });
+
+  it("leaves the order alone when the start track is not in the list", () => {
+    expect(orderFrom(uris, "zzz")).toEqual(uris);
+    expect(orderFrom(uris)).toEqual(uris);
+  });
+
+  it("does not mutate the caller's array", () => {
+    const source = [...uris];
+    orderFrom(source, "b");
+    expect(source).toEqual(uris);
+  });
+});
