@@ -75,10 +75,7 @@ pub fn soloist_key_file(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 
 /// Store a Soloist API key encrypted with the platform credential protection.
 pub fn soloist_key_write(app: &tauri::AppHandle, key: &str) -> Result<(), String> {
-    if key.is_empty()
-        || key.len() > 4096
-        || !key.bytes().all(|byte| (0x21..=0x7e).contains(&byte))
-    {
+    if key.is_empty() || key.len() > 4096 || !key.bytes().all(|byte| (0x21..=0x7e).contains(&byte)) {
         return Err(
             "The Soloist API key must be 1-4096 printable ASCII characters with no spaces."
                 .to_string(),
@@ -106,10 +103,7 @@ pub fn soloist_key_read(app: &tauri::AppHandle) -> Result<Option<String>, String
     let plain = platform::open(&bytes)?;
     let key = String::from_utf8(plain)
         .map_err(|_| "The saved Soloist API key is damaged. Set it again.".to_string())?;
-    if key.is_empty()
-        || key.len() > 4096
-        || !key.bytes().all(|byte| (0x21..=0x7e).contains(&byte))
-    {
+    if key.is_empty() || key.len() > 4096 || !key.bytes().all(|byte| (0x21..=0x7e).contains(&byte)) {
         return Err("The saved Soloist API key is invalid. Set it again.".to_string());
     }
     Ok(Some(key))
@@ -229,10 +223,7 @@ mod platform {
             )
         };
         if ok == 0 {
-            return Err(
-                "The saved secret can no longer be read on this Windows account."
-                    .to_string(),
-            );
+            return Err("The saved secret can no longer be read on this Windows account.".to_string());
         }
         Ok(take(&output))
     }
