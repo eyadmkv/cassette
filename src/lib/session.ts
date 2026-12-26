@@ -60,6 +60,7 @@ export function createSession() {
   let soloist: SoloistEngineRuntime | null = null;
   let playback: PlaybackEngine | null = null;
   let connectionNotice: string | undefined;
+  let playbackSelectionComplete = false;
   let catalog: Catalog | null = null;
   let tokens: TokenSource | null = null;
   let verifier: string | null = null;
@@ -111,6 +112,7 @@ export function createSession() {
       const previousSoloist = soloist;
       soloist = null;
       playback = null;
+      playbackSelectionComplete = false;
       const previous = spotify;
       spotify = null;
       catalog = null;
@@ -142,6 +144,7 @@ export function createSession() {
       spotify = createSpotifyEngine({ tokens, api });
       playback = spotify.engine;
       connectionNotice = undefined;
+      playbackSelectionComplete = false;
       return { tokens, catalog, spotify };
     });
 
@@ -178,6 +181,7 @@ export function createSession() {
     playback = sdk;
     soloist = null;
     connectionNotice = undefined;
+    playbackSelectionComplete = false;
 
     let configured = false;
     try {
@@ -189,16 +193,21 @@ export function createSession() {
         detail
       ).trim();
       playback = withConnectionNotice(sdk, connectionNotice);
+      playbackSelectionComplete = true;
       return false;
     }
 
-    if (!configured) return false;
+    if (!configured) {
+      playbackSelectionComplete = true;
+      return false;
+    }
 
     const candidate = createSoloistEngine();
     try {
       await candidate.engine.start();
       soloist = candidate;
       playback = candidate.engine;
+      playbackSelectionComplete = true;
       return true;
     } catch (error) {
       await candidate.dispose().catch(() => undefined);
@@ -208,6 +217,7 @@ export function createSession() {
         "Soloist could not start: " + detail + " Using Spotify's SDK player instead."
       );
       playback = withConnectionNotice(sdk, connectionNotice);
+      playbackSelectionComplete = true;
       return false;
     }
   };
@@ -330,7 +340,9 @@ export function createSession() {
             ? { tokens, catalog, spotify }
             : await build();
         if (!parts) return;
-        const usingSoloist = soloist !== null ? true : await selectPlaybackEngine();
+        const usingSoloist = playbackSelectionComplete
+          ? soloist !== null
+          : await selectPlaybackEngine();
         if (usingSoloist) {
           const restored = await parts.tokens.restore().catch(() => false);
           setAuth({ phase: restored ? "ready" : "signed-out", message: undefined });
