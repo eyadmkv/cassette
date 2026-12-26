@@ -82,8 +82,10 @@ jobs:
             Copy-Item $f.FullName (Join-Path provenance $f.Name)
             [pscustomobject]@{ file = $f.Name; bytes = $f.Length; sha256 = $hash }
           }
+          $tree = (git rev-parse "${{ github.sha }}^{tree}").Trim()
           $manifest = [pscustomobject]@{
             source_commit = "${{ github.sha }}"
+            source_tree   = $tree
             source_ref    = "${{ github.ref_name }}"
             run_id        = "${{ github.run_id }}"
             built_at      = (Get-Date).ToUniversalTime().ToString("o")
@@ -94,6 +96,7 @@ jobs:
           Get-Content provenance/manifest.json
           "### Release provenance" | Out-File -Append -FilePath $env:GITHUB_STEP_SUMMARY
           "source commit: ${{ github.sha }}" | Out-File -Append -FilePath $env:GITHUB_STEP_SUMMARY
+          "source tree:   $tree" | Out-File -Append -FilePath $env:GITHUB_STEP_SUMMARY
           $entries | ForEach-Object { "$($_.file) — $($_.bytes) bytes — sha256 $($_.sha256)" } | Out-File -Append -FilePath $env:GITHUB_STEP_SUMMARY
 
       - name: Upload installers
