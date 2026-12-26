@@ -21,6 +21,14 @@ import type { TokenSource } from "./auth";
 
 const REPEATS: Repeat[] = ["off", "all", "one"];
 
+/**
+ * Spotify's API calls these states context and track; the interface calls them
+ * all and one. Sending the interface names asks for a state that does not exist,
+ * and repeat stays off without an error.
+ */
+export const apiRepeat = (mode: Repeat): "off" | "context" | "track" =>
+  mode === "all" ? "context" : mode === "one" ? "track" : "off";
+
 const trackOf = (state: SdkState | null): Track | null => {
   const current = state?.track_window?.current_track;
   if (!current?.uri || !current.name) return null;
@@ -350,7 +358,8 @@ export function createSpotifyProvider(options: SpotifyProviderOptions) {
 
     setRepeat: (mode) =>
       withDevice(async (deviceId) => {
-        await options.api.put(`/me/player/repeat${query({ device_id: deviceId, state: mode })}`);
+        const state = apiRepeat(mode);
+        await options.api.put(`/me/player/repeat${query({ device_id: deviceId, state })}`);
         update({ repeat: mode });
       }),
   };
