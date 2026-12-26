@@ -27,7 +27,22 @@ import type { TokenSource } from "./auth";
 
 const REPEATS: Repeat[] = ["off", "all", "one"];
 
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const sleep = (ms: number, signal: AbortSignal): Promise<void> =>
+  new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(signal.reason ?? new Error("Playback command was interrupted."));
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal.reason ?? new Error("Playback command was interrupted."));
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
 
 export type ProviderTimings = {
   /** How long a command waits for the SDK to hand back a device id. */
@@ -38,6 +53,8 @@ export type ProviderTimings = {
   transferDelayMs: number;
   /** How long a skip we issued may still be reported back as paused. */
   skipWatchMs: number;
+  /** Maximum time an active command may wait for Spotify before it is aborted. */
+  commandTimeoutMs: number;
 };
 
 export const DEFAULT_TIMINGS: ProviderTimings = {
@@ -45,6 +62,7 @@ export const DEFAULT_TIMINGS: ProviderTimings = {
   transferTries: 2,
   transferDelayMs: 400,
   skipWatchMs: 2_500,
+  commandTimeoutMs: 15_000,
 };
 
 /**
@@ -140,8 +158,11 @@ export function createSpotifyProvider(options: SpotifyProviderOptions) {
   let disposed = false;
   /** Callers waiting for the SDK to hand back a device id. */
   let readyWaiters: (() => void)[] = [];
-  /** Commands run one at a time. */
+  /** Commands run in FIFO order, including queue wait in the pending UI state. */
   let queue: Promise<unknown> = Promise.resolve();
+  let commandEpoch = 0;
+  let pendingCommands = 0;
+  let activeCommand: AbortController | null = null;
   /** Set while a skip we issued may still be reported back as paused. */
   let skipWatch: { until: number } | null = null;
 
@@ -240,6 +261,11 @@ export function createSpotifyProvider(options: SpotifyProviderOptions) {
     // Invalidate any start that is still in flight: its handle is disconnected when
     // it arrives instead of being left registered at Spotify with nobody holding it.
     generation += 1;
+    commandEpoch += 1;
+    activeCommand?.abort();
+    activeCommand = null;
+    pendingCommands = 0;
+    settleReady();
     stopTicker();
     stopPoller();
     skipWatch = null;
@@ -254,16 +280,26 @@ export function createSpotifyProvider(options: SpotifyProviderOptions) {
   };
 
   /** Wait, bounded, for the SDK to hand back a device id. */
-  const waitForDevice = (timeoutMs: number): Promise<void> => {
+  const waitForDevice = (timeoutMs: number, signal: AbortSignal): Promise<void> => {
     if (snapshot.deviceId) return Promise.resolve();
-    return new Promise<void>((resolve) => {
-      const done = () => {
+    return new Promise<void>((resolve, reject) => {
+      const cleanup = () => {
         window.clearTimeout(timer);
         readyWaiters = readyWaiters.filter((waiter) => waiter !== done);
+        signal.removeEventListener("abort", abort);
+      };
+      const done = () => {
+        cleanup();
         resolve();
+      };
+      const abort = () => {
+        cleanup();
+        reject(signal.reason ?? new Error("Playback command was interrupted."));
       };
       const timer = window.setTimeout(done, timeoutMs);
       readyWaiters.push(done);
+      signal.addEventListener("abort", abort, { once: true });
+      if (signal.aborted) abort();
     });
   };
 
@@ -333,7 +369,11 @@ export function createSpotifyProvider(options: SpotifyProviderOptions) {
   /** Resume playback on Cassette's own device, after a skip that came back paused. */
   const resumeOwnDevice = async (deviceId: string) => {
     try {
-      await options.api.put(`/me/player/play${query({ device_id: deviceId })}`);
+      await enqueue(async (signal, epoch) => {
+        assertCommandActive(signal, epoch);
+        if (snapshot.deviceId !== deviceId) return;
+        await options.api.put(`/me/player/play${query({ device_id: deviceId })}`, undefined, signal);
+      });
     } catch {
       // A resume that fails is not worth an error of its own; the next event settles it.
     }
@@ -344,18 +384,66 @@ export function createSpotifyProvider(options: SpotifyProviderOptions) {
    * transfer, because a transfer that a skip asked for can otherwise land the device
    * paused, which is a skip that stops the music.
    */
-  const transfer = async (deviceId: string, play: boolean) => {
-    await options.api.put("/me/player", { device_ids: [deviceId], play });
+  const transfer = async (deviceId: string, play: boolean, signal: AbortSignal) => {
+    await options.api.put("/me/player", { device_ids: [deviceId], play }, signal);
   };
 
-  /** One command at a time, so a second press cannot race the first for the device. */
-  const enqueue = <T>(work: () => Promise<T>): Promise<T> => {
-    const run = queue.then(work, work);
+  const assertCommandActive = (signal: AbortSignal, epoch: number): void => {
+    if (signal.aborted || disposed || epoch !== commandEpoch) {
+      throw new Error("Playback command was interrupted because the player disconnected.");
+    }
+  };
+
+  /**
+   * One FIFO coordinator for every transport request. The pending flag covers queued
+   * and active work. Each active command gets a deadline and an AbortSignal that is
+   * passed down to fetch, so a timeout releases the queue without leaving a request
+   * running concurrently with the next command.
+   */
+  const enqueue = <T>(work: (signal: AbortSignal, epoch: number) => Promise<T>): Promise<T> => {
+    const epoch = commandEpoch;
+    pendingCommands += 1;
+    update({ pending: true });
+
+    const run = queue.then(async () => {
+      if (disposed || epoch !== commandEpoch) {
+        throw new Error("Playback command was interrupted because the player disconnected.");
+      }
+      const controller = new AbortController();
+      activeCommand = controller;
+      let timedOut = false;
+      const timeout = window.setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, timings.commandTimeoutMs);
+      try {
+        return await work(controller.signal, epoch);
+      } catch (error) {
+        if (timedOut) {
+          throw new Error(
+            "Spotify did not confirm the playback command before it timed out. Check the connection and active device, then try again.",
+          );
+        }
+        if (controller.signal.aborted || disposed || epoch !== commandEpoch) {
+          throw new Error("Playback command was interrupted because the player disconnected.");
+        }
+        throw error;
+      } finally {
+        window.clearTimeout(timeout);
+        if (activeCommand === controller) activeCommand = null;
+      }
+    });
+
     queue = run.then(
       () => undefined,
       () => undefined,
     );
-    return run;
+    return run.finally(() => {
+      if (!disposed && epoch === commandEpoch) {
+        pendingCommands = Math.max(0, pendingCommands - 1);
+        update({ pending: pendingCommands > 0 });
+      }
+    });
   };
 
   /**
@@ -368,38 +456,49 @@ export function createSpotifyProvider(options: SpotifyProviderOptions) {
    * then with what to check rather than "try again".
    */
   const runOnDevice = (
-    run: (deviceId: string) => Promise<void>,
+    run: (deviceId: string, signal: AbortSignal) => Promise<void>,
     opts: { keepPlaying?: boolean } = {},
   ): Promise<void> =>
-    enqueue(async () => {
+    enqueue(async (signal, epoch) => {
       let deviceId = snapshot.deviceId;
       if (!deviceId) {
-        await waitForDevice(timings.readyTimeoutMs);
+        await waitForDevice(timings.readyTimeoutMs, signal);
+        assertCommandActive(signal, epoch);
         deviceId = snapshot.deviceId;
       }
       if (!deviceId) throw new Error(NO_DEVICE_YET);
 
       const keepPlaying = opts.keepPlaying === true && snapshot.playing;
-      update({ pending: true });
-      try {
-        for (let attempt = 0; ; attempt += 1) {
-          try {
-            await run(deviceId);
-            update({ externalDevice: undefined });
-            if (keepPlaying) skipWatch = { until: Date.now() + timings.skipWatchMs };
-            return;
-          } catch (error) {
-            const deviceTrouble = error instanceof SpotifyApiError && error.kind === "device";
-            if (!deviceTrouble) throw error;
-            if (attempt >= timings.transferTries) throw new Error(HANDOVER_FAILED);
-            await transfer(deviceId, keepPlaying);
-            // The wait that was missing: the transfer has to land before the command
-            // can, so the retry is spaced out instead of being fired at the same tick.
-            await sleep(timings.transferDelayMs * (attempt + 1));
+      for (let attempt = 0; ; attempt += 1) {
+        assertCommandActive(signal, epoch);
+        try {
+          await run(deviceId, signal);
+          assertCommandActive(signal, epoch);
+          update({ externalDevice: undefined });
+          if (keepPlaying) skipWatch = { until: Date.now() + timings.skipWatchMs };
+          return;
+        } catch (error) {
+          assertCommandActive(signal, epoch);
+          const deviceTrouble = error instanceof SpotifyApiError && error.kind === "device";
+          if (!deviceTrouble) throw error;
+
+          // The SDK may have dropped the device while the request was in flight.
+          // Wait for its replacement instead of transferring to a stale device id.
+          if (!snapshot.deviceId) {
+            await waitForDevice(timings.readyTimeoutMs, signal);
+            assertCommandActive(signal, epoch);
+            deviceId = snapshot.deviceId;
+            if (!deviceId) throw new Error(NO_DEVICE_YET);
+            continue;
           }
+          if (snapshot.deviceId !== deviceId) {
+            deviceId = snapshot.deviceId;
+            continue;
+          }
+          if (attempt >= timings.transferTries) throw new Error(HANDOVER_FAILED);
+          await transfer(deviceId, keepPlaying, signal);
+          await sleep(timings.transferDelayMs * (attempt + 1), signal);
         }
-      } finally {
-        update({ pending: false });
       }
     });
 
@@ -428,80 +527,100 @@ export function createSpotifyProvider(options: SpotifyProviderOptions) {
     },
 
     play: () =>
-      runOnDevice(async (deviceId) => {
+      runOnDevice(async (deviceId, signal) => {
         await sdk?.activate().catch(() => undefined);
-        await options.api.put(`/me/player/play${query({ device_id: deviceId })}`);
+        await options.api.put(`/me/player/play${query({ device_id: deviceId })}`, undefined, signal);
       }),
 
     pause: () =>
-      runOnDevice(async (deviceId) => {
-        await options.api.put(`/me/player/pause${query({ device_id: deviceId })}`);
+      runOnDevice(async (deviceId, signal) => {
+        await options.api.put(`/me/player/pause${query({ device_id: deviceId })}`, undefined, signal);
       }),
 
     next: () =>
       runOnDevice(
-        async (deviceId) => {
-          await options.api.post(`/me/player/next${query({ device_id: deviceId })}`);
+        async (deviceId, signal) => {
+          await options.api.post(`/me/player/next${query({ device_id: deviceId })}`, undefined, signal);
         },
         { keepPlaying: true },
       ),
 
     previous: () =>
       runOnDevice(
-        async (deviceId) => {
-          await options.api.post(`/me/player/previous${query({ device_id: deviceId })}`);
+        async (deviceId, signal) => {
+          await options.api.post(`/me/player/previous${query({ device_id: deviceId })}`, undefined, signal);
         },
         { keepPlaying: true },
       ),
 
     seek: (positionMs) =>
-      runOnDevice(async (deviceId) => {
+      runOnDevice(async (deviceId, signal) => {
         await options.api.put(
           `/me/player/seek${query({ device_id: deviceId, position_ms: Math.max(0, Math.round(positionMs)) })}`,
+          undefined,
+          signal,
         );
       }),
 
     setVolume: (volume) =>
-      runOnDevice(async (deviceId) => {
+      runOnDevice(async (deviceId, signal) => {
         const percent = Math.max(0, Math.min(100, Math.round(volume * 100)));
-        await options.api.put(`/me/player/volume${query({ device_id: deviceId, volume_percent: percent })}`);
+        await options.api.put(
+          `/me/player/volume${query({ device_id: deviceId, volume_percent: percent })}`,
+          undefined,
+          signal,
+        );
         update({ volume: percent / 100 });
       }),
 
     playTracks: (uris, startUri) =>
-      runOnDevice(async (deviceId) => {
+      runOnDevice(async (deviceId, signal) => {
         const ordered = orderFrom(uris, startUri);
         await sdk?.activate().catch(() => undefined);
-        await options.api.put(`/me/player/play${query({ device_id: deviceId })}`, {
-          uris: ordered,
-        });
+        await options.api.put(
+          `/me/player/play${query({ device_id: deviceId })}`,
+          { uris: ordered },
+          signal,
+        );
       }),
 
     playContext: (uri) =>
-      runOnDevice(async (deviceId) => {
+      runOnDevice(async (deviceId, signal) => {
         await sdk?.activate().catch(() => undefined);
-        await options.api.put(`/me/player/play${query({ device_id: deviceId })}`, {
-          context_uri: uri,
-        });
+        await options.api.put(
+          `/me/player/play${query({ device_id: deviceId })}`,
+          { context_uri: uri },
+          signal,
+        );
       }),
 
     enqueue: (uri) =>
-      runOnDevice(async (deviceId) => {
-        await options.api.post(`/me/player/queue${query({ device_id: deviceId, uri })}`);
+      runOnDevice(async (deviceId, signal) => {
+        await options.api.post(
+          `/me/player/queue${query({ device_id: deviceId, uri })}`,
+          undefined,
+          signal,
+        );
       }),
 
     setShuffle: (on) =>
-      runOnDevice(async (deviceId) => {
+      runOnDevice(async (deviceId, signal) => {
         await options.api.put(
           `/me/player/shuffle${query({ device_id: deviceId, state: on ? "true" : "false" })}`,
+          undefined,
+          signal,
         );
         update({ shuffle: on });
       }),
 
     setRepeat: (mode) =>
-      runOnDevice(async (deviceId) => {
+      runOnDevice(async (deviceId, signal) => {
         const state = apiRepeat(mode);
-        await options.api.put(`/me/player/repeat${query({ device_id: deviceId, state })}`);
+        await options.api.put(
+          `/me/player/repeat${query({ device_id: deviceId, state })}`,
+          undefined,
+          signal,
+        );
         update({ repeat: mode });
       }),
   };
