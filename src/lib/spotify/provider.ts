@@ -61,6 +61,8 @@ export const DEFAULT_TIMINGS: ProviderTimings = {
   commandTimeoutMs: 15_000,
 };
 
+const COMMAND_DEVICE_CACHE_TTL_MS = 2 * 60_000;
+
 /**
  * Spotify's API calls these states context and track; the interface calls them
  * all and one. Sending the interface names asks for a state that does not exist,
@@ -88,6 +90,13 @@ const activeDeviceId = (playback: SpotifyPlayback | null): string | null => {
   const id = playback?.device?.id;
   if (typeof id !== "string") return null;
   return id.trim() || null;
+};
+
+type CommandDeviceCache = {
+  deviceId: string;
+  /** The active ID Spotify reported when this value was resolved; null means none. */
+  activeId: string | null;
+  expiresAt: number;
 };
 
 const trackOf = (state: SdkState | null): Track | null => {
@@ -165,6 +174,7 @@ export function createSpotifyEngine(options: SpotifyProviderOptions) {
   const timings: ProviderTimings = { ...DEFAULT_TIMINGS, ...options.timings };
   let snapshot: PlaybackSnapshot = { ...emptySnapshot, connection: "connecting" };
   let ownDeviceId: string | null = null;
+  let commandDeviceCache: CommandDeviceCache | null = null;
   const listeners = new Set<(snapshot: PlaybackSnapshot) => void>();
   let sdk: SdkHandle | null = null;
   /** The start that is in flight, so a second caller joins it instead of adding a player. */
@@ -192,6 +202,29 @@ export function createSpotifyEngine(options: SpotifyProviderOptions) {
   const update = (patch: Partial<PlaybackSnapshot>) => {
     snapshot = { ...snapshot, ...patch };
     emit();
+  };
+
+  const invalidateCommandDeviceCache = () => {
+    commandDeviceCache = null;
+  };
+
+  const cacheCommandDevice = (deviceId: string, activeId: string | null) => {
+    commandDeviceCache = {
+      deviceId,
+      activeId,
+      expiresAt: Date.now() + COMMAND_DEVICE_CACHE_TTL_MS,
+    };
+  };
+
+  /** A fresh API observation invalidates cached routing when the active ID changed. */
+  const observeCommandDevice = (playback: SpotifyPlayback | null) => {
+    if (!commandDeviceCache) return;
+    const activeId = activeDeviceId(playback);
+    if ((playback?.device && !activeId) || activeId !== commandDeviceCache.activeId) {
+      invalidateCommandDeviceCache();
+      return;
+    }
+    commandDeviceCache.expiresAt = Date.now() + COMMAND_DEVICE_CACHE_TTL_MS;
   };
 
   const stopTicker = () => {
@@ -222,6 +255,9 @@ export function createSpotifyEngine(options: SpotifyProviderOptions) {
     try {
       return (await options.api.get("/me/player", signal)) as SpotifyPlayback | null;
     } catch (error) {
+      if (error instanceof SpotifyApiError && error.kind === "device") {
+        invalidateCommandDeviceCache();
+      }
       // Spotify may use 404 when no device is currently active. That is the one
       // condition under which command targeting may fall back to the SDK's ID.
       if (error instanceof SpotifyApiError && error.kind === "device" && error.status === 404) {
@@ -273,6 +309,7 @@ export function createSpotifyEngine(options: SpotifyProviderOptions) {
     try {
       const playback = await currentPlayback();
       if (disposed) return;
+      observeCommandDevice(playback);
       applyPlaybackSnapshot(playback);
     } catch (error) {
       if (error instanceof SpotifyApiError && error.kind === "auth") {
@@ -299,6 +336,7 @@ export function createSpotifyEngine(options: SpotifyProviderOptions) {
     // it arrives instead of being left registered at Spotify with nobody holding it.
     generation += 1;
     commandEpoch += 1;
+    invalidateCommandDeviceCache();
     activeCommand?.abort();
     activeCommand = null;
     pendingCommands = 0;
@@ -353,6 +391,7 @@ export function createSpotifyEngine(options: SpotifyProviderOptions) {
           getToken: () => options.tokens.get(),
           onReady: (readyDeviceId) => {
             if (disposed) return;
+            invalidateCommandDeviceCache();
             ownDeviceId = readyDeviceId;
             update({ connection: "ready", message: undefined });
             startTicker();
@@ -362,6 +401,7 @@ export function createSpotifyEngine(options: SpotifyProviderOptions) {
           },
           onNotReady: () => {
             if (disposed) return;
+            invalidateCommandDeviceCache();
             ownDeviceId = null;
             skipWatch = null;
             update({
@@ -381,6 +421,7 @@ export function createSpotifyEngine(options: SpotifyProviderOptions) {
           },
           onError: (kind, detail) => {
             if (disposed) return;
+            invalidateCommandDeviceCache();
             update({ connection: "error", message: messageFor(kind, detail) });
           },
         });
@@ -427,6 +468,7 @@ export function createSpotifyEngine(options: SpotifyProviderOptions) {
 
   /** Transfer playback to a specific target while preserving the requested play state. */
   const transfer = async (deviceId: string, play: boolean, signal: AbortSignal) => {
+    invalidateCommandDeviceCache();
     await options.api.put("/me/player", { device_ids: [deviceId], play }, signal);
   };
 
@@ -446,16 +488,54 @@ export function createSpotifyEngine(options: SpotifyProviderOptions) {
   };
 
   /** Prefer Spotify's reported active ID; use the SDK ID only when none is active. */
-  const resolveCommandDevice = async (signal: AbortSignal, epoch: number): Promise<string> => {
-    const playback = await currentPlayback(signal);
+  const resolveCommandDevice = async (
+    signal: AbortSignal,
+    epoch: number,
+    forceRefresh = false,
+  ): Promise<string> => {
+    if (forceRefresh) invalidateCommandDeviceCache();
+    if (commandDeviceCache) {
+      if (Date.now() < commandDeviceCache.expiresAt) return commandDeviceCache.deviceId;
+      invalidateCommandDeviceCache();
+    }
+
+    let playback = await currentPlayback(signal);
     assertCommandActive(signal, epoch);
+    observeCommandDevice(playback);
     applyPlaybackSnapshot(playback);
-    const activeId = activeDeviceId(playback);
-    if (activeId) return activeId;
+    let activeId = activeDeviceId(playback);
+    if (activeId) {
+      cacheCommandDevice(activeId, activeId);
+      return activeId;
+    }
     if (playback?.device) {
+      invalidateCommandDeviceCache();
       throw new Error("Spotify reports an active device but did not provide its device ID.");
     }
-    return requireOwnDeviceId(signal, epoch);
+
+    const sdkWasReady = ownDeviceId !== null;
+    const ownId = await requireOwnDeviceId(signal, epoch);
+    // If the first read happened before the SDK became ready, get one fresh API
+    // observation before falling back to its ID. Another Spotify device may have
+    // become active while we waited for the SDK callback.
+    if (!sdkWasReady) {
+      playback = await currentPlayback(signal);
+      assertCommandActive(signal, epoch);
+      observeCommandDevice(playback);
+      applyPlaybackSnapshot(playback);
+      activeId = activeDeviceId(playback);
+      if (activeId) {
+        cacheCommandDevice(activeId, activeId);
+        return activeId;
+      }
+      if (playback?.device) {
+        invalidateCommandDeviceCache();
+        throw new Error("Spotify reports an active device but did not provide its device ID.");
+      }
+    }
+
+    cacheCommandDevice(ownId, null);
+    return ownId;
   };
 
   /** Wait until a transfer is reflected by Spotify, not just accepted by its API. */
@@ -469,6 +549,7 @@ export function createSpotifyEngine(options: SpotifyProviderOptions) {
       assertCommandActive(signal, epoch);
       const playback = await currentPlayback(signal);
       assertCommandActive(signal, epoch);
+      observeCommandDevice(playback);
       applyPlaybackSnapshot(playback);
       const id = activeDeviceId(playback);
       if (id && (id === ownId || isCassetteDevice(playback?.device?.name))) return id;
@@ -553,7 +634,7 @@ export function createSpotifyEngine(options: SpotifyProviderOptions) {
           const deviceTrouble = error instanceof SpotifyApiError && error.kind === "device";
           if (!deviceTrouble) throw error;
 
-          const refreshedTarget = await resolveCommandDevice(signal, epoch);
+          const refreshedTarget = await resolveCommandDevice(signal, epoch, true);
           if (refreshedTarget !== targetDeviceId) {
             targetDeviceId = refreshedTarget;
             continue;
@@ -602,6 +683,7 @@ export function createSpotifyEngine(options: SpotifyProviderOptions) {
         await sdk?.activate().catch(() => undefined);
         const playback = await currentPlayback(signal);
         assertCommandActive(signal, epoch);
+        observeCommandDevice(playback);
         applyPlaybackSnapshot(playback);
         const activeId = activeDeviceId(playback);
         const cassetteIsActive =
