@@ -43,6 +43,7 @@ type PagedLoad<T extends { id: string }> = {
   loadingMore: boolean;
   message?: string;
   loadMore: () => Promise<void>;
+  retry: () => void;
 };
 
 /** Load a collection one page at a time and ignore answers for a route we left. */
@@ -50,7 +51,7 @@ function usePagedLoad<T extends { id: string }>(
   key: string,
   loader: (offset: number, signal: AbortSignal) => Promise<{ items: T[]; total: number }>,
 ): PagedLoad<T> {
-  type Result = Omit<PagedLoad<T>, "loadMore">;
+  type Result = Omit<PagedLoad<T>, "loadMore" | "retry">;
   const initial: Result = {
     key,
     state: "loading",
@@ -58,6 +59,7 @@ function usePagedLoad<T extends { id: string }>(
     loadingMore: false,
   };
   const [result, setResult] = useState<Result>(initial);
+  const [retryRevision, setRetryRevision] = useState(0);
   const resultRef = useRef(result);
   const generation = useRef(0);
   const requestActive = useRef(false);
@@ -111,7 +113,7 @@ function usePagedLoad<T extends { id: string }>(
     };
     // The loader is tied to this key, as in useLoad above.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  }, [key, retryRevision]);
 
   const loadMore = async () => {
     const current = resultRef.current;
@@ -165,6 +167,8 @@ function usePagedLoad<T extends { id: string }>(
     }
   };
 
+  const retry = () => setRetryRevision((revision) => revision + 1);
+
   if (result.key !== key) {
     return {
       key,
@@ -172,9 +176,21 @@ function usePagedLoad<T extends { id: string }>(
       data: emptyPageState<T>(),
       loadingMore: false,
       loadMore,
+      retry,
     };
   }
-  return { ...result, loadMore };
+  return { ...result, loadMore, retry };
+}
+
+function PageError<T extends { id: string }>({ loaded }: { loaded: PagedLoad<T> }) {
+  return (
+    <div className="muted">
+      <p role="alert">{loaded.message ?? "Could not load this collection."}</p>
+      <button className="key" onClick={loaded.retry}>
+        Retry
+      </button>
+    </div>
+  );
 }
 
 function PageControls<T extends { id: string }>({
@@ -349,7 +365,7 @@ function PlaylistShelf({
 }) {
   const loaded = usePagedLoad("library:playlists", (offset, signal) => catalog.playlists(offset, signal));
   if (loaded.state === "loading") return <p role="status">Loading your playlists…</p>;
-  if (loaded.state === "error") return <p role="alert">{loaded.message}</p>;
+  if (loaded.state === "error") return <PageError loaded={loaded} />;
   if (!loaded.data.items.length) return <p>No playlists yet.</p>;
   return (
     <>
@@ -385,7 +401,7 @@ function AlbumShelf({
 }) {
   const loaded = usePagedLoad("library:albums", (offset, signal) => catalog.savedAlbums(offset, signal));
   if (loaded.state === "loading") return <p role="status">Loading your albums…</p>;
-  if (loaded.state === "error") return <p role="alert">{loaded.message}</p>;
+  if (loaded.state === "error") return <PageError loaded={loaded} />;
   if (!loaded.data.items.length) return <p>No saved albums yet.</p>;
   return (
     <>
@@ -419,7 +435,7 @@ function ArtistShelf({
 }) {
   const loaded = usePagedLoad("library:artists", (offset, signal) => catalog.followedArtists(offset, signal));
   if (loaded.state === "loading") return <p role="status">Loading your artists…</p>;
-  if (loaded.state === "error") return <p role="alert">{loaded.message}</p>;
+  if (loaded.state === "error") return <PageError loaded={loaded} />;
   if (!loaded.data.items.length) return <p>You are not following any artists yet.</p>;
   return (
     <>
@@ -453,7 +469,7 @@ function LikedTracks({
 }) {
   const loaded = usePagedLoad("library:liked", (offset, signal) => catalog.likedTracks(offset, signal));
   if (loaded.state === "loading") return <p role="status">Loading your saved songs…</p>;
-  if (loaded.state === "error") return <p role="alert">{loaded.message}</p>;
+  if (loaded.state === "error") return <PageError loaded={loaded} />;
   return (
     <>
       <TrackList
@@ -494,7 +510,7 @@ function AlbumView({
     return <section className="page"><p role="status">Loading the album…</p></section>;
   }
   if (album.state === "error") return <section className="page"><p role="alert">{album.message}</p></section>;
-  if (tracks.state === "error") return <section className="page"><p role="alert">{tracks.message}</p></section>;
+  if (tracks.state === "error") return <section className="page"><PageError loaded={tracks} /></section>;
   const data = album.data;
   if (!data) return <section className="page"><p>That album is not available.</p></section>;
   return (
@@ -535,7 +551,7 @@ function ArtistView({ id, catalog, currentUri, canGoBack, onBack, onOpen, onPlay
     return <section className="page"><p role="status">Loading the artist…</p></section>;
   }
   if (artist.state === "error") return <section className="page"><p role="alert">{artist.message}</p></section>;
-  if (albums.state === "error") return <section className="page"><p role="alert">{albums.message}</p></section>;
+  if (albums.state === "error") return <section className="page"><PageError loaded={albums} /></section>;
   const data = artist.data;
   if (!data) return <section className="page"><p>That artist is not available.</p></section>;
   return (
@@ -585,7 +601,7 @@ function PlaylistView({ id, catalog, currentUri, canGoBack, onBack, onPlayTracks
     return <section className="page"><p role="status">Loading the playlist…</p></section>;
   }
   if (playlist.state === "error") return <section className="page"><p role="alert">{playlist.message}</p></section>;
-  if (tracks.state === "error") return <section className="page"><p role="alert">{tracks.message}</p></section>;
+  if (tracks.state === "error") return <section className="page"><PageError loaded={tracks} /></section>;
   const data = playlist.data;
   if (!data) return <section className="page"><p>That playlist is not available.</p></section>;
   const shuffle = () => {
