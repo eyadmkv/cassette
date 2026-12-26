@@ -38,7 +38,29 @@ export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>
 
 export const API_BASE = "https://api.spotify.com/v1";
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const abortError = (): Error => {
+  const error = new Error("The request was aborted.");
+  error.name = "AbortError";
+  return error;
+};
+
+const throwIfAborted = (signal?: AbortSignal): void => {
+  if (signal?.aborted) throw signal.reason ?? abortError();
+};
+
+const sleep = (ms: number, signal?: AbortSignal): Promise<void> =>
+  new Promise((resolve, reject) => {
+    throwIfAborted(signal);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason ?? abortError());
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
 
 /**
  * Spotify does not always send Retry-After. The old fallback was one second, which
@@ -118,7 +140,9 @@ export function createApi(options: {
     init: RequestInit,
     forceToken: boolean,
     bypassCooldown: boolean,
+    signal?: AbortSignal,
   ): Promise<Response> => {
+    throwIfAborted(signal);
     if (!bypassCooldown && limitedForMs() > 0) throw cooldownError();
     let token: string;
     try {
@@ -128,12 +152,14 @@ export function createApi(options: {
         ? error
         : new SpotifyApiError("Cassette could not get a Spotify token.", "auth");
     }
+    throwIfAborted(signal);
     const headers = new Headers(init.headers);
     headers.set("Authorization", `Bearer ${token}`);
     if (init.body) headers.set("Content-Type", "application/json");
     try {
-      return await doFetch(baseUrl + path, { ...init, headers });
-    } catch {
+      return await doFetch(baseUrl + path, { ...init, headers, signal });
+    } catch (error) {
+      if (signal?.aborted) throw signal.reason ?? abortError();
       throw new SpotifyApiError(
         "Cassette could not reach Spotify. Check your connection.",
         "network",
@@ -194,21 +220,26 @@ export function createApi(options: {
     attempt = 0,
     refreshed = false,
     bypassCooldown = false,
+    signal?: AbortSignal,
   ): Promise<unknown> => {
-    const response = await send(path, init, refreshed, bypassCooldown);
-    if (response.ok) return parse(response);
+    throwIfAborted(signal);
+    const response = await send(path, init, refreshed, bypassCooldown, signal);
+    if (response.ok) {
+      throwIfAborted(signal);
+      return parse(response);
+    }
 
     const error = failure(response, path);
     if (response.status === 401 && attempt === 0) {
-      return request(path, init, 1, true, true);
+      return request(path, init, 1, true, true, signal);
     }
     // A rate limit says nothing about the token, so the retry must not refresh it.
     // Only a wait short enough to be worth sitting through is retried here; a longer
     // one is parked on the client and reported with the wait Spotify actually gave.
     if (error.kind === "rate-limit" && attempt === 0 && (error.retryAfterMs ?? 0) <= 3000) {
       limitedUntil = Math.max(limitedUntil, now() + (error.retryAfterMs ?? 0));
-      await sleep(error.retryAfterMs ?? 1000);
-      return request(path, init, 1, false, true);
+      await sleep(error.retryAfterMs ?? 1000, signal);
+      return request(path, init, 1, false, true, signal);
     }
     if (error.kind === "rate-limit") {
       limitedUntil = Math.max(limitedUntil, now() + (error.retryAfterMs ?? 0));
@@ -217,12 +248,27 @@ export function createApi(options: {
   };
 
   return {
-    get: (path: string) => request(path),
-    put: (path: string, body?: unknown) =>
-      request(path, { method: "PUT", body: body === undefined ? undefined : JSON.stringify(body) }),
-    post: (path: string, body?: unknown) =>
-      request(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) }),
-    delete: (path: string) => request(path, { method: "DELETE" }),
+    get: (path: string, signal?: AbortSignal) => request(path, {}, 0, false, false, signal),
+    put: (path: string, body?: unknown, signal?: AbortSignal) =>
+      request(
+        path,
+        { method: "PUT", body: body === undefined ? undefined : JSON.stringify(body) },
+        0,
+        false,
+        false,
+        signal,
+      ),
+    post: (path: string, body?: unknown, signal?: AbortSignal) =>
+      request(
+        path,
+        { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) },
+        0,
+        false,
+        false,
+        signal,
+      ),
+    delete: (path: string, signal?: AbortSignal) =>
+      request(path, { method: "DELETE" }, 0, false, false, signal),
     /** How long this client is parked for. Zero when it is free to send. */
     limitedForMs,
   };
