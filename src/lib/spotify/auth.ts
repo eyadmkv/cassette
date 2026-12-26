@@ -272,12 +272,17 @@ export function createTokenSource(options: {
       }
     },
 
-    async exchangeCode(code: string, verifier: string): Promise<Tokens> {
+    /**
+     * Trade the code for tokens. The redirect URI must be the exact string the
+     * listener is on, because Spotify compares it with the one the authorize
+     * request carried; the listener can land on another port when 8899 is busy.
+     */
+    async exchangeCode(code: string, verifier: string, redirect?: string): Promise<Tokens> {
       const raw = await request(
         new URLSearchParams({
           grant_type: "authorization_code",
           code,
-          redirect_uri: redirectUri(),
+          redirect_uri: redirect ?? redirectUri(),
           client_id: options.clientId,
           code_verifier: verifier,
         }),
