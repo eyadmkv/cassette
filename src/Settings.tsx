@@ -43,7 +43,7 @@ export function Settings({
     setNote(ok ? "Saved. Connect when you are ready." : "That is not a valid Client ID.");
   };
 
-  const status = (() => {
+  const status = snapshot.message ?? (() => {
     switch (snapshot.connection) {
       case "ready":
         return "Connected. Cassette's playback engine is ready.";
