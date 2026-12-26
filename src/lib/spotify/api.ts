@@ -133,17 +133,19 @@ export function createApi(options: {
     path: string,
     init: RequestInit = {},
     attempt = 0,
+    refreshed = false,
   ): Promise<unknown> => {
-    const response = await send(path, init, attempt > 0);
+    const response = await send(path, init, refreshed);
     if (response.ok) return parse(response);
 
     const error = failure(response, path);
     if (response.status === 401 && attempt === 0) {
-      return request(path, init, 1);
+      return request(path, init, 1, true);
     }
+    // A rate limit says nothing about the token, so the retry must not refresh it.
     if (error.kind === "rate-limit" && attempt === 0 && (error.retryAfterMs ?? 0) <= 3000) {
       await sleep(error.retryAfterMs ?? 1000);
-      return request(path, init, 1);
+      return request(path, init, 1, false);
     }
     throw error;
   };
