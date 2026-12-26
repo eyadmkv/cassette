@@ -1,137 +1,87 @@
 # Technical Decisions
 
-## ADR-001: Tauri 2, Rust, React, TypeScript, and Vite
+## ADR-001: Tauri, Rust, React, and TypeScript
 
-**Status:** Accepted for the Windows-first prototype  
-**Decision date:** 2026-12-26
+**Status:** In use
 
-### Context
+Cassette uses Tauri 2 for the desktop shell, Rust for native operations, and React with TypeScript for the interface. Vite handles frontend development and bundling.
 
-Cassette needs a native Windows desktop shell, a carefully designed and animated interface, a small distributable footprint, and access to Windows desktop APIs. The team also wants a technology stack that is practical to develop and maintain.
+The frontend runs in the operating system's WebView. Rust provides access to native services through Tauri commands.
 
-### Decision
+Tauri avoids bundling a separate Chromium runtime, but the choice of Rust does not by itself guarantee lower memory use or faster playback. Measure resource use in the packaged Windows application.
 
-Use:
-- Tauri 2 for the desktop application framework.
-- Rust for the native backend.
-- React and TypeScript for the interface.
-- Vite for frontend development and bundling.
-- CSS and SVG for the cassette hardware, motion, and design system.
+## ADR-002: Keep Spotify behind a playback provider
 
-### Why this split
+**Status:** In use
 
-Tauri uses the operating system's WebView to render the frontend. The frontend is still a web application, while Rust provides native functionality through Tauri's message-passing bridge.
+The interface depends on a Cassette playback contract. Spotify-specific authorization and playback code stays under src/lib/spotify.
 
-This is a deliberate split. Rust provides memory safety and strong performance for native operations, but rewriting the visual interface in Rust would not automatically make Cassette faster. The WebView still renders the interface, and Spotify network/SDK operations are mostly constrained by external services and browser runtime behavior.
+This keeps the UI separate from Spotify request details and gives playback state one defined shape.
 
-### Performance expectations
+## ADR-003: Do not ship a Spotify Client Secret
 
-- A small Tauri shell can reduce packaged application overhead compared with bundling a separate Chromium runtime.
-- Rust is appropriate for native services, secure storage integration, OS APIs, and CPU-intensive work if such work appears.
-- React/CSS can animate a small number of visual elements efficiently when rendering work is kept bounded.
-- Spotify request latency, account/device state, and WebView SDK startup are likely to matter more to perceived playback responsiveness than the language used for the UI.
-- Performance must be measured in the packaged Windows build, not inferred from language choice.
+**Status:** In use
 
-### Consequences
+Cassette is a distributed desktop application. A secret embedded in its executable or frontend bundle could be extracted.
 
-- The project has both a JavaScript and a Rust toolchain.
-- UI work remains fast to iterate on with React and CSS.
-- Native Windows features can be implemented in Rust.
-- Cross-boundary types and command contracts must be kept explicit.
-- UI animation must not depend on repeated Rust bridge calls.
+The application uses a Client ID supplied by the user and does not request or store a Client Secret.
 
-### Alternatives considered
+## ADR-004: No Cassette backend or database
 
-**Electron:** Rejected for now because it bundles Chromium and Node.js with the app. Tauri better fits the small native-shell direction.
+**Status:** In use
 
-**All-Rust UI:** Rejected because the product's visual work benefits from the web layout and styling ecosystem. It would add friction without a demonstrated performance requirement.
+The current product does not require a Cassette-operated server or relational database. User preferences are kept locally, and the Spotify session uses the native credential-storage layer.
 
-**Browser-only web app:** Rejected because the product needs desktop window, packaging, media-key, and Windows integration.
+Add a backend or database only when a concrete product requirement needs one.
 
-## ADR-002: Playback provider boundary
+## ADR-005: User-supplied Spotify Client ID
 
-**Status:** Accepted
+**Status:** In use
 
-The UI depends on a Cassette-defined playback provider. This prevents Spotify-specific assumptions from spreading through components and allows demo playback and real playback to share UI behavior without pretending they are the same provider.
+Each user creates a Spotify developer app and enters its Client ID in Cassette. The ID is public configuration; it is not a credential.
 
-## ADR-003: No embedded Spotify Client Secret
+Spotify introduced the Personal tier for hobby projects, learning, and personal, non-commercial use. Spotify states that Personal-tier apps can serve up to five users. Check the dashboard and current terms before using this model for wider distribution.
 
-**Status:** Accepted
+References:
+- https://developer.spotify.com/blog/2026-12-08-updates-to-spotify-for-developers
+- https://developer.spotify.com/documentation/web-api/concepts/access-token
 
-Cassette is a distributed public desktop client. A secret embedded in a binary or frontend bundle is recoverable. Do not ship a Client Secret. Use an approved public-client authorization flow and verify current Spotify terms before implementing an integration.
+## ADR-006: Authorization Code with PKCE and a loopback callback
 
-## ADR-004: No premature backend or database
+**Status:** In use
 
-**Status:** Accepted
+Cassette uses Authorization Code with PKCE. The browser completes sign-in, then returns to a local callback listener in the Rust layer.
 
-The first release does not need a Cassette-operated backend or a local relational database. Add persistent storage only for real user preferences or securely stored credentials, using fit-for-purpose mechanisms.
+The registered redirect URI is:
 
-## ADR-005: The user supplies the Spotify Client ID
+~~~text
+http://127.0.0.1:8899/callback
+~~~
 
-**Status:** Accepted (product owner decision, 2026-12-26)
+The listener validates the callback path and waits for a limited time. The frontend validates the OAuth state before exchanging the code.
 
-Cassette is distributed as an open source application, and each user creates their
-own Spotify app and pastes its Client ID into the first-run screen. No Client ID is
-committed, bundled or shipped, and no Client Secret exists anywhere.
+## ADR-007: Store the refresh token with Windows DPAPI
 
-Consequences:
-- The first-run experience is product surface, not setup documentation. It has to
-  teach the dashboard steps, name the exact redirect URI, and refuse to present an
-  unconfigured app as working.
-- A Client ID is public. It is stored in local settings, which is why the rule
-  against tokens in local storage does not apply to it.
-- Changing the Client ID must start from a clean session: tokens issued to a
-  different Spotify app are not reused.
+**Status:** In use
 
-## ADR-006: Loopback redirect with PKCE
+On Windows, Rust protects the refresh token with the Windows Data Protection API and stores the encrypted value in the application configuration directory. The access token remains in memory.
 
-**Status:** Accepted
+Non-Windows builds use a plain-file fallback for development. They are not a supported release target.
 
-The packaged app receives its OAuth redirect on `http://127.0.0.1:8899/callback`
-through a listener in Rust, and falls back to a free port when 8899 is taken.
+## ADR-008: Send playback commands to Cassette's device
 
-Spotify requires an exact redirect URI but accepts any port on a loopback address
-in a PKCE request as long as the path matches, which is what makes the fallback
-safe. A custom scheme was rejected: it needs OS-level registration and is less
-predictable on Windows.
+**Status:** In use
 
-This replaces the previous hardcoded `http://127.0.0.1:1420/`, which only worked
-while the Vite dev server was running.
+The Web Playback SDK registers Cassette as a Spotify Connect device. Playback commands include that device ID.
 
-## ADR-007: Credentials in DPAPI, not a bundled vault
+When Spotify reports that no active playback device is available, Cassette transfers playback to its own device and retries the command once. The app does not silently send commands to whichever device happens to be active.
 
-**Status:** Accepted
+The provider uses SDK events for playback state. A local timer updates the visible progress between events, and a slower check can detect playback moving to another device.
 
-The refresh token is sealed with `CryptProtectData` and stored in the app config
-directory. No key is held by the app, the ciphertext is bound to the Windows
-account, and there is no new dependency to audit: the call is a few lines of FFI.
+## ADR-009: Sort search results locally
 
-Rejected: a bundled secrets crate or plugin, which adds weight and a dependency we
-cannot verify here; and plain local storage, which is not credential storage.
+**Status:** In use
 
-Outside Windows the same file is written unencrypted and documented as
-development-only. Pretending otherwise would be worse than saying it.
+Spotify search does not provide the sorting choices shown in Cassette. Cassette sorts the results it has already received, without mutating the original response.
 
-## ADR-008: The SDK device is the only playback target
-
-**Status:** Accepted
-
-Every playback command carries Cassette's own `device_id`. When Spotify reports no
-active device, playback is transferred to Cassette (`play: false`) and the command
-retried once. No command is ever sent to "the active device", because that is how
-an app ends up controlling the phone in someone's pocket.
-
-State comes from `player_state_changed`, with a local one-second tick for smooth
-progress and a slow poll only to notice another device. Polling every three
-seconds, as the previous version did, showed whichever device was active rather
-than Cassette.
-
-## ADR-009: Sorting happens locally
-
-**Status:** Accepted
-
-Spotify's search has no sort parameter and now caps `limit` at 10. Sorting is
-therefore a pure function over the results already fetched, which keeps the source
-array untouched, offers only the options the content type supports, and sorts a
-missing value last rather than treating it as zero. Changing a sort or a filter
-does not spend another request.
+Search requests use the current Spotify result limit of ten items per type and advance through pages with offsets. Sorting does not trigger another request.

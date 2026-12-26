@@ -2,142 +2,107 @@
 
 ## Requirements
 
-- Node.js 22 and npm.
-- Rust stable with the `x86_64-pc-windows-msvc` target for packaging.
-- On Windows: the Microsoft C++ Build Tools, the Windows SDK and the WebView2
-  Runtime. See the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/).
+- Node.js 22 or later and npm.
+- Rust stable.
+- On Windows, the MSVC Rust target, Microsoft C++ Build Tools, and Windows SDK.
+- Microsoft Edge WebView2 Runtime.
+
+See the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for the Windows toolchain.
 
 ## Commands
 
-| Command | What it does |
+Run these from the repository root.
+
+| Command | Description |
 |---|---|
-| `npm install` | Install dependencies |
-| `npm run tauri dev` | Run the desktop app with the native layer |
-| `npm run dev` | Run the interface in a browser, with no native layer |
-| `npm run typecheck` | `tsc` over the whole project |
-| `npm run lint` | ESLint, including the React hooks rules |
-| `npm run test` | Vitest |
-| `npm run check` | typecheck, lint and tests in one go |
-| `npm run build` | Production bundle |
-| `npm run tauri build` | Windows installers, on Windows only |
+| npm install | Install JavaScript dependencies |
+| npm run tauri dev | Run Cassette with its native desktop layer |
+| npm run dev | Run the frontend in a browser |
+| npm run typecheck | Run TypeScript checks |
+| npm run lint | Run ESLint |
+| npm run test | Run Vitest |
+| npm run check | Run typecheck, lint, and tests |
+| npm run build | Build the frontend |
+| npm run tauri build | Build Windows installers |
 
-Rust:
+Rust checks run from the native project directory:
 
-```bash
-cd src-tauri
+~~~powershell
+Set-Location src-tauri
 cargo fmt --all -- --check
 cargo clippy --all-targets -- -D warnings
-cargo test
-```
+cargo test --all
+~~~
 
-## What can be checked where
+## What the checks cover
 
-Be precise about this, because the difference matters when reporting results.
+The Linux CI job runs the TypeScript checks, lint, unit tests, and frontend production build.
 
-**On any machine with Node:** typecheck, lint, unit tests and the production
-bundle. These are the same commands CI runs on `ubuntu-latest`.
+The Windows CI job runs Rust formatting, Clippy, Rust tests, builds the Windows installer, and starts the packaged executable for the DRM capability check.
 
-**On any machine with Rust:** `cargo fmt`, `cargo clippy`, `cargo test`. CI runs
-these on `windows-latest`, because the native code uses Windows APIs.
+The DRM check asks WebView2 whether it can access Widevine or PlayReady. It does not sign in to Spotify and does not test audio output.
 
-**Only on Windows:** `npm run tauri build`, the packaged executable, the installer,
-WebView2 behaviour, DPAPI credential storage, and anything to do with a real
-Spotify session.
+The following still require a manual test on a Windows machine with a Spotify Premium account:
 
-**Only with a Spotify Premium account:** that audio plays, that OAuth completes
-against a real app, and that the Web Playback SDK registers as a device. No
-automated check in this repository claims any of that.
+- Complete OAuth sign-in in the packaged application.
+- Confirm that Spotify registers Cassette as a Connect device.
+- Start playback and confirm that audio can be heard.
+- Check pause, seek, volume, shuffle, repeat, and track changes against a real session.
 
-## The DRM probe
+## Browser development
 
-The release workflow runs the packaged executable with `CASSETTE_EME_PROBE` set to
-a file path. On startup the app asks the WebView2 runtime whether it can reach a
-Widevine or PlayReady key system, writes the answer to that file and exits. The
-result is attached to the workflow run and printed in the job summary.
+Run npm run dev to work on the frontend without Tauri. Native commands are unavailable in this mode, so credential storage and the OAuth callback listener do not work. Use the desktop build to test those features.
 
-It needs no Spotify account, and it answers the question that decides whether
-playback can work at all in this shell. It does **not** prove that sound comes out.
+## Repository layout
 
-To run it by hand on Windows:
-
-```powershell
-$env:CASSETTE_EME_PROBE = "$PWD\eme-probe.json"
-.\src-tauri\target\release\cassette.exe
-Get-Content .\eme-probe.json
-```
-
-## Browser-only development
-
-`npm run dev` runs the interface without Tauri. The native calls become no-ops, so
-there is no credential storage and no loopback listener, and connecting to Spotify
-will not complete. It is useful for layout and for the parts of the interface that
-do not need a session.
-
-## Layout
-
-```text
+~~~text
 src/
-  App.tsx              shell, navigation, Now Playing
-  Setup.tsx            first run: Client ID and dashboard instructions
-  Search.tsx           multi-type search, filters, sorting, paging
-  Browse.tsx           Explore, Library, album, artist and playlist views
-  Settings.tsx         connection, Client ID, disconnect, about
-  TrackList.tsx        shared track list
-  Cassette.tsx         the SVG deck
+  App.tsx
+  Setup.tsx
+  Search.tsx
+  Browse.tsx
+  Settings.tsx
+  TrackList.tsx
+  Cassette.tsx
   lib/
-    playback.ts        the provider contract and connection states
-    session.ts         Client ID, OAuth, tokens, catalog, provider
-    sort.ts            local sorting (pure, tested)
-    format.ts          time and release-date formatting
-    native.ts          the only module that calls into Rust
+    playback.ts
+    session.ts
+    native.ts
+    format.ts
+    sort.ts
     spotify/
-      auth.ts          PKCE, tokens, refresh
-      api.ts           one HTTP client with retry and typed errors
-      catalog.ts       typed reads of Spotify content
-      player.ts        Web Playback SDK lifecycle
-      provider.ts      playback state and device targeting
-      types.ts         payload normalisers
+      auth.ts
+      api.ts
+      catalog.ts
+      player.ts
+      provider.ts
+      types.ts
+
 src-tauri/
-  src/lib.rs           commands: credentials, loopback callback, DRM probe
-  src/secure.rs        DPAPI on Windows, plain file elsewhere
-```
+  src/
+    lib.rs
+    secure.rs
+~~~
 
-## Conventions
+The React application owns rendering and interaction. Spotify authentication, API requests, and playback are grouped under src/lib/spotify. The native module in src/lib/native.ts is the frontend entry point for Tauri commands.
 
-- TypeScript is strict, and `any` is an ESLint error. Remote payloads are
-  `unknown` until a normaliser has read them.
-- No new runtime dependency without a reason that would survive review. The
-  native layer deliberately has none beyond Tauri: the Windows calls it needs are
-  a few lines of FFI, which is cheaper than a dependency that cannot be audited
-  here.
-- Tauri capabilities stay at `core:default`. A new permission needs a reason.
+## Release and artifact provenance
 
-## Release provenance
+The Checks workflow builds Windows installers on every push and uploads them with a manifest. The manifest records the source commit, source tree, workflow run, installer size, and SHA-256 checksum.
 
-The tree that was tested, the tree that produced the installer, and the tree on
-`main` after the merge must be the same tree. A merge commit has a new commit SHA
-and that is expected; the tree SHA is what must match.
+Before a merge, record the tested branch commit and tree:
 
-1. The tested head is a commit on the feature branch. Record it:
+~~~powershell
+git rev-parse HEAD
+git rev-parse HEAD^{tree}
+~~~
 
-   ```bash
-   git rev-parse <commit>
-   git rev-parse <commit>^{tree}
-   ```
+Use a merge commit so the resulting main branch can preserve the tested tree. After merging, compare the tree:
 
-2. The Windows job builds the installer from that commit and writes
-   `manifest.json` next to it containing `source_commit`, `source_tree`, the run
-   id, and each file's size and SHA-256. The same values go into the job summary.
-3. Merge with a **merge commit**. A squash or a rebase produces a commit whose
-   contents nobody ran.
-4. After the merge, check the trees match:
+~~~powershell
+git rev-parse main^{tree}
+~~~
 
-   ```bash
-   git rev-parse main^{tree}          # must equal the tested head's tree
-   ```
+The tree on main must match the tree that produced the installer. A different tree means the artifact was built from different source and must not be used.
 
-   If they differ, the artifact is not the thing that was reviewed and it must not
-   be shipped. Fix the divergence; do not ship it quietly.
-5. Attach that artifact to the release. A release workflow rebuilds from the merged
-   tree and therefore produces different bytes; when that happens the release notes
-   carry both commits and both hashes instead of one being swapped for the other.
+**The current release workflow rebuilds installers when a version tag is pushed. It does not promote the installer artifact from the tested branch run.** The rebuilt files have new checksums and are not the same binaries the user reviewed. Do not describe them as the same artifact. The workflow must be changed to download and attach the tested artifact before an exact-artifact release process can be used.

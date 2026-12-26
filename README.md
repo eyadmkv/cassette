@@ -1,149 +1,121 @@
 # Cassette
 
-A Windows desktop music player with an analog soul.
+A Windows desktop music player built around a cassette deck.
 
-Cassette is an open source Spotify client built around a cassette deck: the label
-shows what is playing, the reels turn while the tape runs, and the keys are the
-transport. It plays through Spotify's Web Playback SDK, so Cassette is its own
-playback device and the official Spotify desktop app does not need to be open.
+Cassette connects to Spotify and presents the current listening session through a detailed cassette design. The label follows the track, the reels reflect playback state, and the transport controls stay close to the music.
 
-You bring your own Spotify Client ID. Cassette ships no credentials of any kind.
+The desktop app uses Tauri 2 and Rust for its native layer, with React and TypeScript in the Windows WebView. Spotify playback is provided by the Web Playback SDK.
 
-> **Honest status.** The application, the packaging and the automated checks are
-> in place. Two things have not been verified by the person who wrote this code:
-> that the packaged Windows build plays audio, and that the WebView2 runtime in
-> that build can decrypt Spotify's audio at all. Both need a Spotify Premium
-> account and a Windows machine. See [Known limitations](#known-limitations).
+## Features
+
+- A cassette display with track title, artist, tape reels, and playback progress.
+- Playback controls for play, pause, previous, next, seek, volume, shuffle, and repeat.
+- Search for tracks, artists, albums, and playlists.
+- Explore recently played music and top tracks.
+- Browse playlists, saved albums, followed artists, and liked songs.
+- Album, artist, and playlist detail pages.
+- A separate Spotify Connect device for Cassette.
+- OAuth sign-in using Authorization Code with PKCE.
+- Refresh-token storage through Windows DPAPI.
 
 ## Requirements
 
 - Windows 10 or 11, 64-bit.
-- A Spotify account with **Premium**. Spotify only streams through the Web
-  Playback SDK for Premium accounts, and the account that owns your developer app
-  also needs Premium.
-- The Microsoft Edge WebView2 Runtime. Windows 11 includes it; the installer
-  downloads it if it is missing.
+- Microsoft Edge WebView2 Runtime.
+- A Spotify Premium account for streaming through the Web Playback SDK.
+- A Spotify developer app and its Client ID.
 
-## Install
+Cassette does not include a Client ID or Client Secret. Each user supplies a Client ID from their own Spotify developer app. Spotify's Personal tier is intended for personal, non-commercial projects and currently limits each app to five users. Review the current [Spotify access tiers](https://developer.spotify.com/documentation/web-api/concepts/access-token) before creating an app for use beyond personal testing.
 
-Download the installer from the [releases page](https://github.com/eyadmkv/cassette/releases)
-and run it. The build is unsigned, so Windows SmartScreen will ask you to confirm
-before it runs.
+## Set up Spotify
 
-## First run: your own Spotify Client ID
+1. Open the [Spotify developer dashboard](https://developer.spotify.com/dashboard) and sign in.
+2. Create an app and enable the Web API.
+3. Add this redirect URI exactly as written:
 
-Cassette has no Spotify application of its own. You create one, which takes about
-two minutes, and paste its Client ID into Cassette.
-
-1. Open the [Spotify developer dashboard](https://developer.spotify.com/dashboard)
-   and sign in. Accept the developer terms if this is your first time.
-2. Choose **Create app**. Name it anything, for example `Cassette`. For the
-   website, `https://github.com/eyadmkv/cassette` is fine.
-3. Under **Redirect URIs**, paste exactly this, including the port and the path:
-
-   ```
+   ~~~text
    http://127.0.0.1:8899/callback
-   ```
+   ~~~
 
-4. Tick **Web API**, save, and open the app. Copy the **Client ID**.
-5. Paste it into Cassette and press **Save**, then **Connect Spotify**. Your
-   browser opens, you approve access, and the browser tells you to return to
-   Cassette.
+4. Copy the app's Client ID.
+5. Paste the Client ID into Cassette and save it.
+6. Open Settings, choose **Connect Spotify**, and complete authorization in your browser.
 
-The Client ID is public information, not a secret. Leave the Client Secret alone:
-Cassette never asks for it and has no use for it.
+Cassette uses the Client ID as public configuration. It never asks for or uses the Client Secret.
 
-If the dashboard rejects the redirect URI, it is almost always a difference of one
-character. `http://localhost:8899/callback` is not the same thing, and Spotify does
-not accept `localhost` at all.
+## Build from source
 
-## Playback
+Install Node.js 22 or later and the Rust stable toolchain. Windows builds also require the Microsoft C++ Build Tools and Windows SDK. Follow the [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisites/).
 
-Cassette registers itself as a Spotify Connect device. Playback commands are
-always addressed to Cassette's own device; if another device is active, Cassette
-takes playback over rather than quietly controlling your phone. When another
-device is playing, the player says so and offers **Play here instead**.
+~~~powershell
+npm install
+npm run tauri dev
+~~~
 
-Spotify requires Premium for this. On a Free account Cassette connects and then
-refuses to play, which is Spotify's rule rather than a fault in the app.
+Run the frontend checks:
 
-## What it does
+~~~powershell
+npm run typecheck
+npm run lint
+npm run test
+npm run build
+~~~
 
-- Now Playing: the cassette label, the reels, transport keys, seek, volume,
-  shuffle and repeat.
-- Search: tracks, artists, albums and playlists, with filters and local sorting.
-- Explore: your top tracks and recently played.
-- Library: playlists, saved albums, followed artists and liked songs.
-- Album, artist and playlist pages, with play and queue actions.
-- Settings: change your Client ID, reconnect, disconnect, or forget everything.
+Build the Windows installers from a Windows machine:
 
-Keyboard: **Space** plays or pauses. **Ctrl + Left/Right** is previous and next.
+~~~powershell
+npm run tauri build
+~~~
+
+Rust checks:
+
+~~~powershell
+Set-Location src-tauri
+cargo fmt --all -- --check
+cargo clippy --all-targets -- -D warnings
+cargo test --all
+~~~
+
+See [Development](docs/DEVELOPMENT.md) for CI and release details.
+
+## Project status
+
+The application, Spotify integration, and Windows packaging are implemented. Audio playback still needs an end-to-end test with a Spotify Premium account on a Windows machine. The automated DRM check reports whether the packaged WebView2 runtime can access a supported key system; it does not confirm that Spotify audio plays.
+
+There is no public release yet. Windows test installers are uploaded as GitHub Actions artifacts for the corresponding workflow run.
+
+Spotify's updated Developer Policy is scheduled to apply to existing developers on **January 7, 2027**. The restrictions on synchronizing recordings with visual media and replacing Spotify's core experience may affect this design. Read [Spotify integration](docs/SPOTIFY_INTEGRATION.md) before distributing a build.
 
 ## Known limitations
 
-- **Playback audio is unverified here.** No Spotify Premium account was available
-  while this version was prepared, so nothing in this repository claims that audio
-  plays. The release workflow does probe whether the packaged app can reach a
-  Widevine or PlayReady key system, which is the precondition, and reports the
-  answer; that is a capability check, not a listening test.
-- **Windows behaviour is verified by the runner, not by hand.** The installer is
-  built and the packaged executable is launched on a `windows-latest` runner. No
-  one has clicked through the packaged app on a desktop.
-- **Lists stop at 50 items** for playlists, saved albums, artists and liked songs,
-  and search pages ten results at a time because that is Spotify's current limit.
-- **Search does not deduplicate across pages.** Paging is by offset, so if
-  Spotify's result order shifts between requests a row can appear twice. It is
-  visible as a duplicate, never as a missing item.
-- **Playback commands are not serialised.** Two clicks in the same tick can each
-  decide a transfer to Cassette's device is needed. The second transfer is
-  harmless (same device, `play: false`) but it is not prevented.
-- **Only Windows is packaged.** The app builds and runs elsewhere for development,
-  but the credential storage falls back to a plain file outside Windows.
-- **Spotify's Developer Policy is unresolved.** Two clauses bear directly on this
-  product; they are quoted in
-  [docs/SPOTIFY_INTEGRATION.md](docs/SPOTIFY_INTEGRATION.md#8-policy-questions-that-are-not-resolved-here).
-  Until Spotify answers them, treat a public release as a draft.
-- Cassette is not affiliated with, endorsed by, or sponsored by Spotify.
-
-## Development
-
-```bash
-npm install
-npm run tauri dev      # the desktop app
-npm run dev            # the interface in a browser, with no native layer
-```
-
-Checks, the same ones CI runs:
-
-```bash
-npm run typecheck      # tsc
-npm run lint           # eslint
-npm run test           # vitest
-npm run build          # production bundle
-npm run tauri build    # Windows installers, on Windows only
-```
-
-Rust checks run where a Rust toolchain exists:
-
-```bash
-cd src-tauri && cargo fmt --all -- --check && cargo clippy --all-targets -- -D warnings && cargo test
-```
-
-See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for what can and cannot be verified
-on a Linux machine.
+- Search pagination uses offsets and does not deduplicate across pages. If Spotify changes result order between requests, an item can appear more than once.
+- Playback commands are not serialized. Closely spaced requests can each attempt to transfer playback to Cassette's device.
+- Some library collections are limited to the first 50 items.
+- Credential storage outside Windows uses a plain file and is intended for development only.
+- Windows behavior has been checked in CI. A manual test on a clean Windows machine is still required for sign-in, audio playback, installation, and removal.
+- Cassette's Spotify Developer Policy position is unresolved. See [Spotify integration](docs/SPOTIFY_INTEGRATION.md).
 
 ## Documentation
 
+- [Product brief](docs/PRODUCT_BRIEF.md)
+- [Product requirements](docs/PRD.md)
+- [Design direction](docs/DESIGN_DIRECTION.md)
+- [Design system](docs/DESIGN_SYSTEM.md)
+- [Screen specifications](docs/SCREEN_SPECIFICATIONS.md)
+- [Interaction specification](docs/INTERACTION_SPEC.md)
+- [User flows](docs/USER_FLOWS.md)
 - [Architecture](docs/architecture.md)
 - [Technical decisions](docs/TECHNICAL_DECISIONS.md)
 - [Spotify integration](docs/SPOTIFY_INTEGRATION.md)
 - [Development](docs/DEVELOPMENT.md)
+- [Asset guide](docs/ASSET_GUIDE.md)
 - [Quality checklist](docs/QUALITY_CHECKLIST.md)
-- [Documentation index](docs/INDEX.md)
+- [Roadmap](docs/roadmap.md)
 
-## Licence
+## License
 
-MIT. See [LICENSE](LICENSE). Copyright (c) 2026 Eyad Mohammed.
+Cassette is released under the MIT License. See [LICENSE](LICENSE).
 
-The bundled Archivo typeface is licensed under the SIL Open Font License; see
-`src/assets/fonts/OFL.txt`.
+The bundled Archivo typeface is distributed under the SIL Open Font License. See [OFL.txt](src/assets/fonts/OFL.txt).
+
+Cassette is an independent project and is not affiliated with, endorsed by, or sponsored by Spotify.
