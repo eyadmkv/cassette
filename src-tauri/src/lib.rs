@@ -17,7 +17,7 @@ mod secure;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use tauri::Emitter;
@@ -32,7 +32,7 @@ const CALLBACK_PATH: &str = "/callback";
 
 #[derive(Default)]
 struct Loopback {
-    cancel: Arc<AtomicBool>,
+    cancel: Mutex<Option<Arc<AtomicBool>>>,
 }
 
 // ---------------------------------------------------------------------------
@@ -202,7 +202,6 @@ fn serve(listener: TcpListener, cancel: Arc<AtomicBool>, app: tauri::AppHandle) 
 
     while Instant::now() < deadline {
         if cancel.load(Ordering::SeqCst) {
-            let _ = app.emit("oauth://cancelled", ());
             return;
         }
         match listener.accept() {
@@ -271,12 +270,23 @@ fn oauth_start(
     app: tauri::AppHandle,
     port_hint: u16,
 ) -> Result<u16, String> {
-    let cancel = Arc::clone(&state.cancel);
-    cancel.store(false, Ordering::SeqCst);
-
     let listener = TcpListener::bind(("127.0.0.1", port_hint))
         .or_else(|_| TcpListener::bind(("127.0.0.1", 0)))
         .map_err(|e| format!("Cassette could not open a local port for sign-in: {e}"))?;
+
+    // Each listener owns its own cancellation flag. Re-starting sign-in must not
+    // reset a flag while an older listener is still polling it.
+    let cancel = Arc::new(AtomicBool::new(false));
+    {
+        let mut active = state
+            .cancel
+            .lock()
+            .map_err(|_| "Cassette could not manage the sign-in listener.".to_string())?;
+        if let Some(previous) = active.as_ref() {
+            previous.store(true, Ordering::SeqCst);
+        }
+        *active = Some(Arc::clone(&cancel));
+    }
     let port = listener
         .local_addr()
         .map_err(|e| format!("Cassette could not read the local port: {e}"))?
@@ -288,7 +298,11 @@ fn oauth_start(
 
 #[tauri::command]
 fn oauth_cancel(state: tauri::State<'_, Loopback>) {
-    state.cancel.store(true, Ordering::SeqCst);
+    if let Ok(active) = state.cancel.lock() {
+        if let Some(cancel) = active.as_ref() {
+            cancel.store(true, Ordering::SeqCst);
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
