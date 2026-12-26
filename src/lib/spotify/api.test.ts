@@ -53,10 +53,33 @@ describe("api client", () => {
     await expect(api.get("/me")).rejects.toMatchObject({ kind: "auth" });
   });
 
-  it("explains a 403 as a Premium or permission problem", async () => {
+  it("maps an explicit Premium error to a Premium message", async () => {
+    const fetchImpl = vi.fn(async () => json({ error: { message: "Premium required" } }, 403));
+    const api = createApi({ getToken: async () => "t", fetchImpl });
+    await expect(api.put("/me/player/play")).rejects.toMatchObject({
+      kind: "premium",
+      message: expect.stringContaining("Spotify Premium is required"),
+    });
+  });
+
+  it("maps an insufficient-scope error to an actionable permission message", async () => {
+    const fetchImpl = vi.fn(
+      async () => json({ error: { message: "Insufficient client scope" } }, 403),
+    );
+    const api = createApi({ getToken: async () => "t", fetchImpl });
+    await expect(api.get("/me/albums")).rejects.toMatchObject({
+      kind: "permission",
+      message: expect.stringContaining("Reconnect in Settings"),
+    });
+  });
+
+  it("does not describe an unexplained 403 as a Premium requirement", async () => {
     const fetchImpl = vi.fn(async () => new Response(null, { status: 403 }));
     const api = createApi({ getToken: async () => "t", fetchImpl });
-    await expect(api.put("/me/player/play")).rejects.toMatchObject({ kind: "premium" });
+    await expect(api.get("/me/albums")).rejects.toMatchObject({
+      kind: "forbidden",
+      message: expect.stringContaining("Spotify access tier"),
+    });
   });
 
   it("treats a 404 from a player endpoint as the device not being ready", async () => {
