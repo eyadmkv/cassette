@@ -190,6 +190,8 @@ fn snapshot(connection: &str, message: Option<&str>) -> Value {
         "playing": false,
         "track": null,
         "positionMs": 0,
+        "positionTimestampMs": null,
+        "positionSpeed": 1.0,
         "durationMs": 0,
         "volume": 1.0,
         "shuffle": false,
@@ -924,6 +926,8 @@ fn apply_event(snapshot: &mut Value, event: &Value) -> bool {
                 snapshot["track"] = Value::Null;
                 snapshot["playing"] = json!(false);
                 snapshot["positionMs"] = json!(0);
+                snapshot["positionTimestampMs"] = Value::Null;
+                snapshot["positionSpeed"] = json!(1.0);
                 snapshot["durationMs"] = json!(0);
             }
             if let Some(object) = snapshot.as_object_mut() {
@@ -938,6 +942,9 @@ fn apply_event(snapshot: &mut Value, event: &Value) -> bool {
         }
         Some("track_changed") => {
             snapshot["track"] = track_from_entity(&event["item"]);
+            snapshot["positionMs"] = json!(0);
+            snapshot["positionTimestampMs"] = Value::Null;
+            snapshot["positionSpeed"] = json!(1.0);
             snapshot["durationMs"] = json!(snapshot["track"]["durationMs"].as_u64().unwrap_or(0));
             snapshot["pending"] = json!(false);
             true
@@ -949,8 +956,7 @@ fn apply_event(snapshot: &mut Value, event: &Value) -> bool {
             true
         }
         Some("position_sync") => {
-            if let Some(position) = event["position"]["position_ms"].as_u64() {
-                snapshot["positionMs"] = json!(position);
+            if apply_position(snapshot, &event["position"]) {
                 snapshot["pending"] = json!(false);
                 true
             } else {
@@ -1003,12 +1009,36 @@ fn apply_event(snapshot: &mut Value, event: &Value) -> bool {
     }
 }
 
+fn apply_position(snapshot: &mut Value, position: &Value) -> bool {
+    let Some(position_ms) = position.get("position_ms").and_then(Value::as_u64) else {
+        return false;
+    };
+    snapshot["positionMs"] = json!(position_ms);
+    snapshot["positionTimestampMs"] = position
+        .get("timestamp_ms")
+        .and_then(Value::as_u64)
+        .map(|timestamp| json!(timestamp))
+        .unwrap_or(Value::Null);
+    if let Some(speed) = position.get("speed").and_then(Value::as_f64) {
+        if speed.is_finite() && speed >= 0.0 {
+            snapshot["positionSpeed"] = json!(speed);
+        }
+    }
+    true
+}
+
 fn apply_playback_state(snapshot: &mut Value, event: &Value) {
     let status = event["status"].as_str().unwrap_or("idle");
     snapshot["playing"] = json!(status == "playing" || status == "buffering");
-    if let Some(position) = event["position"]["position_ms"].as_u64() {
-        snapshot["positionMs"] = json!(position);
+    let next_track = track_from_entity(&event["item"]);
+    let previous_track_id = snapshot["track"]["id"].as_str();
+    let next_track_id = next_track["id"].as_str();
+    if previous_track_id != next_track_id {
+        snapshot["positionMs"] = json!(0);
+        snapshot["positionTimestampMs"] = Value::Null;
+        snapshot["positionSpeed"] = json!(1.0);
     }
+    apply_position(snapshot, &event["position"]);
     if let Some(volume) = event["volume"].as_f64() {
         snapshot["volume"] = json!((volume / 100.0).clamp(0.0, 1.0));
     }
@@ -1022,7 +1052,7 @@ fn apply_playback_state(snapshot: &mut Value, event: &Value) {
             snapshot["activeDevice"] = Value::Null;
         }
     }
-    snapshot["track"] = track_from_entity(&event["item"]);
+    snapshot["track"] = next_track;
     snapshot["durationMs"] = json!(snapshot["track"]["durationMs"].as_u64().unwrap_or(0));
     snapshot["pending"] = json!(false);
     apply_options(snapshot, &event["options"]);
@@ -1293,7 +1323,7 @@ mod tests {
         let event = json!({
             "type": "playback_state",
             "status": "playing",
-            "position": { "position_ms": 45_000 },
+            "position": { "position_ms": 45_000, "timestamp_ms": 123_456, "speed": 1.25 },
             "volume": 64,
             "is_active": true,
             "item": {
@@ -1321,6 +1351,8 @@ mod tests {
         assert!(apply_event(&mut state, &event));
         assert_eq!(state["playing"], true);
         assert_eq!(state["positionMs"], 45_000);
+        assert_eq!(state["positionTimestampMs"], 123_456);
+        assert_eq!(state["positionSpeed"], 1.25);
         assert_eq!(state["durationMs"], 180_000);
         assert_eq!(state["volume"], 0.64);
         assert_eq!(state["shuffle"], true);
@@ -1340,6 +1372,9 @@ mod tests {
     #[test]
     fn incremental_soloist_events_update_transport_and_options() {
         let mut state = snapshot("ready", None);
+        state["positionMs"] = json!(21_000);
+        state["positionTimestampMs"] = json!(7);
+        state["positionSpeed"] = json!(1.0);
         let track = json!({
             "uri": "spotify:track:2",
             "decorations": {
@@ -1353,6 +1388,9 @@ mod tests {
             &json!({ "type": "track_changed", "item": track })
         ));
         assert_eq!(state["track"]["title"], "Second track");
+        assert_eq!(state["positionMs"], 0);
+        assert_eq!(state["positionTimestampMs"], Value::Null);
+        assert_eq!(state["positionSpeed"], 1.0);
         assert_eq!(state["durationMs"], 90_000);
 
         assert!(apply_event(
@@ -1369,6 +1407,8 @@ mod tests {
             })
         ));
         assert_eq!(state["positionMs"], 12_500);
+        assert_eq!(state["positionTimestampMs"], 10);
+        assert_eq!(state["positionSpeed"], 0.0);
 
         assert!(apply_event(
             &mut state,

@@ -22,10 +22,11 @@ const native = vi.hoisted(() => ({
     shuffle: true,
     repeat: "all",
     message: undefined as string | undefined,
-  },
+  } as Record<string, unknown>,
   listeners: [] as ((state: unknown) => void)[],
   commands: [] as Record<string, unknown>[],
   failStart: false,
+  getStateDeferred: null as Promise<unknown> | null,
 }));
 
 vi.mock("../native", () => ({
@@ -35,7 +36,7 @@ vi.mock("../native", () => ({
       native.listeners = native.listeners.filter((listener) => listener !== handler);
     };
   },
-  soloistGetState: async () => native.state,
+  soloistGetState: async () => native.getStateDeferred ?? native.state,
   soloistSend: async (operation: Record<string, unknown>) => {
     native.commands.push(operation);
   },
@@ -75,6 +76,7 @@ beforeEach(() => {
   native.listeners = [];
   native.commands = [];
   native.failStart = false;
+  native.getStateDeferred = null;
 });
 
 describe("Soloist snapshot mapping", () => {
@@ -101,6 +103,19 @@ describe("Soloist snapshot mapping", () => {
       shuffle: true,
       repeat: "all",
       pending: false,
+    });
+  });
+
+  it("preserves timestamp and playback speed from native position samples", () => {
+    const mapped = mapSoloistSnapshot({
+      ...baseState(),
+      positionTimestampMs: 123_456,
+      positionSpeed: 1.25,
+    });
+    expect(mapped.positionSample).toEqual({
+      positionMs: 42_000,
+      timestampMs: 123_456,
+      speed: 1.25,
     });
   });
 
@@ -143,7 +158,7 @@ describe("Soloist PlaybackEngine", () => {
     native.listeners[0]({
       ...baseState(),
       playing: false,
-      track: { ...baseState().track, title: "Second track" },
+      track: { ...baseState().track, id: "spotify:track:2", title: "Second track" },
       positionMs: 8_000,
       volume: 0.7,
       repeat: "one",
@@ -212,6 +227,105 @@ describe("Soloist PlaybackEngine", () => {
       ["set_repeat_track", false],
       ["set_repeat_context", false],
     ]);
+    await engine.stop();
+  });
+
+  it("does not let an older backward position sample regress playback", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(100_000);
+    native.state = { ...baseState(), positionMs: 10_000, positionTimestampMs: 100_000, positionSpeed: 1 };
+    const { engine } = createSoloistEngine();
+    await engine.start();
+    await vi.advanceTimersByTimeAsync(2_000);
+
+    native.listeners[0]({
+      ...baseState(),
+      positionMs: 10_500,
+      positionTimestampMs: 101_000,
+      positionSpeed: 1,
+    });
+
+    expect((await engine.getSnapshot()).positionMs).toBeGreaterThanOrEqual(12_000);
+    await engine.stop();
+    vi.useRealTimers();
+  });
+
+  it("allows a deliberate backward seek despite older playback samples", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(100_000);
+    native.state = { ...baseState(), positionMs: 30_000, positionTimestampMs: 100_000, positionSpeed: 1 };
+    const { engine } = createSoloistEngine();
+    await engine.start();
+    await engine.seek(5_000);
+    expect((await engine.getSnapshot()).positionMs).toBe(5_000);
+
+    native.listeners[0]({
+      ...baseState(),
+      positionMs: 29_000,
+      positionTimestampMs: 99_000,
+      positionSpeed: 1,
+    });
+    expect((await engine.getSnapshot()).positionMs).toBe(5_000);
+
+    native.listeners[0]({
+      ...baseState(),
+      positionMs: 5_200,
+      positionTimestampMs: 100_100,
+      positionSpeed: 1,
+    });
+    expect((await engine.getSnapshot()).positionMs).toBe(5_200);
+    await engine.stop();
+    vi.useRealTimers();
+  });
+
+  it("accepts a lower position when the track changes", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(100_000);
+    native.state = { ...baseState(), positionMs: 30_000, positionTimestampMs: 100_000, positionSpeed: 1 };
+    const { engine } = createSoloistEngine();
+    await engine.start();
+
+    native.listeners[0]({
+      ...baseState(),
+      track: { ...baseState().track, id: "spotify:track:2", title: "Second track" },
+      positionMs: 1_000,
+      positionTimestampMs: 100_000,
+      positionSpeed: 1,
+    });
+
+    expect(await engine.getSnapshot()).toMatchObject({
+      track: { id: "spotify:track:2", title: "Second track" },
+      positionMs: 1_000,
+    });
+    await engine.stop();
+    vi.useRealTimers();
+  });
+
+  it("ignores the initial state read when a newer event arrives first", async () => {
+    let resolveInitialState!: (value: unknown) => void;
+    native.getStateDeferred = new Promise((resolve) => {
+      resolveInitialState = resolve;
+    });
+    const { engine } = createSoloistEngine();
+    const starting = engine.start();
+    await vi.waitFor(() => expect(native.listeners).toHaveLength(1));
+
+    native.listeners[0]({
+      ...baseState(),
+      positionMs: 8_000,
+      track: { ...baseState().track, title: "Newer event" },
+    });
+    resolveInitialState({
+      ...baseState(),
+      positionMs: 2_000,
+      track: { ...baseState().track, title: "Older initial read" },
+    });
+    await starting;
+
+    expect(await engine.getSnapshot()).toMatchObject({
+      positionMs: 8_000,
+      track: { title: "Newer event" },
+    });
     await engine.stop();
   });
 

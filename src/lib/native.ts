@@ -70,6 +70,8 @@ export type SoloistStatePayload = {
     durationMs?: number;
   } | null;
   positionMs?: number;
+  positionTimestampMs?: number | null;
+  positionSpeed?: number;
   durationMs?: number;
   volume?: number;
   shuffle?: boolean;

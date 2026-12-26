@@ -11,12 +11,17 @@ import {
 
 const START_TIMEOUT_MS = 35_000;
 const TICK_MS = 1_000;
+const SEEK_ACK_TIMEOUT_MS = 8_000;
+const SEEK_SAMPLE_TOLERANCE_MS = 1_500;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 const finite = (value: unknown, fallback: number): number =>
   typeof value === "number" && Number.isFinite(value) ? value : fallback;
+
+const optionalFinite = (value: unknown): number | undefined =>
+  typeof value === "number" && Number.isFinite(value) ? value : undefined;
 
 const optionalText = (value: unknown): string | undefined =>
   typeof value === "string" && value.trim() ? value.trim() : undefined;
@@ -54,9 +59,16 @@ const connectionOf = (value: unknown): PlaybackSnapshot["connection"] => {
   }
 };
 
+export type SoloistPositionSample = {
+  positionMs: number;
+  timestampMs: number | null;
+  speed: number;
+};
+
 export type MappedSoloistSnapshot = {
   snapshot: PlaybackSnapshot;
   endpointValidated: boolean;
+  positionSample: SoloistPositionSample;
 };
 
 export function mapSoloistSnapshot(raw: unknown): MappedSoloistSnapshot {
@@ -68,13 +80,19 @@ export function mapSoloistSnapshot(raw: unknown): MappedSoloistSnapshot {
     : null;
   const track = trackOf(value.track);
   const message = optionalText(value.message);
+  const positionMs = Math.max(0, finite(value.positionMs, 0));
+  const positionSample: SoloistPositionSample = {
+    positionMs,
+    timestampMs: optionalFinite(value.positionTimestampMs) ?? null,
+    speed: Math.max(0, finite(value.positionSpeed, 1)),
+  };
   const snapshot: PlaybackSnapshot = {
     connection: connectionOf(value.connection),
     activeDevice,
     pending: value.pending === true,
     playing: value.playing === true,
     track,
-    positionMs: Math.max(0, finite(value.positionMs, 0)),
+    positionMs,
     durationMs: Math.max(0, finite(value.durationMs, track?.durationMs ?? 0)),
     volume: Math.max(0, Math.min(1, finite(value.volume, 1))),
     shuffle: value.shuffle === true,
@@ -85,10 +103,26 @@ export function mapSoloistSnapshot(raw: unknown): MappedSoloistSnapshot {
   return {
     snapshot,
     endpointValidated: value.endpointValidated === true,
+    positionSample,
   };
 }
 
 type Listener = (snapshot: PlaybackSnapshot) => void;
+
+type PositionAnchor = {
+  positionMs: number;
+  anchoredAtMs: number;
+  speed: number;
+  sampleTimestampMs: number | null;
+};
+
+type PendingSeek = {
+  targetMs: number;
+  requestedAtMs: number;
+};
+
+const boundedPosition = (positionMs: number, durationMs: number): number =>
+  Math.max(0, durationMs > 0 ? Math.min(positionMs, durationMs) : positionMs);
 
 export function createSoloistEngine() {
   let snapshot: PlaybackSnapshot = { ...emptySnapshot, connection: "connecting" };
@@ -98,6 +132,14 @@ export function createSoloistEngine() {
   let ticker: ReturnType<typeof setInterval> | undefined;
   let starting: Promise<void> | null = null;
   let abortStartup: (() => void) | null = null;
+  let stateEventVersion = 0;
+  let pendingSeek: PendingSeek | null = null;
+  let positionAnchor: PositionAnchor = {
+    positionMs: 0,
+    anchoredAtMs: Date.now(),
+    speed: 0,
+    sampleTimestampMs: null,
+  };
   const listeners = new Set<Listener>();
 
   const emit = () => {
@@ -108,6 +150,43 @@ export function createSoloistEngine() {
   const update = (patch: Partial<PlaybackSnapshot>) => {
     snapshot = { ...snapshot, ...patch };
     emit();
+  };
+
+  const positionAt = (nowMs = Date.now()): number => {
+    const elapsedMs = snapshot.playing
+      ? Math.max(0, nowMs - positionAnchor.anchoredAtMs)
+      : 0;
+    const projected = positionAnchor.positionMs + elapsedMs * positionAnchor.speed;
+    return boundedPosition(Math.max(snapshot.positionMs, projected), snapshot.durationMs);
+  };
+
+  const setPositionAnchor = (
+    positionMs: number,
+    speed: number,
+    sampleTimestampMs: number | null,
+    nowMs: number,
+    durationMs = snapshot.durationMs,
+    playing = snapshot.playing,
+  ) => {
+    positionAnchor = {
+      positionMs: boundedPosition(positionMs, durationMs),
+      anchoredAtMs: nowMs,
+      speed: playing ? Math.max(0, speed) : 0,
+      sampleTimestampMs,
+    };
+  };
+
+  const sampleAtNow = (
+    sample: SoloistPositionSample,
+    nowMs: number,
+    durationMs: number,
+    playing: boolean,
+  ): number => {
+    const ageMs =
+      playing && sample.timestampMs !== null
+        ? Math.max(0, nowMs - sample.timestampMs)
+        : 0;
+    return boundedPosition(sample.positionMs + ageMs * sample.speed, durationMs);
   };
 
   const stopTicker = () => {
@@ -121,14 +200,81 @@ export function createSoloistEngine() {
     if (ticker !== undefined) return;
     ticker = setInterval(() => {
       if (!snapshot.playing || !snapshot.durationMs) return;
-      const positionMs = Math.min(snapshot.positionMs + 1_000, snapshot.durationMs);
+      const positionMs = positionAt();
       if (positionMs !== snapshot.positionMs) update({ positionMs });
     }, TICK_MS);
   };
 
   const receiveState = (value: SoloistStatePayload) => {
     const mapped = mapSoloistSnapshot(value);
-    snapshot = mapped.snapshot;
+    const nowMs = Date.now();
+    const previousTrackId = snapshot.track?.id ?? null;
+    const nextTrackId = mapped.snapshot.track?.id ?? null;
+    const trackChanged = previousTrackId !== nextTrackId;
+    const sameTrack = !trackChanged;
+    const currentPositionMs = positionAt(nowMs);
+    const sample = mapped.positionSample;
+    const candidatePositionMs = sampleAtNow(
+      sample,
+      nowMs,
+      mapped.snapshot.durationMs,
+      mapped.snapshot.playing,
+    );
+
+    let seekAcknowledged = false;
+    if (pendingSeek) {
+      if (trackChanged || nowMs - pendingSeek.requestedAtMs > SEEK_ACK_TIMEOUT_MS) {
+        pendingSeek = null;
+      } else {
+        const sampleAfterSeek =
+          sample.timestampMs === null || sample.timestampMs >= pendingSeek.requestedAtMs;
+        const expectedPositionMs =
+          pendingSeek.targetMs +
+          (mapped.snapshot.playing
+            ? Math.max(0, nowMs - pendingSeek.requestedAtMs) * sample.speed
+            : 0);
+        seekAcknowledged =
+          sampleAfterSeek &&
+          Math.abs(candidatePositionMs - expectedPositionMs) <= SEEK_SAMPLE_TOLERANCE_MS;
+        if (seekAcknowledged) pendingSeek = null;
+      }
+    }
+
+    const waitForSeekSample = pendingSeek !== null && sameTrack;
+    const sampleTimestampIsOlder =
+      sample.timestampMs !== null &&
+      positionAnchor.sampleTimestampMs !== null &&
+      sample.timestampMs < positionAnchor.sampleTimestampMs;
+    const positionIsStale =
+      sameTrack &&
+      !seekAcknowledged &&
+      (sampleTimestampIsOlder || candidatePositionMs < currentPositionMs);
+
+    let positionMs = candidatePositionMs;
+    if (waitForSeekSample || positionIsStale) {
+      positionMs = currentPositionMs;
+      if (!sampleTimestampIsOlder && !waitForSeekSample) {
+        setPositionAnchor(
+          positionMs,
+          sample.speed,
+          sample.timestampMs,
+          nowMs,
+          mapped.snapshot.durationMs,
+          mapped.snapshot.playing,
+        );
+      }
+    } else {
+      setPositionAnchor(
+        positionMs,
+        sample.speed,
+        sample.timestampMs,
+        nowMs,
+        mapped.snapshot.durationMs,
+        mapped.snapshot.playing,
+      );
+    }
+
+    snapshot = { ...mapped.snapshot, positionMs };
     endpointValidated = mapped.endpointValidated;
     if (snapshot.playing) startTicker();
     else stopTicker();
@@ -138,6 +284,17 @@ export function createSoloistEngine() {
     } else if (snapshot.connection === "error") {
       rejectStartup?.(new Error(snapshot.message ?? "Soloist could not start."));
     }
+  };
+
+  const receiveEventState = (value: SoloistStatePayload) => {
+    stateEventVersion += 1;
+    receiveState(value);
+  };
+
+  const getStateIfUnchanged = async (): Promise<void> => {
+    const eventVersion = stateEventVersion;
+    const value = await soloistGetState();
+    if (stateEventVersion === eventVersion) receiveState(value);
   };
 
   let resolveStartup: (() => void) | null = null;
@@ -194,10 +351,10 @@ export function createSoloistEngine() {
       const controller = new AbortController();
       abortStartup = () => controller.abort();
       starting = (async () => {
-        const unlisten = await onSoloistState(receiveState);
+        const unlisten = await onSoloistState(receiveEventState);
         stateUnlisten = unlisten;
 
-        receiveState(await soloistGetState());
+        await getStateIfUnchanged();
         if (endpointValidated) {
           started = true;
           if (snapshot.connection === "ready") {
@@ -210,7 +367,7 @@ export function createSoloistEngine() {
         }
         if (snapshot.connection === "signed-out") {
           await soloistStart();
-          receiveState(await soloistGetState());
+          await getStateIfUnchanged();
         }
         await waitForEndpoint(controller.signal);
         started = true;
@@ -223,7 +380,14 @@ export function createSoloistEngine() {
             error instanceof Error ? error.message : "Cassette could not connect to Soloist.";
           stateUnlisten?.();
           stateUnlisten = null;
+          pendingSeek = null;
           snapshot = { ...emptySnapshot, connection: "error", message };
+          positionAnchor = {
+            positionMs: 0,
+            anchoredAtMs: Date.now(),
+            speed: 0,
+            sampleTimestampMs: null,
+          };
           emit();
           throw error;
         })
@@ -243,8 +407,15 @@ export function createSoloistEngine() {
       stateUnlisten = null;
       started = false;
       endpointValidated = false;
+      pendingSeek = null;
       await soloistStop();
       snapshot = { ...emptySnapshot, connection: "signed-out" };
+      positionAnchor = {
+        positionMs: 0,
+        anchoredAtMs: Date.now(),
+        speed: 0,
+        sampleTimestampMs: null,
+      };
       emit();
     },
 
@@ -263,8 +434,38 @@ export function createSoloistEngine() {
     pause: () => command("pause"),
     next: () => command("skip_next"),
     previous: () => command("skip_prev"),
-    seek: (positionMs) =>
-      command("seek", { position_ms: Math.max(0, Math.round(positionMs)) }),
+    seek: async (positionMs) => {
+      const targetMs = Math.max(0, Math.round(positionMs));
+      const nowMs = Date.now();
+      const previousPositionMs = positionAt(nowMs);
+      const previousAnchor = { ...positionAnchor };
+      const seekIntent: PendingSeek = {
+        targetMs,
+        requestedAtMs: nowMs,
+      };
+      pendingSeek = seekIntent;
+      setPositionAnchor(
+        targetMs,
+        snapshot.playing ? positionAnchor.speed : 0,
+        nowMs,
+        nowMs,
+        snapshot.durationMs,
+        snapshot.playing,
+      );
+      snapshot = { ...snapshot, positionMs: targetMs };
+      emit();
+      try {
+        await command("seek", { position_ms: targetMs });
+      } catch (error) {
+        if (pendingSeek === seekIntent) {
+          pendingSeek = null;
+          positionAnchor = previousAnchor;
+          snapshot = { ...snapshot, positionMs: previousPositionMs };
+          emit();
+        }
+        throw error;
+      }
+    },
     setVolume: (volume) =>
       command("set_volume", { volume: Math.max(0, Math.min(100, Math.round(volume * 100))) }),
 
