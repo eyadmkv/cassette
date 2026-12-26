@@ -671,12 +671,8 @@ export function createSpotifyEngine(options: SpotifyProviderOptions) {
     },
     dispose() {
       disposed = true;
-      stopPlayer();
-      settleReady();
+      void engine.stop();
       listeners.clear();
-    },
-    snapshot(): PlaybackSnapshot {
-      return snapshot;
     },
   };
 }
