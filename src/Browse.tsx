@@ -204,7 +204,9 @@ function PageControls<T extends { id: string }>({
   return (
     <div className="muted">
       <p>
-        Showing {loaded.data.items.length} of {loaded.data.total} {label}.
+        {loaded.data.total < loaded.data.items.length
+          ? `${loaded.data.items.length} ${label} loaded.`
+          : `Showing ${loaded.data.items.length} of ${loaded.data.total} ${label}.`}
       </p>
       {loaded.message && <p role="alert">{loaded.message}</p>}
       {loaded.data.done ? (
