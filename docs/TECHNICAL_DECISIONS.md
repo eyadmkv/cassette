@@ -28,7 +28,7 @@ A backend or a database gets added when a real requirement asks for one, not in 
 
 You create a Spotify app and paste its Client ID into Cassette. The ID is public configuration, not a credential, which is what makes this model work: no shared app to be switched off and nothing secret in the installer.
 
-The catch is Spotify's access model. Personal-tier apps are for personal, non-commercial use, the owner needs Premium, and the app serves the owner plus up to five other people on its allowlist. That is fine for what this is and not fine for anything wider. Read the dashboard and the current terms before you hand the app to someone else.
+The catch is Spotify's access model. Personal-tier apps are for personal, non-commercial use, the owner needs Premium, and the app serves the owner plus up to five other people on their allowlist. That is fine for what this is and not fine for anything wider. Read the dashboard and the current terms before you hand the app to someone else.
 
 Sources:
 - https://developer.spotify.com/blog/2026-12-08-updates-to-spotify-for-developers
@@ -36,7 +36,7 @@ Sources:
 
 ## ADR-006: Authorization Code with PKCE and a loopback callback
 
-PKCE, with the browser doing the sign-in and a local listener in Rust catching the reply.
+PKCE, with the browser doing the signing in and a local listener in Rust catching the reply.
 
 ```text
 http://127.0.0.1:8899/callback
@@ -46,22 +46,98 @@ The listener checks the callback path, waits five minutes at most, and the front
 
 The alternative was a custom scheme, which would have needed OS-level registration and a per-platform handler. Loopback keeps it in the app.
 
+This OAuth flow remains the Web API authentication path for catalogue requests. It does not authenticate Spotify Soloist or replace Soloist's API key and Spotify Connect pairing.
+
 ## ADR-007: The refresh token goes to DPAPI
 
 On Windows, Rust encrypts the refresh token with the Data Protection API and writes the result to the configuration directory. The access token never leaves memory.
 
 Non-Windows builds write a plain file, because they exist for development and nothing else. That path is not a release target.
 
-## ADR-008: Commands go to Cassette's own device
+## ADR-008: Commands go to Cassette's own device (superseded)
 
-The Web Playback SDK registers Cassette as a Connect device, and every command carries that device ID.
+The original implementation used the Web Playback SDK to register Cassette as a Connect device, and every command carried that device ID.
 
-When Spotify answers that no device is active, the app transfers playback to its own device and retries once. It does not quietly send the command to whatever else is playing, because that would start music somewhere the user is not looking.
+When Spotify answered that no device was active, the app transferred playback to its own device and retried once. It did not quietly send the command to whatever else was playing, because that would start music somewhere the user was not looking.
 
-State comes from SDK events. A local timer moves the progress between them, and a slower poll notices when playback has moved elsewhere.
+State came from SDK events. A local timer moved the progress between them, and a slower poll noticed when playback had moved elsewhere.
+
+**Status:** this describes the legacy Web Playback SDK implementation currently present in the codebase. ADR-010 selects Spotify Soloist as the replacement playback engine. The legacy path remains in the repository until the Soloist integration is implemented and verified.
 
 ## ADR-009: Search results are sorted here
 
 Spotify's search has no sorting. Cassette sorts what it has already received and never mutates the response it got.
 
 Pages are ten items per type, advanced by offset, because that is the limit Spotify left us in February 2026. Sorting a page does not fetch another one, which is why a sort can only ever reorder what is loaded.
+
+## ADR-010: Spotify Soloist is the playback engine
+
+**Status:** accepted architecture decision. The implementation spike and packaged Windows verification are still outstanding.
+
+**Decision:** use Spotify Soloist as Cassette's playback engine on the current Windows x64 target. Soloist runs as a separate headless Spotify Connect device and sends audio to the computer's normal audio output. Cassette owns the Soloist process and consumes its local WebSocket API through the native Rust layer.
+
+### Why this path
+
+The Web Playback SDK runs inside the WebView and makes the browser runtime responsible for the playback device. Soloist is an official headless Spotify client for Windows x64. It owns the Connect device and audio output, while its optional WebSocket API exposes playback state, events, controls, and queue data to a local integration.
+
+This gives Cassette a process boundary around playback and removes WebView2's media playback stack from the audio path. It does not establish a performance or memory advantage; those must be measured in the packaged application.
+
+### Credential boundaries
+
+Cassette has two separate Spotify integration credentials:
+
+- The Spotify Web API Client ID and PKCE session remain for catalogue access such as search, browse, and library requests. The Client ID is public configuration; no Client Secret is used.
+- The Spotify Soloist API key belongs to the person who generated it. Each user must generate their own key. It is required to start Soloist and is separate from the Spotify Connect session that is created when the user selects Soloist in a Spotify app.
+
+Soloist's setup command accepts the key through its prompt or standard input. The integration must send it through standard input, never as a process argument, and must not put it in logs, environment dumps, source files, the frontend bundle, or release artifacts. Soloist stores the key in its data directory. That directory must be private to the current Windows user. Do not claim the saved key is DPAPI-encrypted unless the implementation verifies that independently.
+
+### Process and local API boundary
+
+- Download the Windows x64 Soloist archive from Spotify's official Downloads and updates page. Cassette must not bundle, mirror, or redistribute the executable. The UI should link to Spotify's download page.
+- Keep the executable in a user-writable application-managed location. Keep Soloist's data and cache directories separate from Cassette's own settings and credential files.
+- Start Soloist with a stable device name, explicit data and cache directories, and `--ws 127.0.0.1:0`. Port zero lets the operating system choose an available port.
+- Read `ws.addr` and `ws.port` from Soloist's runtime data directory after startup. Validate the address as loopback before connecting. Treat missing, malformed, stale, or non-loopback endpoint files as startup failures.
+- The Rust side owns the child process and WebSocket connection. React must communicate with that native layer through Tauri commands and events; it must not connect directly to the unauthenticated local WebSocket API.
+- Monitor the child process and socket. Handle early exit, unexpected disconnect, restart, normal shutdown, and Soloist's expired-build exit code. Never leave an orphaned process after Cassette exits.
+- Map Soloist events into the existing Cassette playback-provider contract so screens remain independent of the engine.
+
+Spotify documents that the WebSocket API has no built-in client authentication, authorization, TLS, Origin validation, CSRF protection, or browser-facing security controls. Loopback binding is mandatory, but loopback alone does not make the service authenticated. Keeping the socket behind Rust IPC limits browser exposure and gives Cassette one place to validate commands and process state.
+
+### Protocol mapping
+
+Soloist sends JSON text frames. A connected client receives `auth_state` and, when a Connect session already exists, `playback_state`. It also exposes playback update, position-sync, queue-change, result, and error events.
+
+The documented commands cover state and queue reads, play, pause, next, previous, seek, volume, shuffle, repeat, queue insertion, activate, and deactivate. Repeat mode must be mapped deliberately: Soloist represents context repeat and track repeat with two separate commands, so the native adapter must serialize those changes and send them in the documented order.
+
+Cassette must reconcile its UI from Soloist events and query snapshots. A command acknowledgement is not proof that the requested audible state has been reached.
+
+### Build lifetime and updates
+
+Spotify says each Soloist build expires 90 days after its build date. An expired daemon exits with code `10`. Cassette must show a recoverable update state and direct the user to Spotify's official download page. It must not redistribute a replacement binary or silently use an expired build.
+
+The app must record the installed Soloist version and build timestamp, detect expiry before or during startup where possible, and explain when a newer official build is required. The Soloist executable's update lifecycle is separate from Cassette's Tauri updater.
+
+### Scope and verification still required
+
+This decision does not mean the Soloist integration has already been implemented, that the existing Web Playback SDK provider has been removed, or that Spotify has approved Cassette's product or distribution model.
+
+The 0.1 spike is complete only after the project demonstrates all of the following:
+
+1. Start, stop, monitor, and recover the Soloist process on Windows.
+2. Provision a user-generated API key without exposing it in arguments, logs, or frontend state.
+3. Discover and connect to the WebSocket endpoint while enforcing loopback-only access.
+4. Read authentication, playback, metadata, position, and queue state.
+5. Exercise the documented transport, seek, volume, shuffle, repeat, and queue commands.
+6. Handle disconnects, process crashes, and the 90-day expiry path.
+7. Verify that Soloist is installed and updated from Spotify's official distribution source without being bundled by Cassette.
+8. Complete a packaged Windows listening session with a Premium account.
+
+References:
+- https://developer.spotify.com/personal/documentation/soloist
+- https://developer.spotify.com/personal/documentation/soloist/concepts/overview
+- https://developer.spotify.com/personal/documentation/soloist/concepts/authentication
+- https://developer.spotify.com/personal/documentation/soloist/features
+- https://developer.spotify.com/personal/documentation/soloist/howtos/basic-integration
+- https://developer.spotify.com/personal/documentation/soloist/reference/websocket-api
+- https://developer.spotify.com/personal/documentation/soloist/reference/command-line
+- https://developer.spotify.com/personal/documentation/soloist/reference/downloads-and-updates
