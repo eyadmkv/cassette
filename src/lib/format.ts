@@ -19,9 +19,15 @@ export const formatRelease = (
     if (!Number.isInteger(month) || month < 1 || month > 12) return parts[0];
     return `${MONTHS[month - 1]} ${parts[0]}`;
   }
-  const parsed = new Date(date);
-  if (Number.isNaN(parsed.getTime())) return parts[0];
-  return parsed.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+  // Spotify gives a calendar date, not an instant. `new Date("2024-07-01")` is
+  // midnight UTC, which prints as the previous day west of Greenwich.
+  const year = Number(parts[0]);
+  const month = Number(parts[1]);
+  const day = Number(parts[2]);
+  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) {
+    return parts[0];
+  }
+  return `${day} ${MONTHS[month - 1] ?? ""} ${year}`.trim();
 };
 
 const MONTHS = [
