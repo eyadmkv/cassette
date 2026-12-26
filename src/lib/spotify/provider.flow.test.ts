@@ -149,6 +149,28 @@ describe("the playback command coordinator", () => {
     expect(built.snapshot().pending).toBe(false);
   });
 
+  it("aborts an active transport request when the session disconnects", async () => {
+    const { built, plan } = await ready();
+    plan("PUT /me/player/play", {
+      run: (signal) =>
+        new Promise<unknown>((_resolve, reject) => {
+          signal?.addEventListener(
+            "abort",
+            () => reject(new Error("aborted")),
+            { once: true },
+          );
+        }),
+    });
+
+    const command = built.provider.play();
+    await new Promise((resolve) => realSetTimeout(resolve, 0));
+    await built.provider.disconnect();
+
+    await expect(command).rejects.toThrow(/disconnected/);
+    expect(built.snapshot().connection).toBe("signed-out");
+    expect(built.snapshot().pending).toBe(false);
+  });
+
   it("aborts a command at its deadline and allows the next command to run", async () => {
     const { built, plan } = await ready(5);
     plan("PUT /me/player/play", {
