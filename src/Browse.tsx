@@ -550,6 +550,7 @@ function ArtistView({ id, catalog, currentUri, canGoBack, onBack, onOpen, onPlay
             ))}
           </div>
           <PageControls loaded={albums} label="albums and singles" />
+          {currentUri && <p className="sr-only">A track from this artist may be playing.</p>}
         </div>
       </div>
     </section>
