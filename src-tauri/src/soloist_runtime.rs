@@ -502,6 +502,12 @@ fn launch(
     std::fs::create_dir_all(&cache_dir)
         .map_err(|error| format!("Cassette could not create Soloist's cache folder: {error}"))?;
 
+    provision_api_key(executable, &data_dir, key)?;
+
+    if !is_current(inner, generation) {
+        return Err("Soloist startup was cancelled.".to_string());
+    }
+
     for name in ["ws.addr", "ws.port"] {
         let path = data_dir.join(name);
         match std::fs::remove_file(path) {
@@ -513,12 +519,6 @@ fn launch(
                 ));
             }
         }
-    }
-
-    provision_api_key(executable, &data_dir, key)?;
-
-    if !is_current(inner, generation) {
-        return Err("Soloist startup was cancelled.".to_string());
     }
 
     {
