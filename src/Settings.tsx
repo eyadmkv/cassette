@@ -78,6 +78,7 @@ export function Settings({
             spellCheck={false}
             autoComplete="off"
             aria-describedby="client-help"
+            aria-invalid={id.length > 0 && !valid}
             onChange={(event) => {
               setId(event.target.value);
               setNote("");
@@ -134,8 +135,13 @@ export function Settings({
         </div>
 
         {confirming === "disconnect" && (
-          <div className="confirm" role="alertdialog" aria-label="Confirm disconnect">
-            <p>
+          <div
+            className="confirm"
+            role="alertdialog"
+            aria-label="Confirm disconnect"
+            aria-describedby="disconnect-description"
+          >
+            <p id="disconnect-description">
               Disconnecting removes the saved Spotify session from this computer and unregisters
               Cassette's player. Your Client ID stays. You can connect again at any time.
             </p>
@@ -167,8 +173,13 @@ export function Settings({
           Forget this Client ID and session
         </button>
         {confirming === "reset" && (
-          <div className="confirm" role="alertdialog" aria-label="Confirm reset">
-            <p>
+          <div
+            className="confirm"
+            role="alertdialog"
+            aria-label="Confirm reset"
+            aria-describedby="reset-description"
+          >
+            <p id="reset-description">
               This removes the Client ID and the saved session. Cassette returns to its setup screen.
             </p>
             <div className="row">
