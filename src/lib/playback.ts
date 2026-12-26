@@ -30,7 +30,7 @@ export type Connection =
 
 export type PlaybackSnapshot = {
   connection: Connection;
-  /** The device Spotify currently reports as active, when one is active. */
+  /** The device currently reported as active by the engine, when one is active. */
   activeDevice: PlaybackDevice | null;
   /** True while a playback command is in flight, so controls can show it. */
   pending: boolean;
