@@ -91,6 +91,12 @@ Keyboard: **Space** plays or pauses. **Ctrl + Left/Right** is previous and next.
   one has clicked through the packaged app on a desktop.
 - **Lists stop at 50 items** for playlists, saved albums, artists and liked songs,
   and search pages ten results at a time because that is Spotify's current limit.
+- **Search does not deduplicate across pages.** Paging is by offset, so if
+  Spotify's result order shifts between requests a row can appear twice. It is
+  visible as a duplicate, never as a missing item.
+- **Playback commands are not serialised.** Two clicks in the same tick can each
+  decide a transfer to Cassette's device is needed. The second transfer is
+  harmless (same device, `play: false`) but it is not prevented.
 - **Only Windows is packaged.** The app builds and runs elsewhere for development,
   but the credential storage falls back to a plain file outside Windows.
 - **Spotify's Developer Policy is unresolved.** Two clauses bear directly on this
