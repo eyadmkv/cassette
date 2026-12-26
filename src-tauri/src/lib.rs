@@ -424,10 +424,17 @@ pub fn run() {
         .manage(SoloistState::default())
         .setup(|app| {
             let snapshot = match secure::soloist_key_read(app.handle()) {
-                Ok(Some(_)) => soloist_snapshot("signed-out", None),
-                Ok(None) => {
-                    soloist_snapshot("error", Some("Soloist key not configured"))
-                }
+                Ok(Some(_)) => match app.path().app_data_dir() {
+                    Ok(app_data_dir) => match soloist::resolve_executable(None, &app_data_dir) {
+                        Ok(_) => soloist_snapshot("signed-out", None),
+                        Err(message) => soloist_snapshot("error", Some(&message)),
+                    },
+                    Err(error) => soloist_snapshot(
+                        "error",
+                        Some(&format!("Cassette could not locate its app data folder: {error}")),
+                    ),
+                },
+                Ok(None) => soloist_snapshot("error", Some("Soloist key not configured")),
                 Err(message) => soloist_snapshot("error", Some(&message)),
             };
             let state = app.state::<SoloistState>();
