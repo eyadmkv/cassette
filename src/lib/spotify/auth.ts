@@ -99,19 +99,20 @@ export type CallbackResult =
  */
 export function parseCallback(query: string, expectedState: string): CallbackResult {
   const params = new URLSearchParams(query);
-  const error = params.get("error");
-  if (error) {
-    return { kind: "error", error, description: params.get("error_description") ?? undefined };
-  }
-  const code = params.get("code");
   const state = params.get("state");
-  if (!code || !state) return { kind: "ignored" };
+  if (!state) return { kind: "ignored" };
   if (state !== expectedState) {
     throw new AuthError(
       "Spotify's reply did not match this sign-in attempt, so Cassette ignored it. Try connecting again.",
       "state",
     );
   }
+  const error = params.get("error");
+  if (error) {
+    return { kind: "error", error, description: params.get("error_description") ?? undefined };
+  }
+  const code = params.get("code");
+  if (!code) return { kind: "ignored" };
   return { kind: "code", code, state };
 }
 
@@ -214,34 +215,60 @@ export function createTokenSource(options: {
   let tokens: Tokens | null = null;
   let inFlight: Promise<Tokens> | null = null;
   let refreshToken: string | null = null;
+  let epoch = 0;
+  let storageQueue: Promise<void> = Promise.resolve();
 
-  const persist = async (next: Tokens) => {
-    tokens = next;
+  const enqueueStorage = <T>(work: () => Promise<T>): Promise<T> => {
+    const operation = storageQueue.then(work, work);
+    storageQueue = operation.then(
+      () => undefined,
+      () => undefined,
+    );
+    return operation;
+  };
+
+  const cancelled = () =>
+    new AuthError("This Spotify sign-in attempt was cancelled. Connect again when you are ready.", "unknown");
+
+  const persist = async (next: Tokens, expectedEpoch: number) => {
+    if (expectedEpoch !== epoch) throw cancelled();
     if (next.refreshToken !== refreshToken) {
-      refreshToken = next.refreshToken;
-      await options.storage.save(next.refreshToken);
+      await enqueueStorage(() => options.storage.save(next.refreshToken));
     }
+    if (expectedEpoch !== epoch) throw cancelled();
+    tokens = next;
+    refreshToken = next.refreshToken;
   };
 
   const refresh = async (): Promise<Tokens> => {
-    if (!refreshToken) {
+    const requestEpoch = epoch;
+    const currentRefreshToken = refreshToken;
+    if (!currentRefreshToken) {
       throw new AuthError("Cassette is not connected to Spotify.", "expired");
     }
     const body = new URLSearchParams({
       grant_type: "refresh_token",
-      refresh_token: refreshToken,
+      refresh_token: currentRefreshToken,
       client_id: options.clientId,
     });
     try {
       const raw = await request(body);
-      const next = readTokenResponse(raw, refreshToken, now());
-      await persist(next);
+      if (requestEpoch !== epoch || refreshToken !== currentRefreshToken) throw cancelled();
+      const next = readTokenResponse(raw, currentRefreshToken, now());
+      await persist(next, requestEpoch);
       return next;
     } catch (error) {
-      if (error instanceof AuthError && error.kind === "expired") {
-        await options.storage.clear();
-        refreshToken = null;
-        tokens = null;
+      if (
+        error instanceof AuthError &&
+        error.kind === "expired" &&
+        requestEpoch === epoch &&
+        refreshToken === currentRefreshToken
+      ) {
+        await enqueueStorage(() => options.storage.clear());
+        if (requestEpoch === epoch && refreshToken === currentRefreshToken) {
+          refreshToken = null;
+          tokens = null;
+        }
       }
       throw error;
     }
@@ -254,13 +281,15 @@ export function createTokenSource(options: {
      * so the interface can say "offline" rather than "signed out".
      */
     async restore(): Promise<boolean> {
+      const requestEpoch = epoch;
       const stored = await options.storage.load();
-      if (!stored) return false;
+      if (requestEpoch !== epoch || !stored) return false;
       refreshToken = stored;
       try {
         await refresh();
-        return true;
+        return requestEpoch === epoch;
       } catch (error) {
+        if (requestEpoch !== epoch) return false;
         if (error instanceof AuthError && error.kind === "network") {
           refreshToken = null;
           tokens = null;
@@ -278,6 +307,7 @@ export function createTokenSource(options: {
      * request carried; the listener can land on another port when 8899 is busy.
      */
     async exchangeCode(code: string, verifier: string, redirect?: string): Promise<Tokens> {
+      const requestEpoch = epoch;
       const raw = await request(
         new URLSearchParams({
           grant_type: "authorization_code",
@@ -287,17 +317,22 @@ export function createTokenSource(options: {
           code_verifier: verifier,
         }),
       );
+      if (requestEpoch !== epoch) throw cancelled();
       const next = readTokenResponse(raw, undefined, now());
-      await persist(next);
+      await persist(next, requestEpoch);
       return next;
     },
 
     /** A usable access token. Refreshes first when it is about to expire. */
     async get(force = false): Promise<string> {
       if (tokens && !force && !isExpired(tokens, now())) return tokens.accessToken;
-      inFlight ??= refresh().finally(() => {
-        inFlight = null;
-      });
+      if (!inFlight) {
+        let pending: Promise<Tokens>;
+        pending = refresh().finally(() => {
+          if (inFlight === pending) inFlight = null;
+        });
+        inFlight = pending;
+      }
       const next = await inFlight;
       return next.accessToken;
     },
@@ -306,11 +341,18 @@ export function createTokenSource(options: {
       return tokens;
     },
 
+    /** Invalidate network operations already in flight without deleting a saved session. */
+    cancelPending(): void {
+      epoch += 1;
+      inFlight = null;
+    },
+
     async forget(): Promise<void> {
+      epoch += 1;
       tokens = null;
       refreshToken = null;
       inFlight = null;
-      await options.storage.clear();
+      await enqueueStorage(() => options.storage.clear());
     },
   };
 }
