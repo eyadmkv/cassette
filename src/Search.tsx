@@ -133,6 +133,7 @@ export function Search({
   // against what is actually on screen, not against a stale closure.
   const resultsRef = useRef(results);
   const pageRequests = useRef(createPageRequestGate());
+  const activeController = useRef<AbortController | null>(null);
 
   const commitResults = (next: Results) => {
     resultsRef.current = next;
@@ -156,6 +157,9 @@ export function Search({
 
   useEffect(() => {
     const id = ++requestId.current;
+    const controller = new AbortController();
+    activeController.current?.abort();
+    activeController.current = controller;
     // Paging state belongs to one query and filter.
     setLoadingMore(false);
     setDone(noDone);
@@ -164,7 +168,11 @@ export function Search({
       setTotals(noTotals);
       setLoading(false);
       setError("");
-      return;
+      return () => {
+        controller.abort();
+        activeController.current?.abort();
+        activeController.current = null;
+      };
     }
     setLoading(true);
 
@@ -173,10 +181,10 @@ export function Search({
       try {
         if (filter === "all") {
           const [tracks, artists, albums, playlists] = await Promise.all([
-            catalog.searchTracks(query),
-            catalog.searchArtists(query),
-            catalog.searchAlbums(query),
-            catalog.searchPlaylists(query),
+            catalog.searchTracks(query, 0, controller.signal),
+            catalog.searchArtists(query, 0, controller.signal),
+            catalog.searchAlbums(query, 0, controller.signal),
+            catalog.searchPlaylists(query, 0, controller.signal),
           ]);
           if (id !== requestId.current) return;
           commitResults({
@@ -192,29 +200,29 @@ export function Search({
             playlists: playlists.total,
           });
         } else if (filter === "tracks") {
-          const page = await catalog.searchTracks(query);
+          const page = await catalog.searchTracks(query, 0, controller.signal);
           if (id !== requestId.current) return;
           commitResults({ ...emptyResults(), tracks: page.items });
           setTotals({ ...noTotals, tracks: page.total });
         } else if (filter === "artists") {
-          const page = await catalog.searchArtists(query);
+          const page = await catalog.searchArtists(query, 0, controller.signal);
           if (id !== requestId.current) return;
           commitResults({ ...emptyResults(), artists: page.items });
 
           setTotals({ ...noTotals, artists: page.total });
         } else if (filter === "albums") {
-          const page = await catalog.searchAlbums(query);
+          const page = await catalog.searchAlbums(query, 0, controller.signal);
           if (id !== requestId.current) return;
           commitResults({ ...emptyResults(), albums: page.items });
           setTotals({ ...noTotals, albums: page.total });
         } else {
-          const page = await catalog.searchPlaylists(query);
+          const page = await catalog.searchPlaylists(query, 0, controller.signal);
           if (id !== requestId.current) return;
           commitResults({ ...emptyResults(), playlists: page.items });
           setTotals({ ...noTotals, playlists: page.total });
         }
       } catch (cause) {
-        if (id !== requestId.current) return;
+        if (id !== requestId.current || controller.signal.aborted) return;
         setError(cause instanceof Error ? cause.message : "Search did not work.");
         commitResults(emptyResults());
 
@@ -223,6 +231,11 @@ export function Search({
       }
     };
     void run();
+    return () => {
+      controller.abort();
+      activeController.current?.abort();
+      activeController.current = null;
+    };
   }, [query, queryRevision, filter, catalog]);
 
   const loadMore = useCallback(async () => {
@@ -238,6 +251,9 @@ export function Search({
     // Take the guard at request time. A response that lands after the query or the
     // filter has changed is dropped instead of being appended to newer results.
     const id = ++requestId.current;
+    const controller = new AbortController();
+    activeController.current?.abort();
+    activeController.current = controller;
 
     const finish = <T extends { id: string }>(items: T[], page: { items: T[]; total: number }) => {
       if (isStale(id, requestId.current)) return;
@@ -251,25 +267,26 @@ export function Search({
     setError("");
     try {
       if (kind === "tracks") {
-        const page = await catalog.searchTracks(askedFor, offset);
+        const page = await catalog.searchTracks(askedFor, offset, controller.signal);
         finish(resultsRef.current.tracks, page);
 
       } else if (kind === "artists") {
-        const page = await catalog.searchArtists(askedFor, offset);
+        const page = await catalog.searchArtists(askedFor, offset, controller.signal);
         finish(resultsRef.current.artists, page);
       } else if (kind === "albums") {
-        const page = await catalog.searchAlbums(askedFor, offset);
+        const page = await catalog.searchAlbums(askedFor, offset, controller.signal);
         finish(resultsRef.current.albums, page);
       } else {
-        const page = await catalog.searchPlaylists(askedFor, offset);
+        const page = await catalog.searchPlaylists(askedFor, offset, controller.signal);
         finish(resultsRef.current.playlists, page);
       }
     } catch (cause) {
-      if (isStale(id, requestId.current)) return;
+      if (isStale(id, requestId.current) || controller.signal.aborted) return;
       setError(cause instanceof Error ? cause.message : "Search did not work.");
     } finally {
       pageRequests.current.release(requestKey);
       if (!isStale(id, requestId.current)) setLoadingMore(false);
+      if (activeController.current === controller) activeController.current = null;
     }
 
   }, [catalog, draft, filter, loading, loadingMore, query]);
@@ -393,6 +410,7 @@ export function Search({
 
             onChange={(event) => {
               requestId.current += 1;
+              activeController.current?.abort();
               setDraft(event.target.value);
               setDraftRevision((revision) => revision + 1);
             }}
@@ -402,6 +420,7 @@ export function Search({
               className="s-link"
               onClick={() => {
                 requestId.current += 1;
+                activeController.current?.abort();
                 setDraft("");
                 setDraftRevision((revision) => revision + 1);
               }}
@@ -423,6 +442,7 @@ export function Search({
                 aria-pressed={filter === entry.key}
                 onClick={() => {
                   requestId.current += 1;
+                  activeController.current?.abort();
                   setFilter(entry.key);
                 }}
               >
