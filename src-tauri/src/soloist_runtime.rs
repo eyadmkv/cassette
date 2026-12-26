@@ -268,6 +268,11 @@ fn supervise(app: AppHandle, inner: Arc<Inner>, generation: u64) -> Result<(), S
                 .writer
                 .lock()
                 .map_err(|_| "Cassette could not manage the Soloist connection.".to_string())?;
+            if !is_current(&inner, generation) {
+                drop(current);
+                kill_child_for(&inner, generation);
+                return Ok(());
+            }
             *current = Some((generation, Arc::clone(&writer)));
         }
 
@@ -368,26 +373,28 @@ fn launch(
         return Err("Soloist startup was cancelled.".to_string());
     }
 
-    let child = Command::new(executable)
-        .arg("--device-name")
-        .arg(DEVICE_NAME)
-        .arg("--data-dir")
-        .arg(&data_dir)
-        .arg("--cache-dir")
-        .arg(&cache_dir)
-        .arg("--ws")
-        .arg("127.0.0.1:0")
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|error| format!("Cassette could not start Soloist: {error}"))?;
-
     {
         let mut slot = inner
             .child
             .lock()
             .map_err(|_| "Cassette could not manage the Soloist process.".to_string())?;
+        if !is_current(inner, generation) {
+            return Err("Soloist startup was cancelled.".to_string());
+        }
+        let child = Command::new(executable)
+            .arg("--device-name")
+            .arg(DEVICE_NAME)
+            .arg("--data-dir")
+            .arg(&data_dir)
+            .arg("--cache-dir")
+            .arg(&cache_dir)
+            .arg("--ws")
+            .arg("127.0.0.1:0")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|error| format!("Cassette could not start Soloist: {error}"))?;
         *slot = Some((generation, child));
     }
 
@@ -577,7 +584,7 @@ fn validate_auth_state(event: &Value) -> Result<(), String> {
     if event.get("type").and_then(Value::as_str) != Some("auth_state")
         || event.get("logged_in").and_then(Value::as_bool).is_none()
         || event.get("is_active").and_then(Value::as_bool).is_none()
-        || event.get("device_name").and_then(Value::as_str).is_none()
+        || event.get("device_name").and_then(Value::as_str) != Some(DEVICE_NAME)
     {
         return Err(
             "The service at Soloist's endpoint did not identify itself with a valid auth_state event."
