@@ -304,7 +304,8 @@ fn monitor_child(
                 Ok(None) => thread::sleep(Duration::from_millis(300)),
                 Err(_) => {
                     let should_wake = if let Ok(mut exit_status) = inner.exit_status.lock() {
-                        if session_running.load(Ordering::SeqCst) && is_current(&inner, generation) {
+                        if session_running.load(Ordering::SeqCst) && is_current(&inner, generation)
+                        {
                             *exit_status = Some((generation, None));
                             true
                         } else {
