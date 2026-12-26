@@ -40,7 +40,10 @@ mod tests {
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        std::env::temp_dir().join(format!("cassette-soloist-path-test-{}-{nonce}", std::process::id()))
+        std::env::temp_dir().join(format!(
+            "cassette-soloist-path-test-{}-{nonce}",
+            std::process::id()
+        ))
     }
 
     #[test]
