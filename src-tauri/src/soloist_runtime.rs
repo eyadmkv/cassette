@@ -80,7 +80,7 @@ impl Supervisor {
             .map_err(|_| "Cassette could not read Soloist connection state.".to_string())
     }
 
-    pub fn send(&self, operation: Value) -> Result<(), String> {
+    pub fn send(&self, app: &AppHandle, operation: Value) -> Result<(), String> {
         let object = operation
             .as_object()
             .ok_or_else(|| "A Soloist operation must be a JSON object.".to_string())?;
@@ -121,7 +121,18 @@ impl Supervisor {
             .clone()
             .ok_or_else(|| "Soloist is not connected.".to_string())?;
 
-        writer.send_text(&operation.to_string())
+        writer.send_text(&operation.to_string())?;
+        let mut value = self
+            .inner
+            .snapshot
+            .lock()
+            .map_err(|_| "Cassette could not update Soloist command state.".to_string())?;
+        value["pending"] = json!(!matches!(
+            command,
+            "get_auth_state" | "get_state" | "get_queue"
+        ));
+        app.emit("soloist://state", value.clone())
+            .map_err(|error| format!("Cassette could not publish Soloist command state: {error}"))
     }
 
     fn clear_writer(&self) {
@@ -469,6 +480,9 @@ fn connect_and_validate(
     stream
         .set_nodelay(true)
         .map_err(|error| format!("Cassette could not configure the Soloist socket: {error}"))?;
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .map_err(|error| format!("Cassette could not configure the Soloist socket timeout: {error}"))?;
 
     let mut nonce = [0u8; 16];
     fill_random(&mut nonce)?;
@@ -519,6 +533,9 @@ fn connect_and_validate(
         .ok_or_else(|| "Soloist closed the socket before sending auth_state.".to_string())?;
     let first_event: Value = serde_json::from_str(&first_message)
         .map_err(|_| "The service at Soloist's endpoint did not send valid JSON.".to_string())?;
+    stream
+        .set_read_timeout(None)
+        .map_err(|error| format!("Cassette could not clear the Soloist socket timeout: {error}"))?;
 
     Ok((stream, writer, first_event))
 }
@@ -704,11 +721,14 @@ fn apply_event(snapshot: &mut Value, event: &Value) -> bool {
         }
         Some("playback_state") => {
             apply_playback_state(snapshot, event);
+            snapshot["pending"] = json!(false);
             true
         }
         Some("track_changed") => {
             snapshot["track"] = track_from_entity(&event["item"]);
-            snapshot["durationMs"] = snapshot["track"]["durationMs"].clone();
+            snapshot["durationMs"] = json!(
+                snapshot["track"]["durationMs"].as_u64().unwrap_or(0)
+            );
             true
         }
         Some("playback_changed") => {
@@ -719,6 +739,7 @@ fn apply_event(snapshot: &mut Value, event: &Value) -> bool {
         Some("position_sync") => {
             if let Some(position) = event["position"]["position_ms"].as_u64() {
                 snapshot["positionMs"] = json!(position);
+                snapshot["pending"] = json!(false);
                 true
             } else {
                 false
@@ -746,8 +767,17 @@ fn apply_event(snapshot: &mut Value, event: &Value) -> bool {
             apply_options(snapshot, &event["options"]);
             true
         }
+        Some("command_result") => {
+            snapshot["pending"] = json!(false);
+            true
+        }
+        Some("queue_changed") => {
+            snapshot["pending"] = json!(false);
+            true
+        }
         Some("error") => {
             if let Some(message) = event["message"].as_str() {
+                snapshot["pending"] = json!(false);
                 snapshot["message"] = json!(message);
                 true
             } else {
@@ -778,7 +808,10 @@ fn apply_playback_state(snapshot: &mut Value, event: &Value) {
         }
     }
     snapshot["track"] = track_from_entity(&event["item"]);
-    snapshot["durationMs"] = snapshot["track"]["durationMs"].clone();
+    snapshot["durationMs"] = json!(
+        snapshot["track"]["durationMs"].as_u64().unwrap_or(0)
+    );
+    snapshot["pending"] = json!(false);
     apply_options(snapshot, &event["options"]);
 }
 
