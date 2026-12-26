@@ -104,7 +104,8 @@ pub fn soloist_key_read(app: &tauri::AppHandle) -> Result<Option<String>, String
     let plain = platform::open(&bytes)?;
     let key = String::from_utf8(plain)
         .map_err(|_| "The saved Soloist API key is damaged. Set it again.".to_string())?;
-    if key.is_empty() || key.len() > 4096 || !key.bytes().all(|byte| (0x21..=0x7e).contains(&byte)) {
+    if key.is_empty() || key.len() > 4096 || !key.bytes().all(|byte| (0x21..=0x7e).contains(&byte))
+    {
         return Err("The saved Soloist API key is invalid. Set it again.".to_string());
     }
     Ok(Some(key))
