@@ -23,8 +23,8 @@ pub struct Supervisor {
 #[derive(Default)]
 struct Inner {
     snapshot: Mutex<Value>,
-    writer: Mutex<Option<Arc<WsWriter>>>,
-    child: Mutex<Option<Child>>,
+    writer: Mutex<Option<(u64, Arc<WsWriter>)>>,
+    child: Mutex<Option<(u64, Child)>>,
     generation: AtomicU64,
     stopping: AtomicBool,
 }
@@ -55,8 +55,8 @@ impl Supervisor {
             }
             if is_current(&inner, generation) {
                 inner.stopping.store(true, Ordering::SeqCst);
-                clear_writer(&inner);
-                kill_child(&inner);
+                clear_writer_for(&inner, generation);
+                kill_child_for(&inner, generation);
             }
         });
     }
@@ -118,7 +118,8 @@ impl Supervisor {
             .writer
             .lock()
             .map_err(|_| "Cassette could not access the Soloist connection.".to_string())?
-            .clone()
+            .as_ref()
+            .map(|(_, writer)| Arc::clone(writer))
             .ok_or_else(|| "Soloist is not connected.".to_string())?;
 
         writer.send_text(&operation.to_string())?;
@@ -181,11 +182,19 @@ fn clear_writer(inner: &Inner) {
     }
 }
 
+fn clear_writer_for(inner: &Inner, generation: u64) {
+    if let Ok(mut writer) = inner.writer.lock() {
+        if writer.as_ref().is_some_and(|(owner, _)| *owner == generation) {
+            *writer = None;
+        }
+    }
+}
+
 fn kill_child(inner: &Inner) {
     let Ok(mut slot) = inner.child.lock() else {
         return;
     };
-    if let Some(mut child) = slot.take() {
+    if let Some((_, mut child)) = slot.take() {
         if child.try_wait().ok().flatten().is_none() {
             let _ = child.kill();
         }
@@ -193,14 +202,34 @@ fn kill_child(inner: &Inner) {
     }
 }
 
-fn take_child_exit(inner: &Inner) -> Result<Option<Option<i32>>, String> {
+fn kill_child_for(inner: &Inner, generation: u64) {
+    let Ok(mut slot) = inner.child.lock() else {
+        return;
+    };
+    if slot.as_ref().is_some_and(|(owner, _)| *owner == generation) {
+        if let Some((_, mut child)) = slot.take() {
+            if child.try_wait().ok().flatten().is_none() {
+                let _ = child.kill();
+            }
+            let _ = child.wait();
+        }
+    }
+}
+
+fn take_child_exit(
+    inner: &Inner,
+    generation: u64,
+) -> Result<Option<Option<i32>>, String> {
     let mut slot = inner
         .child
         .lock()
         .map_err(|_| "Cassette could not inspect the Soloist process.".to_string())?;
-    let Some(child) = slot.as_mut() else {
+    let Some((owner, child)) = slot.as_mut() else {
         return Ok(None);
     };
+    if *owner != generation {
+        return Ok(None);
+    }
     match child
         .try_wait()
         .map_err(|error| format!("Cassette could not monitor Soloist: {error}"))?
@@ -243,7 +272,7 @@ fn supervise(app: AppHandle, inner: Arc<Inner>, generation: u64) -> Result<(), S
                 .writer
                 .lock()
                 .map_err(|_| "Cassette could not manage the Soloist connection.".to_string())?;
-            *current = Some(Arc::clone(&writer));
+            *current = Some((generation, Arc::clone(&writer)));
         }
 
         let mut current_snapshot = snapshot_from_auth(&auth_state);
@@ -268,13 +297,13 @@ fn supervise(app: AppHandle, inner: Arc<Inner>, generation: u64) -> Result<(), S
             }
         };
 
-        clear_writer(&inner);
+        clear_writer_for(&inner, generation);
         if !is_current(&inner, generation) {
-            kill_child(&inner);
+            kill_child_for(&inner, generation);
             return Ok(());
         }
 
-        let exit_code = take_child_exit(&inner)?.flatten();
+        let exit_code = take_child_exit(&inner, generation)?.flatten();
         kill_child(&inner);
         if exit_code == Some(10) {
             return Err(
@@ -363,7 +392,7 @@ fn launch(
             .child
             .lock()
             .map_err(|_| "Cassette could not manage the Soloist process.".to_string())?;
-        *slot = Some(child);
+        *slot = Some((generation, child));
     }
 
     let endpoint = wait_for_endpoint(&data_dir, inner, generation)?;
@@ -429,7 +458,7 @@ fn wait_for_endpoint(
         if !is_current(inner, generation) {
             return Err("Soloist startup was cancelled.".to_string());
         }
-        if let Some(code) = take_child_exit(inner)?.flatten() {
+        if let Some(code) = take_child_exit(inner, generation)?.flatten() {
             return Err(if code == 10 {
                 "This Soloist build has expired. Download the current Windows x64 build from Spotify."
                     .to_string()
