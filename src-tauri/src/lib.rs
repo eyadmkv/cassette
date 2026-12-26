@@ -71,6 +71,23 @@ fn publish_soloist_state(
         .map_err(|e| format!("Cassette could not publish Soloist connection state: {e}"))
 }
 
+fn soloist_startup_snapshot(app: &tauri::AppHandle) -> serde_json::Value {
+    match secure::soloist_key_read(app) {
+        Ok(Some(_)) => match app.path().app_data_dir() {
+            Ok(app_data_dir) => match soloist::resolve_executable(None, &app_data_dir) {
+                Ok(_) => soloist_snapshot("signed-out", None),
+                Err(message) => soloist_snapshot("error", Some(&message)),
+            },
+            Err(error) => soloist_snapshot(
+                "error",
+                Some(&format!("Cassette could not locate its app data folder: {error}")),
+            ),
+        },
+        Ok(None) => soloist_snapshot("error", Some("Soloist key not configured")),
+        Err(message) => soloist_snapshot("error", Some(&message)),
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Credential storage
 // ---------------------------------------------------------------------------
@@ -102,7 +119,7 @@ fn soloist_key_set(
     value: String,
 ) -> Result<(), String> {
     secure::soloist_key_write(&app, &value)?;
-    publish_soloist_state(&app, &state, soloist_snapshot("signed-out", None))
+    publish_soloist_state(&app, &state, soloist_startup_snapshot(&app))
 }
 
 #[tauri::command]
@@ -423,20 +440,7 @@ pub fn run() {
         .manage(Loopback::default())
         .manage(SoloistState::default())
         .setup(|app| {
-            let snapshot = match secure::soloist_key_read(app.handle()) {
-                Ok(Some(_)) => match app.path().app_data_dir() {
-                    Ok(app_data_dir) => match soloist::resolve_executable(None, &app_data_dir) {
-                        Ok(_) => soloist_snapshot("signed-out", None),
-                        Err(message) => soloist_snapshot("error", Some(&message)),
-                    },
-                    Err(error) => soloist_snapshot(
-                        "error",
-                        Some(&format!("Cassette could not locate its app data folder: {error}")),
-                    ),
-                },
-                Ok(None) => soloist_snapshot("error", Some("Soloist key not configured")),
-                Err(message) => soloist_snapshot("error", Some(&message)),
-            };
+            let snapshot = soloist_startup_snapshot(app.handle());
             let state = app.state::<SoloistState>();
             if let Ok(mut current) = state.snapshot.lock() {
                 *current = snapshot.clone();
