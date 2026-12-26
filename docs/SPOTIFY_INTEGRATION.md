@@ -2,6 +2,8 @@
 
 **Status:** Research and compliance gate. Do not implement a production integration until the current Spotify terms and access tier have been checked.
 
+**Implemented (development only, untested):** PKCE sign-in with a developer Client ID from `VITE_SPOTIFY_CLIENT_ID`, redirect `http://127.0.0.1:1420/`, token in memory only. It controls an open Spotify app through the Web API (Spotify Connect), not the Web Playback SDK. Packaged builds cannot connect. The compliance gates below still apply before release.
+
 ## 1. Intended role
 
 Spotify is the initial music provider for Cassette. Cassette supplies the desktop experience; Spotify supplies the user's account, catalog, and playback capabilities.

@@ -15,6 +15,8 @@
 
 ## 2. Color foundations
 
+**Current palette (overrides the table below):** the beige theme was rejected. Canvas is cool brushed aluminium `#C5C9CC`, ink `#15171A`, secondary text `#3D434A`, accent red `#C8321F`, label blue `#1D49B8`, smoked shell `#41464D` to `#1C1F23`. One family, Archivo, replaces the serif, sans and mono roles. Now Playing uses a top bar until other destinations exist.
+
 ### Core light theme
 
 | Token | Value | Use |

@@ -11,7 +11,7 @@ This file is the canonical roadmap. Priorities are directional. Work should be s
 - [x] Product, architecture, design, and AI handoff documentation.
 - [ ] Refine cassette geometry and responsive layout.
 - [ ] Add real component boundaries and design tokens.
-- [ ] Add a local demo provider that implements the playback contract.
+- [x] Add a local demo provider that implements the playback contract.
 - [ ] Validate clean Windows install and packaged build.
 
 ## Phase 1 - Playback technical spike

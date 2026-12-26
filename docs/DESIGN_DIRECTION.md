@@ -19,6 +19,8 @@ The cassette should occupy the visual centre of the screen. It should be large e
 
 ## 3. Material language
 
+**Superseded:** the warm ivory, beige and serif direction was rejected. Use the aluminium hi-fi palette in the Design System.
+
 Use a limited material palette:
 - Warm ivory and aged paper for the main surface and tape label.
 - Muted beige and warm grey for the cassette shell.
