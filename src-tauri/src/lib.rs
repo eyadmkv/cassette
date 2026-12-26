@@ -154,11 +154,23 @@ fn query_of(request_line: &str) -> Option<String> {
     if method != "GET" {
         return None;
     }
-    let (path, query) = match target.split_once('?') {
-        Some((path, query)) => (path, query),
-        None => (target, ""),
-    };
+    let (path, query) = target.split_once('?')?;
     if path != CALLBACK_PATH {
+        return None;
+    }
+
+    // A callback without a state or without either a code or an OAuth error is
+    // not a completed authorization response. Keep the listener alive so a stray
+    // browser request cannot consume the one-use callback.
+    let has_state = query.split('&').any(|part| {
+        part.split_once('=')
+            .is_some_and(|(key, value)| key == "state" && !value.is_empty())
+    });
+    let has_response = query.split('&').any(|part| {
+        part.split_once('=')
+            .is_some_and(|(key, _)| key == "code" || key == "error")
+    });
+    if !has_state || !has_response {
         return None;
     }
     Some(query.to_string())
@@ -349,8 +361,23 @@ mod tests {
     }
 
     #[test]
-    fn accepts_a_callback_without_a_query() {
-        assert_eq!(query_of("GET /callback HTTP/1.1").as_deref(), Some(""));
+    fn ignores_a_callback_without_a_query_or_state() {
+        assert_eq!(query_of("GET /callback HTTP/1.1"), None);
+        assert_eq!(query_of("GET /callback?code=abc HTTP/1.1"), None);
+        assert_eq!(query_of("GET /callback?error=access_denied HTTP/1.1"), None);
+        assert_eq!(query_of("GET /callback?state=xyz HTTP/1.1"), None);
+    }
+
+    #[test]
+    fn accepts_code_and_denial_callbacks_only_with_state() {
+        assert_eq!(
+            query_of("GET /callback?code=abc&state=xyz HTTP/1.1").as_deref(),
+            Some("code=abc&state=xyz")
+        );
+        assert_eq!(
+            query_of("GET /callback?error=access_denied&state=xyz HTTP/1.1").as_deref(),
+            Some("error=access_denied&state=xyz")
+        );
     }
 
     #[test]
