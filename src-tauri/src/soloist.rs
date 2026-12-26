@@ -29,12 +29,9 @@ pub fn resolve_executable(
     ))
 }
 
-
 /// Read the optional executable override saved in Cassette's native settings.
 /// This setting contains a path only, so it does not need credential encryption.
-pub fn read_configured_executable_path(
-    app: &tauri::AppHandle,
-) -> Result<Option<PathBuf>, String> {
+pub fn read_configured_executable_path(app: &tauri::AppHandle) -> Result<Option<PathBuf>, String> {
     use tauri::Manager;
 
     let dir = app
