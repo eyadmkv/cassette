@@ -135,20 +135,34 @@ impl Supervisor {
             .map(|(_, writer)| Arc::clone(writer))
             .ok_or_else(|| "Soloist is not connected.".to_string())?;
 
-        writer.send_text(&operation.to_string())?;
-        let mut value = self
-            .inner
-            .snapshot
-            .lock()
-            .map_err(|_| "Cassette could not update Soloist command state.".to_string())?;
-        value["pending"] = json!(!matches!(
-            command,
-            "get_auth_state" | "get_state" | "get_queue"
-        ));
-        let current = value.clone();
-        drop(value);
-        app.emit("soloist://state", current)
-            .map_err(|error| format!("Cassette could not publish Soloist command state: {error}"))
+        let expects_result = !matches!(command, "get_auth_state" | "get_state" | "get_queue");
+        if expects_result {
+            let mut value = self
+                .inner
+                .snapshot
+                .lock()
+                .map_err(|_| "Cassette could not update Soloist command state.".to_string())?;
+            value["pending"] = json!(true);
+            let current = value.clone();
+            drop(value);
+            let _ = app.emit("soloist://state", current);
+        }
+
+        if let Err(error) = writer.send_text(&operation.to_string()) {
+            if expects_result {
+                let mut value = self
+                    .inner
+                    .snapshot
+                    .lock()
+                    .map_err(|_| "Cassette could not reset Soloist command state.".to_string())?;
+                value["pending"] = json!(false);
+                let current = value.clone();
+                drop(value);
+                let _ = app.emit("soloist://state", current);
+            }
+            return Err(error);
+        }
+        Ok(())
     }
 
     fn clear_writer(&self) {
