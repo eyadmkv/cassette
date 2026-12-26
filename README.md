@@ -1,37 +1,54 @@
 # Cassette
 
-A Windows desktop music player with an analog soul. Cassette brings the familiar details of a physical tape deck into a modern desktop listening experience.
+A Windows desktop music player with an analog soul.
 
-> Early prototype. The interface currently uses local demo state. Spotify integration and streamed audio are not implemented yet.
+Cassette turns the feeling of putting on a favorite mixtape into a modern desktop listening experience. A carefully crafted cassette deck sits at the center of the player, with its label reflecting the current track and its reels responding to actual playback.
 
-## Direction
+> **Project status:** Early prototype. The current Now Playing screen uses local demo state. It does not stream audio or connect to Spotify yet.
 
-- A cassette deck sits at the centre of the listening experience.
-- Mixtapes, albums, artists, and saved music live in a tactile library.
-- Playback controls should feel physical while remaining accessible.
-- The visual language uses warm paper, aged plastic, restrained orange accents, and printed tape-label typography.
+## Product direction
 
-## Stack
+- An original, tactile cassette-deck interface.
+- A calm music library for playlists, albums, artists, and saved tracks.
+- Mixtape-style presentation for personal playlists.
+- Playback controls that feel physical and remain accessible.
+- A warm analog visual language with modern desktop behavior.
 
-- [Tauri 2](https://v2.tauri.app/) for the Windows desktop shell.
-- [React](https://react.dev/) and [TypeScript](https://www.typescriptlang.org/) for the interface.
-- [Vite](https://vite.dev/) for frontend development and builds.
-- Rust for native functionality when needed.
+## Technology
 
-## Requirements
+| Layer | Technology | Responsibility |
+|---|---|---|
+| Desktop shell | Tauri 2 | Window, packaging, native integration |
+| Native backend | Rust | OS services, secure storage, Windows features |
+| UI | React + TypeScript | Layout, interaction, application state |
+| Styling | CSS + SVG | Cassette artwork, design system, animation |
+| Tooling | Vite | Frontend development and builds |
 
-- Windows 10 or later with WebView2 Runtime.
+Rust powers the native layer. The interface is rendered by the operating system's WebView. This split keeps the app lightweight while preserving the flexibility needed to build a detailed, animated cassette interface.
+
+## Getting started
+
+### Requirements
+
+- Windows 10/11.
 - Node.js and npm.
-- Rust toolchain.
-- Microsoft C++ Build Tools and the Windows SDK.
+- Rust stable toolchain.
+- Microsoft C++ Build Tools and Windows SDK.
+- Microsoft Edge WebView2 Runtime.
 
-See the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) before building the desktop app.
+See the [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisites/).
 
-## Run locally
+### Run the desktop app
 
 ```powershell
 npm install
 npm run tauri dev
+```
+
+For frontend-only development:
+
+```powershell
+npm run dev
 ```
 
 Build the frontend:
@@ -46,44 +63,32 @@ Build Windows installers:
 npm run tauri build
 ```
 
-## Current status
+## Project documentation
 
-### In place
+Start with [Claude Code instructions](CLAUDE.md) when using an AI coding agent.
 
-- Tauri 2 + React + TypeScript project foundation.
-- Cassette-inspired Now Playing prototype.
-- Local demo track switching and play/pause state.
-- Animated reels while the demo player is playing.
+The documentation index is in [docs/INDEX.md](docs/INDEX.md). The most important documents are:
 
-### Planned
-
-- Spotify account connection and playback.
-- Real track metadata, artwork, playlists, albums, and saved tracks.
-- Mixtape creation and editing.
-- Windows media keys and system media transport controls.
-- Persistent settings and secure token storage.
-- Installer branding, app icon, and release automation.
+- [Product brief](docs/PRODUCT_BRIEF.md)
+- [Product requirements (PRD)](docs/PRD.md)
+- [Architecture](docs/architecture.md)
+- [Design direction](docs/DESIGN_DIRECTION.md)
+- [Design system](docs/DESIGN_SYSTEM.md)
+- [Screen specifications](docs/SCREEN_SPECIFICATIONS.md)
+- [Interaction specification](docs/INTERACTION_SPEC.md)
+- [Spotify integration constraints](docs/SPOTIFY_INTEGRATION.md)
+- [Roadmap](docs/roadmap.md)
 
 ## Spotify integration
 
-Spotify integration has deliberately not been implemented in this initial scaffold. Cassette must follow Spotify's current developer terms, access requirements, and playback restrictions before an authentication or playback architecture is selected.
+Spotify is the intended initial music provider. Real authentication and playback are not implemented yet.
 
-Do not ask users for their Spotify password or Client Secret. Do not commit access tokens, refresh tokens, or other credentials. OAuth should use an appropriate public-client flow, with token storage handled securely by the desktop application.
+The Spotify Web Playback SDK requires Spotify Premium. The exact authorization, app-registration, user-provided Client ID, and distribution model must be checked against Spotify's current terms before production integration. Cassette must never embed a Client Secret or ask users for their Spotify password.
 
-## Project structure
-
-```text
-src/
-  App.tsx           Application shell and prototype state
-  main.tsx          React entry point
-  styles.css        Cassette-inspired visual system
-src-tauri/
-  capabilities/     Tauri window permissions
-  src/              Rust desktop entry point
-  tauri.conf.json   Desktop application configuration
-docs/               Architecture and roadmap
-```
+See [Spotify integration](docs/SPOTIFY_INTEGRATION.md) for the current decision and official references.
 
 ## License
 
-No license has been selected yet. Until one is added, normal copyright restrictions apply.
+Cassette is licensed under the [MIT License](LICENSE).
+
+Copyright (c) 2026 Eyad Mohammed.
