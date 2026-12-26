@@ -1,11 +1,11 @@
 use std::io::{Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpStream};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager};
@@ -66,6 +66,10 @@ impl Supervisor {
         self.inner.stopping.store(true, Ordering::SeqCst);
         self.clear_writer();
         self.kill_child();
+    }
+
+    pub fn set_error_state(&self, app: &AppHandle, message: &str) {
+        publish(app, &self.inner, snapshot("error", Some(message)));
     }
 
     pub fn get_snapshot(&self) -> Result<Value, String> {
@@ -577,7 +581,7 @@ impl WsWriter {
 
 fn write_client_frame(stream: &mut TcpStream, opcode: u8, payload: &[u8]) -> std::io::Result<()> {
     let mut mask = [0u8; 4];
-    fill_random(&mut mask).map_err(std::io::Error::other)?;
+    fill_random(&mut mask).map_err(|error| std::io::Error::new(std::io::ErrorKind::Other, error))?;
     let mut frame = Vec::with_capacity(payload.len() + 14);
     frame.push(0x80 | (opcode & 0x0f));
 
@@ -594,7 +598,7 @@ fn write_client_frame(stream: &mut TcpStream, opcode: u8, payload: &[u8]) -> std
     }
 
     frame.extend_from_slice(&mask);
-    frame.extend(payload.iter().enumerate().map(|(index, byte)| byte ^ mask[index % 4]));
+    frame.extend(payload.iter().enumerate().map(|(index, byte)| *byte ^ mask[index % 4]));
     stream.write_all(&frame)
 }
 
