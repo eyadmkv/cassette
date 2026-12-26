@@ -10,20 +10,26 @@ import { emptyPageState, mergePage, type PageState } from "./lib/search-paging";
 type Load<T> = { state: "loading" } | { state: "ready"; data: T } | { state: "error"; message: string };
 
 /** Load once per key, and drop the answer if the key changed while in flight. */
-function useLoad<T>(key: string, load: () => Promise<T>): Load<T> {
+function useLoad<T>(key: string, load: (signal: AbortSignal) => Promise<T>): Load<T> {
   const [result, setResult] = useState<{ key: string; value: Load<T> }>({
     key,
     value: { state: "loading" },
   });
   useEffect(() => {
     let live = true;
+    const controller = new AbortController();
     setResult({ key, value: { state: "loading" } });
-    load().then(
+    load(controller.signal).then(
       (data) => live && setResult({ key, value: { state: "ready", data } }),
-      (error: Error) => live && setResult({ key, value: { state: "error", message: error.message } }),
+      (error: Error) => {
+        if (live && !controller.signal.aborted) {
+          setResult({ key, value: { state: "error", message: error.message } });
+        }
+      },
     );
     return () => {
       live = false;
+      controller.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
@@ -42,7 +48,7 @@ type PagedLoad<T extends { id: string }> = {
 /** Load a collection one page at a time and ignore answers for a route we left. */
 function usePagedLoad<T extends { id: string }>(
   key: string,
-  loader: (offset: number) => Promise<{ items: T[]; total: number }>,
+  loader: (offset: number, signal: AbortSignal) => Promise<{ items: T[]; total: number }>,
 ): PagedLoad<T> {
   type Result = Omit<PagedLoad<T>, "loadMore">;
   const initial: Result = {
@@ -55,6 +61,7 @@ function usePagedLoad<T extends { id: string }>(
   const resultRef = useRef(result);
   const generation = useRef(0);
   const requestActive = useRef(false);
+  const activeController = useRef<AbortController | null>(null);
 
   const commit = (next: Result) => {
     resultRef.current = next;
@@ -63,6 +70,8 @@ function usePagedLoad<T extends { id: string }>(
 
   useEffect(() => {
     const request = ++generation.current;
+    const controller = new AbortController();
+    activeController.current = controller;
     requestActive.current = false;
     const loading: Result = {
       key,
@@ -73,7 +82,7 @@ function usePagedLoad<T extends { id: string }>(
     resultRef.current = loading;
     setResult(loading);
 
-    void loader(0).then(
+    void loader(0, controller.signal).then(
       (page) => {
         if (request !== generation.current) return;
         commit({
@@ -84,7 +93,7 @@ function usePagedLoad<T extends { id: string }>(
         });
       },
       (error: unknown) => {
-        if (request !== generation.current) return;
+        if (request !== generation.current || controller.signal.aborted) return;
         commit({
           key,
           state: "error",
@@ -97,6 +106,8 @@ function usePagedLoad<T extends { id: string }>(
 
     return () => {
       if (generation.current === request) generation.current += 1;
+      activeController.current?.abort();
+      activeController.current = null;
     };
     // The loader is tied to this key, as in useLoad above.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -117,11 +128,14 @@ function usePagedLoad<T extends { id: string }>(
     if (!offset || offset >= current.data.total) return;
 
     const request = generation.current;
+    const controller = new AbortController();
+    activeController.current?.abort();
+    activeController.current = controller;
     requestActive.current = true;
     commit({ ...current, loadingMore: true, message: undefined });
 
     try {
-      const page = await loader(offset);
+      const page = await loader(offset, controller.signal);
       if (request !== generation.current || resultRef.current.key !== key) return;
       const latest = resultRef.current;
       commit({
@@ -132,7 +146,13 @@ function usePagedLoad<T extends { id: string }>(
         message: undefined,
       });
     } catch (error) {
-      if (request !== generation.current || resultRef.current.key !== key) return;
+      if (
+        request !== generation.current ||
+        resultRef.current.key !== key ||
+        controller.signal.aborted
+      ) {
+        return;
+      }
       const latest = resultRef.current;
       commit({
         ...latest,
@@ -141,6 +161,7 @@ function usePagedLoad<T extends { id: string }>(
       });
     } finally {
       if (request === generation.current) requestActive.current = false;
+      if (activeController.current === controller) activeController.current = null;
     }
   };
 
@@ -241,8 +262,8 @@ export function Browse({
     return (
       <section className="page">
         <h1>Explore</h1>
-        <ExploreSection title="Your heavy rotation" catalog={catalog} loader={() => catalog.topTracks()} currentUri={currentUri} onPlayTracks={onPlayTracks} />
-        <ExploreSection title="Recently played" catalog={catalog} loader={() => catalog.recentlyPlayed()} currentUri={currentUri} onPlayTracks={onPlayTracks} />
+        <ExploreSection title="Your heavy rotation" catalog={catalog} loader={(signal) => catalog.topTracks(0, signal)} currentUri={currentUri} onPlayTracks={onPlayTracks} />
+        <ExploreSection title="Recently played" catalog={catalog} loader={(signal) => catalog.recentlyPlayed(signal)} currentUri={currentUri} onPlayTracks={onPlayTracks} />
       </section>
     );
   }
@@ -296,11 +317,11 @@ function ExploreSection({
 }: {
   title: string;
   catalog: Catalog;
-  loader: () => Promise<{ items: Track[] }>;
+  loader: (signal: AbortSignal) => Promise<{ items: Track[] }>;
   currentUri?: string;
   onPlayTracks: (uris: string[], startUri?: string) => void;
 }) {
-  const loaded = useLoad(title + catalog.constructor.name, () => loader());
+  const loaded = useLoad(title + catalog.constructor.name, (signal) => loader(signal));
   return (
     <>
       <h2>{title}</h2>
@@ -326,7 +347,7 @@ function PlaylistShelf({
   onOpen: (route: Route) => void;
   onPlayContext: (uri: string) => void;
 }) {
-  const loaded = usePagedLoad("library:playlists", (offset) => catalog.playlists(offset));
+  const loaded = usePagedLoad("library:playlists", (offset, signal) => catalog.playlists(offset, signal));
   if (loaded.state === "loading") return <p role="status">Loading your playlists…</p>;
   if (loaded.state === "error") return <p role="alert">{loaded.message}</p>;
   if (!loaded.data.items.length) return <p>No playlists yet.</p>;
@@ -362,7 +383,7 @@ function AlbumShelf({
   onOpen: (route: Route) => void;
   onPlayContext: (uri: string) => void;
 }) {
-  const loaded = usePagedLoad("library:albums", (offset) => catalog.savedAlbums(offset));
+  const loaded = usePagedLoad("library:albums", (offset, signal) => catalog.savedAlbums(offset, signal));
   if (loaded.state === "loading") return <p role="status">Loading your albums…</p>;
   if (loaded.state === "error") return <p role="alert">{loaded.message}</p>;
   if (!loaded.data.items.length) return <p>No saved albums yet.</p>;
@@ -396,7 +417,7 @@ function ArtistShelf({
   onOpen: (route: Route) => void;
   onPlayContext: (uri: string) => void;
 }) {
-  const loaded = usePagedLoad("library:artists", (offset) => catalog.followedArtists(offset));
+  const loaded = usePagedLoad("library:artists", (offset, signal) => catalog.followedArtists(offset, signal));
   if (loaded.state === "loading") return <p role="status">Loading your artists…</p>;
   if (loaded.state === "error") return <p role="alert">{loaded.message}</p>;
   if (!loaded.data.items.length) return <p>You are not following any artists yet.</p>;
@@ -430,7 +451,7 @@ function LikedTracks({
   onPlayTracks: (uris: string[], startUri?: string) => void;
   onQueue: (uri: string) => void;
 }) {
-  const loaded = usePagedLoad("library:liked", (offset) => catalog.likedTracks(offset));
+  const loaded = usePagedLoad("library:liked", (offset, signal) => catalog.likedTracks(offset, signal));
   if (loaded.state === "loading") return <p role="status">Loading your saved songs…</p>;
   if (loaded.state === "error") return <p role="alert">{loaded.message}</p>;
   return (
@@ -467,8 +488,8 @@ function AlbumView({
   onPlayTracks,
   onQueue,
 }: DetailProps & { id: string }) {
-  const album = useLoad(`album:${id}`, () => catalog.album(id));
-  const tracks = usePagedLoad(`album-tracks:${id}`, (offset) => catalog.albumTracks(id, offset));
+  const album = useLoad(`album:${id}`, (signal) => catalog.album(id, signal));
+  const tracks = usePagedLoad(`album-tracks:${id}`, (offset, signal) => catalog.albumTracks(id, offset, signal));
   if (album.state === "loading" || tracks.state === "loading") {
     return <section className="page"><p role="status">Loading the album…</p></section>;
   }
@@ -508,8 +529,8 @@ function AlbumView({
 }
 
 function ArtistView({ id, catalog, currentUri, canGoBack, onBack, onOpen, onPlayContext }: DetailProps & { id: string }) {
-  const artist = useLoad(`artist:${id}`, () => catalog.artist(id));
-  const albums = usePagedLoad(`artist-albums:${id}`, (offset) => catalog.artistAlbums(id, offset));
+  const artist = useLoad(`artist:${id}`, (signal) => catalog.artist(id, signal));
+  const albums = usePagedLoad(`artist-albums:${id}`, (offset, signal) => catalog.artistAlbums(id, offset, signal));
   if (artist.state === "loading" || albums.state === "loading") {
     return <section className="page"><p role="status">Loading the artist…</p></section>;
   }
@@ -558,8 +579,8 @@ function ArtistView({ id, catalog, currentUri, canGoBack, onBack, onOpen, onPlay
 }
 
 function PlaylistView({ id, catalog, currentUri, canGoBack, onBack, onPlayTracks, onPlayContext, onQueue }: DetailProps & { id: string }) {
-  const playlist = useLoad(`playlist:${id}`, () => catalog.playlist(id));
-  const tracks = usePagedLoad(`playlist-tracks:${id}`, (offset) => catalog.playlistTracks(id, offset));
+  const playlist = useLoad(`playlist:${id}`, (signal) => catalog.playlist(id, signal));
+  const tracks = usePagedLoad(`playlist-tracks:${id}`, (offset, signal) => catalog.playlistTracks(id, offset, signal));
   if (playlist.state === "loading" || tracks.state === "loading") {
     return <section className="page"><p role="status">Loading the playlist…</p></section>;
   }
