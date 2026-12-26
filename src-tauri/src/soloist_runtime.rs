@@ -285,7 +285,8 @@ fn monitor_child(
             match poll_child_exit(&inner, generation) {
                 Ok(Some(code)) => {
                     let should_wake = if let Ok(mut exit_status) = inner.exit_status.lock() {
-                        if session_running.load(Ordering::SeqCst) && is_current(&inner, generation) {
+                        if session_running.load(Ordering::SeqCst) && is_current(&inner, generation)
+                        {
                             *exit_status = Some((generation, code));
                             true
                         } else {
@@ -822,7 +823,9 @@ fn read_message(stream: &mut TcpStream, writer: &WsWriter) -> Result<Option<Stri
             length = u16::from_be_bytes(extended) as u64;
         } else if length == 127 {
             let mut extended = [0u8; 8];
-            stream.read_exact(&mut extended).map_err(|error| error.to_string())?;
+            stream
+                .read_exact(&mut extended)
+                .map_err(|error| error.to_string())?;
             length = u64::from_be_bytes(extended);
         }
 
