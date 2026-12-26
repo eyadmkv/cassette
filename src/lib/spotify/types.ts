@@ -1,0 +1,154 @@
+// Spotify payloads arrive as `unknown`. Nothing in the app trusts a field until
+// it has been through one of these normalisers, which return `null` rather than
+// throwing so one malformed row cannot take down a whole view.
+import type { Track } from "../playback";
+
+export type Image = { url: string; width?: number; height?: number };
+
+export type Album = {
+  id: string;
+  uri: string;
+  name: string;
+  artists: string;
+  albumType?: string;
+  releaseDate?: string;
+  releasePrecision?: "year" | "month" | "day";
+  totalTracks?: number;
+  image?: string;
+};
+
+export type Artist = {
+  id: string;
+  uri: string;
+  name: string;
+  image?: string;
+  popularity?: number;
+  genres: string[];
+};
+
+export type Playlist = {
+  id: string;
+  uri: string;
+  name: string;
+  owner?: string;
+  description?: string;
+  image?: string;
+  trackCount?: number;
+};
+
+export type Page<T> = { items: T[]; total: number; offset: number };
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+
+const text = (value: unknown): string | undefined =>
+  typeof value === "string" && value.trim() !== "" ? value : undefined;
+
+const num = (value: unknown): number | undefined =>
+  typeof value === "number" && Number.isFinite(value) ? value : undefined;
+
+const arr = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+
+/** The largest image Spotify offers, which is what a desktop window wants. */
+export function bestImage(value: unknown): string | undefined {
+  const images = arr(value)
+    .map((entry) => (isRecord(entry) ? { url: text(entry.url), w: num(entry.width) ?? 0 } : null))
+    .filter((entry): entry is { url: string; w: number } => Boolean(entry?.url));
+  if (!images.length) return undefined;
+  return images.sort((a, b) => b.w - a.w)[0].url;
+}
+
+const namesOf = (value: unknown): string =>
+  arr(value)
+    .map((entry) => (isRecord(entry) ? text(entry.name) : undefined))
+    .filter((name): name is string => Boolean(name))
+    .join(", ");
+
+export function toTrack(raw: unknown, fallbackAlbum?: unknown): Track | null {
+  if (!isRecord(raw)) return null;
+  const id = text(raw.uri) ?? text(raw.id);
+  const title = text(raw.name);
+  if (!id || !title) return null;
+  const album = isRecord(raw.album) ? raw.album : fallbackAlbum;
+  const durationMs = num(raw.duration_ms) ?? 0;
+  return {
+    id,
+    title,
+    artist: namesOf(raw.artists) || "Unknown artist",
+    album: isRecord(album) ? (text(album.name) ?? "") : "",
+    albumId: isRecord(album) && text(album.uri) ? text(album.uri) : undefined,
+    artworkUrl: isRecord(album) ? bestImage(album.images) : undefined,
+    durationMs,
+    popularity: num(raw.popularity),
+  };
+}
+
+export function toAlbum(raw: unknown): Album | null {
+  if (!isRecord(raw)) return null;
+  const id = text(raw.uri) ?? text(raw.id);
+  const name = text(raw.name);
+  if (!id || !name) return null;
+  const precision = text(raw.release_date_precision);
+  return {
+    id,
+    uri: id,
+    name,
+    artists: namesOf(raw.artists) || "Unknown artist",
+    albumType: text(raw.album_type),
+    releaseDate: text(raw.release_date),
+    releasePrecision:
+      precision === "year" || precision === "month" || precision === "day" ? precision : undefined,
+    totalTracks: num(raw.total_tracks),
+    image: bestImage(raw.images),
+  };
+}
+
+export function toArtist(raw: unknown): Artist | null {
+  if (!isRecord(raw)) return null;
+  const id = text(raw.uri) ?? text(raw.id);
+  const name = text(raw.name);
+  if (!id || !name) return null;
+  return {
+    id,
+    uri: id,
+    name,
+    image: bestImage(raw.images),
+    popularity: num(raw.popularity),
+    genres: arr(raw.genres).filter((g): g is string => typeof g === "string"),
+  };
+}
+
+export function toPlaylist(raw: unknown): Playlist | null {
+  if (!isRecord(raw)) return null;
+  const id = text(raw.uri) ?? text(raw.id);
+  const name = text(raw.name);
+  if (!id || !name) return null;
+  const owner = isRecord(raw.owner) ? text(raw.owner.display_name) ?? text(raw.owner.id) : undefined;
+  const counts = isRecord(raw.tracks) ? raw.tracks : isRecord(raw.items) ? raw.items : undefined;
+  return {
+    id,
+    uri: id,
+    name,
+    owner,
+    description: text(raw.description),
+    image: bestImage(raw.images),
+    trackCount: counts ? num(counts.total) : undefined,
+  };
+}
+
+/** Read a paged Spotify collection without assuming its exact shape. */
+export function pageOf<T>(raw: unknown, map: (entry: unknown) => T | null, offset = 0): Page<T> {
+  if (!isRecord(raw)) return { items: [], total: 0, offset };
+  const items = arr(raw.items)
+    .map(map)
+    .filter((item): item is T => item !== null);
+  return { items, total: num(raw.total) ?? items.length, offset };
+}
+
+/** Playlist and album track lists wrap each entry in `{item}` or `{track}`. */
+export function unwrapEntry(entry: unknown): unknown {
+  if (!isRecord(entry)) return null;
+  if ("item" in entry) return entry.item;
+  if ("track" in entry) return entry.track;
+  return entry;
+}
