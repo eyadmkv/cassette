@@ -164,6 +164,65 @@ describe("the playback command coordinator", () => {
     expect(calls.some((call) => call.path.startsWith("/me/player/pause"))).toBe(false);
   });
 
+  it("reuses Spotify's resolved command device for consecutive commands", async () => {
+    const { built, calls, plan } = await ready();
+    calls.length = 0;
+    plan("GET /me/player", {
+      value: { device: { id: "api-cassette-id", name: "Cassette" }, is_playing: true },
+    });
+
+    await built.engine.pause();
+    await built.engine.next();
+
+    expect(calls.filter((call) => call.method === "GET" && call.path === "/me/player")).toHaveLength(1);
+    expect(calls.filter((call) => call.method !== "GET").map((call) => call.path)).toEqual([
+      "/me/player/pause?device_id=api-cassette-id",
+      "/me/player/next?device_id=api-cassette-id",
+    ]);
+  });
+
+  it("re-resolves and retries on the new device after a device error", async () => {
+    const { built, calls, plan } = await ready();
+    calls.length = 0;
+    plan(
+      "GET /me/player",
+      { value: { device: { id: "old-api-id", name: "Cassette" }, is_playing: true } },
+      { value: { device: { id: "new-api-id", name: "Cassette" }, is_playing: true } },
+    );
+    plan("PUT /me/player/pause", { error: deviceError() }, { value: undefined });
+
+    await built.engine.pause();
+
+    expect(calls.filter((call) => call.method === "GET" && call.path === "/me/player")).toHaveLength(2);
+    expect(calls.filter((call) => call.method === "PUT").map((call) => call.path)).toEqual([
+      "/me/player/pause?device_id=old-api-id",
+      "/me/player/pause?device_id=new-api-id",
+    ]);
+  });
+
+  it("invalidates the cached command device when refresh sees a different active ID", async () => {
+    const { built, calls, plan } = await ready();
+    calls.length = 0;
+    plan(
+      "GET /me/player",
+      { value: { device: { id: "old-api-id", name: "Cassette" }, is_playing: true } },
+      { value: { device: { id: "new-api-id", name: "Phone" }, is_playing: true } },
+      { value: { device: { id: "new-api-id", name: "Phone" }, is_playing: true } },
+    );
+
+    await built.engine.pause();
+    await built.refreshNow();
+    await built.engine.next();
+
+    expect(calls.filter((call) => call.method === "GET" && call.path === "/me/player")).toHaveLength(3);
+    expect(calls.filter((call) => call.method === "PUT").map((call) => call.path)).toEqual([
+      "/me/player/pause?device_id=old-api-id",
+    ]);
+    expect(calls.filter((call) => call.method === "POST").map((call) => call.path)).toEqual([
+      "/me/player/next?device_id=new-api-id",
+    ]);
+  });
+
   it("runs overlapping commands in FIFO order and keeps pending true while queued", async () => {
     const { built, calls, plan } = await ready();
     let release: (() => void) | undefined;

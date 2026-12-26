@@ -24,6 +24,7 @@ import { createApi } from "./spotify/api";
 import { createCatalog, type Catalog } from "./spotify/catalog";
 import { createSpotifyEngine, type SpotifyEngineRuntime } from "./spotify/provider";
 import type { PlaybackEngine } from "./playback";
+import { createSoloistEngine, type SoloistEngineRuntime } from "./soloist/provider";
 import {
   oauthCancel,
   oauthStart,
@@ -33,6 +34,7 @@ import {
   secureClear,
   secureGet,
   secureSet,
+  soloistIsConfigured,
 } from "./native";
 
 export type AuthPhase = "unconfigured" | "signed-out" | "authorizing" | "ready" | "error";
@@ -55,6 +57,10 @@ export function createSession() {
   let auth: AuthState = { phase: "unconfigured", clientId: readClientId() };
   const listeners = new Set<Listener>();
   let spotify: SpotifyEngineRuntime | null = null;
+  let soloist: SoloistEngineRuntime | null = null;
+  let playback: PlaybackEngine | null = null;
+  let connectionNotice: string | undefined;
+  let playbackSelectionComplete = false;
   let catalog: Catalog | null = null;
   let tokens: TokenSource | null = null;
   let verifier: string | null = null;
@@ -103,21 +109,29 @@ export function createSession() {
       stopListeners();
       clearAttempt();
       tokens?.cancelPending();
+      const previousSoloist = soloist;
+      soloist = null;
+      playback = null;
+      playbackSelectionComplete = false;
       const previous = spotify;
       spotify = null;
       catalog = null;
       tokens = null;
+      await previousSoloist?.dispose().catch(() => undefined);
       await previous?.dispose();
     });
 
   const build = () =>
     serializeLifecycle(async () => {
-      // Wait for a previous SDK start to disconnect before creating a new one.
       tokens?.cancelPending();
+      const previousSoloist = soloist;
+      soloist = null;
+      playback = null;
       const previous = spotify;
       spotify = null;
       catalog = null;
       tokens = null;
+      await previousSoloist?.dispose().catch(() => undefined);
       await previous?.dispose();
       const clientId = auth.clientId.trim();
       if (!clientIdPattern.test(clientId)) {
@@ -128,8 +142,85 @@ export function createSession() {
       const api = createApi({ getToken: (force) => tokens!.get(force) });
       catalog = createCatalog(api);
       spotify = createSpotifyEngine({ tokens, api });
+      playback = spotify.engine;
+      connectionNotice = undefined;
+      playbackSelectionComplete = false;
       return { tokens, catalog, spotify };
     });
+
+  const withConnectionNotice = (
+    engine: PlaybackEngine,
+    message: string,
+  ): PlaybackEngine => ({
+    start: () => engine.start(),
+    stop: () => engine.stop(),
+    getSnapshot: async () => ({ ...(await engine.getSnapshot()), message }),
+    subscribe: (listener) =>
+      engine.subscribe((snapshot) => listener({ ...snapshot, message })),
+    play: () => engine.play(),
+    playHere: () => engine.playHere(),
+    pause: () => engine.pause(),
+    next: () => engine.next(),
+    previous: () => engine.previous(),
+    seek: (positionMs) => engine.seek(positionMs),
+    setVolume: (volume) => engine.setVolume(volume),
+    playTracks: (uris, startUri) => engine.playTracks(uris, startUri),
+    playContext: (uri) => engine.playContext(uri),
+    enqueue: (uri) => engine.enqueue(uri),
+    setShuffle: (on) => engine.setShuffle(on),
+    setRepeat: (mode) => engine.setRepeat(mode),
+  });
+
+  const selectPlaybackEngine = async (): Promise<boolean> => {
+    const sdk = spotify?.engine;
+    if (!sdk) {
+      playback = null;
+      return false;
+    }
+
+    playback = sdk;
+    soloist = null;
+    connectionNotice = undefined;
+    playbackSelectionComplete = false;
+
+    let configured = false;
+    try {
+      configured = await soloistIsConfigured();
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "";
+      connectionNotice = (
+        "Cassette could not check Soloist configuration. Using Spotify's SDK player instead. " +
+        detail
+      ).trim();
+      playback = withConnectionNotice(sdk, connectionNotice);
+      playbackSelectionComplete = true;
+      return false;
+    }
+
+    if (!configured) {
+      playbackSelectionComplete = true;
+      return false;
+    }
+
+    const candidate = createSoloistEngine();
+    try {
+      await candidate.engine.start();
+      soloist = candidate;
+      playback = candidate.engine;
+      playbackSelectionComplete = true;
+      return true;
+    } catch (error) {
+      await candidate.dispose().catch(() => undefined);
+      const detail =
+        error instanceof Error ? error.message : "Soloist could not validate its local endpoint.";
+      connectionNotice = (
+        "Soloist could not start: " + detail + " Using Spotify's SDK player instead."
+      );
+      playback = withConnectionNotice(sdk, connectionNotice);
+      playbackSelectionComplete = true;
+      return false;
+    }
+  };
 
   const listenForCallback = async () => {
     const generation = ++listenerGeneration;
@@ -162,7 +253,7 @@ export function createSession() {
 
           await tokens.exchangeCode(result.code, codeVerifier, redirect ?? undefined);
           if (generation !== listenerGeneration) return;
-          await spotify?.afterAuthorization();
+          if (!soloist) await spotify?.afterAuthorization();
           if (generation !== listenerGeneration) return;
           setAuth({ phase: "ready", message: undefined });
         } catch (error) {
@@ -208,7 +299,7 @@ export function createSession() {
     },
 
     getPlaybackEngine(): PlaybackEngine | null {
-      return spotify?.engine ?? null;
+      return playback ?? spotify?.engine ?? null;
     },
 
     getCatalog(): Catalog | null {
@@ -227,9 +318,12 @@ export function createSession() {
       if (changed) {
         await teardown();
         await secureClear().catch(() => undefined);
+        setAuth({ clientId, message: undefined, phase: "signed-out" });
+        await build();
+        await selectPlaybackEngine();
+        return true;
       }
-      setAuth({ clientId, message: undefined, phase: changed ? "signed-out" : auth.phase });
-      if (changed) await build();
+      setAuth({ clientId, message: undefined, phase: auth.phase });
       return true;
     },
 
@@ -241,8 +335,19 @@ export function createSession() {
           setAuth({ phase: "unconfigured" });
           return;
         }
-        const parts = await build();
+        const parts =
+          spotify && tokens && catalog
+            ? { tokens, catalog, spotify }
+            : await build();
         if (!parts) return;
+        const usingSoloist = playbackSelectionComplete
+          ? soloist !== null
+          : await selectPlaybackEngine();
+        if (usingSoloist) {
+          const restored = await parts.tokens.restore().catch(() => false);
+          setAuth({ phase: restored ? "ready" : "signed-out", message: undefined });
+          return;
+        }
         setAuth({ phase: "signed-out", message: undefined });
         const restored = await parts.spotify.restore();
         if (restored) setAuth({ phase: "ready" });
@@ -262,6 +367,7 @@ export function createSession() {
         setAuth({ phase: "unconfigured", message: "Add your Spotify Client ID first." });
         return;
       }
+      await selectPlaybackEngine();
       setAuth({ phase: "authorizing", message: undefined });
       const codeVerifier = randomString(64);
       const state = randomString(24);

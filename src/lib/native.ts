@@ -53,3 +53,57 @@ export async function probeResult(payload: string): Promise<void> {
   if (!isTauri()) return;
   await invoke("probe_result", { payload });
 }
+
+export type SoloistStatePayload = {
+  endpointValidated?: boolean;
+  connection?: string;
+  activeDevice?: { name?: string; isLocal?: boolean } | null;
+  pending?: boolean;
+  playing?: boolean;
+  track?: {
+    id?: string;
+    title?: string;
+    artist?: string;
+    album?: string;
+    albumId?: string;
+    artworkUrl?: string;
+    durationMs?: number;
+  } | null;
+  positionMs?: number;
+  durationMs?: number;
+  volume?: number;
+  shuffle?: boolean;
+  repeat?: string;
+  message?: string;
+};
+
+export async function soloistIsConfigured(): Promise<boolean> {
+  if (!isTauri()) return false;
+  return invoke<boolean>("soloist_is_configured");
+}
+
+export async function soloistGetState(): Promise<SoloistStatePayload> {
+  if (!isTauri()) throw new Error("The native Soloist service is unavailable.");
+  return invoke<SoloistStatePayload>("soloist_get_state");
+}
+
+export async function soloistStart(): Promise<void> {
+  if (!isTauri()) throw new Error("The native Soloist service is unavailable.");
+  await invoke("soloist_start");
+}
+
+export async function soloistStop(): Promise<void> {
+  if (!isTauri()) return;
+  await invoke("soloist_stop");
+}
+
+export async function soloistSend(operation: Record<string, unknown>): Promise<void> {
+  if (!isTauri()) throw new Error("The native Soloist service is unavailable.");
+  await invoke("soloist_send", { operation });
+}
+
+export function onSoloistState(
+  handler: (snapshot: SoloistStatePayload) => void,
+): Promise<UnlistenFn> {
+  return listen<SoloistStatePayload>("soloist://state", (event) => handler(event.payload));
+}

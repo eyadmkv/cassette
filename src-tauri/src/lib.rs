@@ -13,6 +13,8 @@
 //! stays narrow and there is no serialisable model to keep in sync with TypeScript.
 
 mod secure;
+mod soloist;
+mod soloist_runtime;
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -20,7 +22,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use tauri::Emitter;
+use tauri::{Emitter, Manager};
 
 /// How long the loopback listener waits for Spotify before giving up.
 const CALLBACK_TIMEOUT: Duration = Duration::from_secs(300);
@@ -55,6 +57,98 @@ fn secure_set(app: tauri::AppHandle, value: String) -> Result<(), String> {
 #[tauri::command]
 fn secure_clear(app: tauri::AppHandle) -> Result<(), String> {
     secure::clear(&app)
+}
+
+/// Save the user's Soloist API key in native credential storage.
+/// The secret is never returned to the WebView.
+#[tauri::command]
+fn soloist_key_set(
+    app: tauri::AppHandle,
+    supervisor: tauri::State<'_, soloist_runtime::Supervisor>,
+    value: String,
+) -> Result<(), String> {
+    secure::soloist_key_write(&app, &value)?;
+    supervisor.start(app);
+    Ok(())
+}
+
+#[tauri::command]
+fn soloist_key_clear(
+    app: tauri::AppHandle,
+    supervisor: tauri::State<'_, soloist_runtime::Supervisor>,
+) -> Result<(), String> {
+    supervisor.shutdown();
+    secure::soloist_key_clear(&app)?;
+    supervisor.set_error_state(&app, "Soloist key not configured");
+    Ok(())
+}
+
+#[tauri::command]
+fn soloist_get_state(
+    supervisor: tauri::State<'_, soloist_runtime::Supervisor>,
+) -> Result<serde_json::Value, String> {
+    supervisor.get_snapshot()
+}
+
+#[tauri::command]
+fn soloist_is_configured(app: tauri::AppHandle) -> Result<bool, String> {
+    Ok(secure::soloist_key_read(&app)?.is_some())
+}
+
+#[tauri::command]
+fn soloist_start(
+    app: tauri::AppHandle,
+    supervisor: tauri::State<'_, soloist_runtime::Supervisor>,
+) -> Result<(), String> {
+    if secure::soloist_key_read(&app)?.is_none() {
+        return Err("Soloist key not configured".to_string());
+    }
+    supervisor.start(app);
+    Ok(())
+}
+
+#[tauri::command]
+fn soloist_stop(app: tauri::AppHandle, supervisor: tauri::State<'_, soloist_runtime::Supervisor>) {
+    supervisor.shutdown();
+    supervisor.set_stopped_state(&app);
+}
+
+/// Send one validated Soloist WebSocket operation through the native connection.
+#[tauri::command]
+fn soloist_send(
+    app: tauri::AppHandle,
+    supervisor: tauri::State<'_, soloist_runtime::Supervisor>,
+    operation: serde_json::Value,
+) -> Result<(), String> {
+    supervisor.send(&app, operation)
+}
+
+#[tauri::command]
+fn soloist_executable_path_set(
+    app: tauri::AppHandle,
+    supervisor: tauri::State<'_, soloist_runtime::Supervisor>,
+    path: Option<String>,
+) -> Result<(), String> {
+    soloist::save_configured_executable_path(&app, path.as_deref())?;
+    supervisor.start(app);
+    Ok(())
+}
+
+#[tauri::command]
+fn soloist_resolve_executable(
+    app: tauri::AppHandle,
+    configured_path: Option<String>,
+) -> Result<String, String> {
+    let app_data_dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| format!("Cassette could not locate its app data folder: {e}"))?;
+    let configured = match configured_path.filter(|path| !path.trim().is_empty()) {
+        Some(path) => Some(std::path::PathBuf::from(path)),
+        None => soloist::read_configured_executable_path(&app)?,
+    };
+    soloist::resolve_executable(configured.as_deref(), &app_data_dir)
+        .map(|path| path.to_string_lossy().into_owned())
 }
 
 // ---------------------------------------------------------------------------
@@ -335,6 +429,12 @@ fn probe_result(app: tauri::AppHandle, payload: String) -> Result<(), String> {
 pub fn run() {
     let builder = tauri::Builder::default()
         .manage(Loopback::default())
+        .manage(soloist_runtime::Supervisor::default())
+        .setup(|app| {
+            app.state::<soloist_runtime::Supervisor>()
+                .start(app.handle().clone());
+            Ok(())
+        })
         .plugin(tauri_plugin_process::init());
 
     // The updater exists only on desktop, and its key is the one thing that must never
@@ -342,19 +442,34 @@ pub fn run() {
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
 
-    builder
+    let app = builder
         .invoke_handler(tauri::generate_handler![
             secure_get,
             secure_set,
             secure_clear,
+            soloist_key_set,
+            soloist_key_clear,
+            soloist_get_state,
+            soloist_is_configured,
+            soloist_start,
+            soloist_stop,
+            soloist_send,
+            soloist_executable_path_set,
+            soloist_resolve_executable,
             open_external,
             oauth_start,
             oauth_cancel,
             probe_target,
             probe_result,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Cassette");
+        .build(tauri::generate_context!())
+        .expect("error while building Cassette");
+
+    app.run(|app_handle, event| {
+        if let tauri::RunEvent::Exit = event {
+            app_handle.state::<soloist_runtime::Supervisor>().shutdown();
+        }
+    });
 }
 
 #[cfg(test)]
