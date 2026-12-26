@@ -28,23 +28,110 @@ jobs:
       - name: Frontend build
         run: npm run build
 
-  rust:
-    name: Rust format, clippy and tests
+  windows:
+    name: Rust checks, installer and provenance
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+
+      - name: Install dependencies
+        run: npm ci
+
       - name: Format
         working-directory: src-tauri
         run: cargo fmt --all -- --check
+
       - name: Clippy
         working-directory: src-tauri
         run: cargo clippy --all-targets -- -D warnings
+
       - name: Tests
         working-directory: src-tauri
         run: cargo test --all
+
+      - name: Build the Windows x64 installer
+        run: npm run tauri build
+
+      - name: List what was produced
+        shell: pwsh
+        run: Get-ChildItem -Recurse src-tauri/target/release/bundle | Select-Object FullName, Length | Format-Table -AutoSize
+
+      # The question that decides whether playback can exist in this shell at all:
+      # can the WebView2 runtime inside the packaged app reach a Widevine key
+      # system? No Spotify account is needed to answer it. The app writes its
+      # answer to the path in CASSETTE_EME_PROBE and exits.
+      - name: Probe DRM support in the packaged app
+        shell: pwsh
+        run: |
+          $out = Join-Path $PWD "eme-probe.json"
+          $env:CASSETTE_EME_PROBE = $out
+          $exe = "src-tauri\target\release\cassette.exe"
+          if (-not (Test-Path $exe)) { throw "packaged executable missing: $exe" }
+          $p = Start-Process -FilePath $exe -PassThru
+          $deadline = (Get-Date).AddSeconds(90)
+          while (-not (Test-Path $out) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
+          if (-not (Test-Path $out)) {
+            "PROBE: no answer within 90 seconds (the app did not report back)" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          } else {
+            "PROBE: $(Get-Content $out -Raw)" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          }
+          if (-not $p.HasExited) { $p.Kill() }
+
+      # Provenance travels with the file: the commit it was built from, its size
+      # and its SHA-256, in a manifest next to the installer and in the run summary.
+      - name: Record provenance
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path provenance | Out-Null
+          $files = Get-ChildItem -Recurse src-tauri/target/release/bundle -Include *.exe, *.msi
+          if (-not $files) { throw "No installer was produced, so there is nothing to release." }
+          $entries = foreach ($f in $files) {
+            $hash = (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLower()
+            Copy-Item $f.FullName (Join-Path provenance $f.Name)
+            [pscustomobject]@{
+              file   = $f.Name
+              bytes  = $f.Length
+              sha256 = $hash
+            }
+          }
+          $manifest = [pscustomobject]@{
+            source_commit = "${{ github.sha }}"
+            source_ref    = "${{ github.ref_name }}"
+            run_id        = "${{ github.run_id }}"
+            built_at      = (Get-Date).ToUniversalTime().ToString("o")
+            files         = $entries
+          }
+          $manifest | ConvertTo-Json -Depth 5 | Set-Content provenance/manifest.json
+          Get-Content provenance/manifest.json
+          "### Installer provenance" | Out-File -Append -FilePath $env:GITHUB_STEP_SUMMARY
+          "source commit: ${{ github.sha }}" | Out-File -Append -FilePath $env:GITHUB_STEP_SUMMARY
+          "run: ${{ github.run_id }}" | Out-File -Append -FilePath $env:GITHUB_STEP_SUMMARY
+          $entries | ForEach-Object { "$($_.file) — $($_.bytes) bytes — sha256 $($_.sha256)" } | Out-File -Append -FilePath $env:GITHUB_STEP_SUMMARY
+
+      - name: Upload the installer with its manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: cassette-windows-x64-${{ github.sha }}
+          path: provenance/*
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload the DRM probe result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eme-probe-${{ github.sha }}
+          path: eme-probe.json
+          if-no-files-found: warn
+          retention-days: 30
