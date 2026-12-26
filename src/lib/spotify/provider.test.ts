@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mapSdkState, orderFrom } from "./provider";
+import { apiRepeat, mapSdkState, orderFrom } from "./provider";
 import type { SdkState } from "./player";
 
 const state = (patch: Partial<SdkState> = {}): SdkState => ({
@@ -78,5 +78,15 @@ describe("play list ordering", () => {
     const source = [...uris];
     orderFrom(source, "b");
     expect(source).toEqual(uris);
+  });
+});
+
+describe("repeat mode names", () => {
+  it("translates the interface's names into the ones Spotify accepts", () => {
+    // Sending "all" or "one" asks for a state that does not exist, and the API
+    // answers 400 rather than turning repeat on.
+    expect(apiRepeat("all")).toBe("context");
+    expect(apiRepeat("one")).toBe("track");
+    expect(apiRepeat("off")).toBe("off");
   });
 });
