@@ -119,7 +119,10 @@ export function NowPlaying({
 
               setDraft(null);
             }}
-            onBlur={() => setDraft(null)}
+            onBlur={() => {
+              if (draft !== null) void run(provider?.seek(draft));
+              setDraft(null);
+            }}
           />
           <span className="counter">{formatTime(duration)}</span>
         </div>
@@ -127,6 +130,7 @@ export function NowPlaying({
         <div className="keys">
           <button
             className="key"
+            aria-label="Shuffle playback"
             aria-pressed={snapshot.shuffle}
             disabled={!ready}
             onClick={() => void run(provider?.setShuffle(!snapshot.shuffle))}
@@ -134,17 +138,33 @@ export function NowPlaying({
             Shuffle
           </button>
 
-          <button className="key" disabled={!ready} onClick={() => void run(provider?.previous())}>
+          <button
+            className="key"
+            aria-label="Previous track"
+            disabled={!ready}
+            onClick={() => void run(provider?.previous())}
+          >
             Back
           </button>
-          <button className="key primary" disabled={!ready} onClick={toggle}>
+          <button
+            className="key primary"
+            aria-label={playing ? "Pause playback" : "Play playback"}
+            disabled={!ready}
+            onClick={toggle}
+          >
             {playing ? "Pause" : "Play"}
           </button>
-          <button className="key" disabled={!ready} onClick={() => void run(provider?.next())}>
+          <button
+            className="key"
+            aria-label="Next track"
+            disabled={!ready}
+            onClick={() => void run(provider?.next())}
+          >
             Next
           </button>
           <button
             className="key"
+            aria-label={`Repeat mode: ${snapshot.repeat === "one" ? "one track" : snapshot.repeat === "all" ? "all tracks" : "off"}`}
             aria-pressed={snapshot.repeat !== "off"}
             disabled={!ready}
             onClick={() =>
