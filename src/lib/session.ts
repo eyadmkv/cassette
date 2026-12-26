@@ -325,9 +325,12 @@ export function createSession() {
           setAuth({ phase: "unconfigured" });
           return;
         }
-        const parts = await build();
+        const parts =
+          spotify && tokens && catalog
+            ? { tokens, catalog, spotify }
+            : await build();
         if (!parts) return;
-        const usingSoloist = await selectPlaybackEngine();
+        const usingSoloist = soloist !== null ? true : await selectPlaybackEngine();
         if (usingSoloist) {
           const restored = await parts.tokens.restore().catch(() => false);
           setAuth({ phase: restored ? "ready" : "signed-out", message: undefined });
