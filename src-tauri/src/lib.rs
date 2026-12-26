@@ -42,7 +42,7 @@ struct SoloistState {
 }
 
 fn soloist_snapshot(connection: &str, message: Option<&str>) -> serde_json::Value {
-    serde_json::json!({
+    let mut snapshot = serde_json::json!({
         "connection": connection,
         "activeDevice": null,
         "pending": false,
@@ -52,9 +52,12 @@ fn soloist_snapshot(connection: &str, message: Option<&str>) -> serde_json::Valu
         "durationMs": 0,
         "volume": 1.0,
         "shuffle": false,
-        "repeat": "off",
-        "message": message
-    })
+        "repeat": "off"
+    });
+    if let Some(message) = message {
+        snapshot["message"] = serde_json::json!(message);
+    }
+    snapshot
 }
 
 fn publish_soloist_state(
