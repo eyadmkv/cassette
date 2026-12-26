@@ -13,59 +13,56 @@ export type Track = {
 
 export type Repeat = "off" | "all" | "one";
 
-/**
- * The connection is a sequence, not a boolean. These are the states the interface
- * is allowed to show, and each one has a different recovery action.
- */
+export type PlaybackDevice = {
+  id: string;
+  name: string;
+  /** True when this is the device owned by the current playback engine. */
+  isLocal: boolean;
+};
+
 export type Connection =
-  /** No Client ID saved yet. */
   | "unconfigured"
-  /** Client ID saved, no Spotify session. */
   | "signed-out"
-  /** Waiting for the user to finish in the browser. */
   | "authorizing"
-  /** Authorised, but Cassette's own playback device is not registered yet. */
   | "connecting"
-  /** Cassette is a registered Spotify Connect device. */
   | "ready"
-  /** Something failed; `message` says what and what to do. */
   | "error";
 
 export type PlaybackSnapshot = {
   connection: Connection;
-  /** Spotify device id for Cassette's own player, once it is ready. */
-  deviceId: string | null;
+  /** The device Spotify currently reports as active, when one is active. */
+  activeDevice: PlaybackDevice | null;
   /** True while a playback command is in flight, so controls can show it. */
   pending: boolean;
   playing: boolean;
   track: Track | null;
-  progressMs: number;
+  /** Current playback position in milliseconds. */
+  positionMs: number;
   durationMs: number;
   volume: number;
   shuffle: boolean;
   repeat: Repeat;
   /** Set when the user must do something: reconnect, wait, or check Premium. */
   message?: string;
-  /** True when another Spotify device is the active one, not Cassette. */
-  externalDevice?: string;
 };
 
 export const emptySnapshot: PlaybackSnapshot = {
   connection: "unconfigured",
-  deviceId: null,
+  activeDevice: null,
   pending: false,
   playing: false,
   track: null,
-  progressMs: 0,
+  positionMs: 0,
   durationMs: 0,
   volume: 1,
   shuffle: false,
   repeat: "off",
 };
 
-export interface PlaybackProvider {
-  connect(): Promise<void>;
-  disconnect(): Promise<void>;
+/** The single playback boundary used by the app. */
+export interface PlaybackEngine {
+  start(): Promise<void>;
+  stop(): Promise<void>;
   getSnapshot(): Promise<PlaybackSnapshot>;
   subscribe(listener: (snapshot: PlaybackSnapshot) => void): () => void;
   play(): Promise<void>;

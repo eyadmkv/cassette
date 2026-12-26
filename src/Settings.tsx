@@ -46,9 +46,7 @@ export function Settings({
   const status = (() => {
     switch (snapshot.connection) {
       case "ready":
-        return snapshot.deviceId
-          ? "Connected. Cassette is a Spotify device."
-          : "Connected, but Spotify has not registered Cassette as a device yet.";
+        return "Connected. Cassette's playback engine is ready.";
       case "connecting":
         return "Starting Cassette's player…";
       case "authorizing":

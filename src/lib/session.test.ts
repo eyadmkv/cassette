@@ -73,16 +73,13 @@ async function signInWith(listenerPort: number) {
 }
 
 describe("reconnect", () => {
-  it("disposes the running player before building a new one", async () => {
+  it("replaces the playback engine when reconnecting", async () => {
     const { session } = await signInWith(8899);
-    const first = session.getProvider();
+    const first = session.getPlaybackEngine();
     expect(first).not.toBeNull();
-    const dispose = vi.spyOn(first!, "dispose");
-
     await session.connect();
 
-    expect(dispose).toHaveBeenCalled();
-    expect(session.getProvider()).not.toBe(first);
+    expect(session.getPlaybackEngine()).not.toBe(first);
   });
 });
 

@@ -15,7 +15,7 @@
  *  - One command at a time, so two of them cannot race for the same device.
  */
 import type {
-  PlaybackProvider,
+  PlaybackEngine,
   PlaybackSnapshot,
   Repeat,
   Track,
@@ -95,7 +95,7 @@ export function mapSdkState(state: SdkState | null): Partial<PlaybackSnapshot> {
   return {
     playing: !state.paused,
     track: trackOf(state),
-    progressMs: state.position ?? 0,
+    positionMs: state.position ?? 0,
     durationMs: state.duration ?? 0,
     repeat: REPEATS[state.repeat_mode ?? 0] ?? "off",
     shuffle: Boolean(state.shuffle),
@@ -143,10 +143,11 @@ export type SpotifyProviderOptions = {
   timings?: Partial<ProviderTimings>;
 };
 
-export function createSpotifyProvider(options: SpotifyProviderOptions) {
+export function createSpotifyEngine(options: SpotifyProviderOptions) {
   const pollMs = options.pollMs ?? 15_000;
   const timings: ProviderTimings = { ...DEFAULT_TIMINGS, ...options.timings };
   let snapshot: PlaybackSnapshot = { ...emptySnapshot, connection: "connecting" };
+  let ownDeviceId: string | null = null;
   const listeners = new Set<(snapshot: PlaybackSnapshot) => void>();
   let sdk: SdkHandle | null = null;
   /** The start that is in flight, so a second caller joins it instead of adding a player. */
@@ -218,10 +219,17 @@ export function createSpotifyProvider(options: SpotifyProviderOptions) {
         | null;
       if (disposed) return;
       const activeId = playback?.device?.id ?? null;
-      const isOurs = Boolean(snapshot.deviceId) && activeId === snapshot.deviceId;
+      const activeDevice = activeId
+        ? {
+            id: activeId,
+            name: playback?.device?.name ?? "another device",
+            isLocal: activeId === ownDeviceId,
+          }
+        : null;
+      const isOurs = Boolean(ownDeviceId) && activeId === ownDeviceId;
       if (isOurs) {
         update({
-          externalDevice: undefined,
+          activeDevice,
           volume:
             typeof playback?.device?.volume_percent === "number"
               ? playback.device.volume_percent / 100
@@ -231,13 +239,13 @@ export function createSpotifyProvider(options: SpotifyProviderOptions) {
       }
       if (activeId) {
         update({
-          externalDevice: playback?.device?.name ?? "another device",
+          activeDevice,
           playing: Boolean(playback?.is_playing),
-          progressMs: playback?.progress_ms ?? 0,
+          positionMs: playback?.progress_ms ?? 0,
           shuffle: Boolean(playback?.shuffle_state),
         });
       } else {
-        update({ externalDevice: undefined, playing: false });
+        update({ activeDevice: null, playing: false });
       }
     } catch (error) {
       if (error instanceof SpotifyApiError && error.kind === "auth") {
@@ -269,6 +277,7 @@ export function createSpotifyProvider(options: SpotifyProviderOptions) {
     stopTicker();
     stopPoller();
     skipWatch = null;
+    ownDeviceId = null;
     sdk?.disconnect();
     sdk = null;
   };
@@ -281,7 +290,7 @@ export function createSpotifyProvider(options: SpotifyProviderOptions) {
 
   /** Wait, bounded, for the SDK to hand back a device id. */
   const waitForDevice = (timeoutMs: number, signal: AbortSignal): Promise<void> => {
-    if (snapshot.deviceId) return Promise.resolve();
+    if (ownDeviceId) return Promise.resolve();
     return new Promise<void>((resolve, reject) => {
       const cleanup = () => {
         window.clearTimeout(timer);
@@ -312,9 +321,10 @@ export function createSpotifyProvider(options: SpotifyProviderOptions) {
       try {
         const handle = await startSdkPlayer({
           getToken: () => options.tokens.get(),
-          onReady: (deviceId) => {
+          onReady: (readyDeviceId) => {
             if (disposed) return;
-            update({ connection: "ready", deviceId, message: undefined });
+            ownDeviceId = readyDeviceId;
+            update({ connection: "ready", message: undefined });
             startTicker();
             startPolling();
             settleReady();
@@ -322,10 +332,11 @@ export function createSpotifyProvider(options: SpotifyProviderOptions) {
           },
           onNotReady: () => {
             if (disposed) return;
+            ownDeviceId = null;
             skipWatch = null;
             update({
               connection: "connecting",
-              deviceId: null,
+              activeDevice: null,
               message: "Cassette's player is reconnecting to Spotify.",
             });
           },
@@ -334,9 +345,14 @@ export function createSpotifyProvider(options: SpotifyProviderOptions) {
             if (state && state.paused && skipWatch && Date.now() <= skipWatch.until) {
               const advanced = trackOf(state)?.id !== snapshot.track?.id;
               skipWatch = null;
-              if (advanced && snapshot.deviceId) void resumeOwnDevice(snapshot.deviceId);
+              if (advanced && ownDeviceId) void resumeOwnDevice(ownDeviceId);
             }
-            update({ ...mapSdkState(state), externalDevice: undefined });
+            update({
+              ...mapSdkState(state),
+              ...(state && ownDeviceId
+                ? { activeDevice: { id: ownDeviceId, name: "Cassette", isLocal: true } }
+                : {}),
+            });
           },
           onError: (kind, detail) => {
             if (disposed) return;
@@ -371,7 +387,7 @@ export function createSpotifyProvider(options: SpotifyProviderOptions) {
     try {
       await enqueue(async (signal, epoch) => {
         assertCommandActive(signal, epoch);
-        if (snapshot.deviceId !== deviceId) return;
+        if (ownDeviceId !== deviceId) return;
         await options.api.put(`/me/player/play${query({ device_id: deviceId })}`, undefined, signal);
       });
     } catch {
@@ -460,21 +476,21 @@ export function createSpotifyProvider(options: SpotifyProviderOptions) {
     opts: { keepPlaying?: boolean } = {},
   ): Promise<void> =>
     enqueue(async (signal, epoch) => {
-      let deviceId = snapshot.deviceId;
-      if (!deviceId) {
+      let targetDeviceId = ownDeviceId;
+      if (!targetDeviceId) {
         await waitForDevice(timings.readyTimeoutMs, signal);
         assertCommandActive(signal, epoch);
-        deviceId = snapshot.deviceId;
+        targetDeviceId = ownDeviceId;
       }
-      if (!deviceId) throw new Error(NO_DEVICE_YET);
+      if (!targetDeviceId) throw new Error(NO_DEVICE_YET);
 
       const keepPlaying = opts.keepPlaying === true && snapshot.playing;
       for (let attempt = 0; ; attempt += 1) {
         assertCommandActive(signal, epoch);
         try {
-          await run(deviceId, signal);
+          await run(targetDeviceId, signal);
           assertCommandActive(signal, epoch);
-          update({ externalDevice: undefined });
+          update({ activeDevice: { id: targetDeviceId, name: "Cassette", isLocal: true } });
           if (keepPlaying) skipWatch = { until: Date.now() + timings.skipWatchMs };
           return;
         } catch (error) {
@@ -484,32 +500,31 @@ export function createSpotifyProvider(options: SpotifyProviderOptions) {
 
           // The SDK may have dropped the device while the request was in flight.
           // Wait for its replacement instead of transferring to a stale device id.
-          if (!snapshot.deviceId) {
+          if (!ownDeviceId) {
             await waitForDevice(timings.readyTimeoutMs, signal);
             assertCommandActive(signal, epoch);
-            deviceId = snapshot.deviceId;
-            if (!deviceId) throw new Error(NO_DEVICE_YET);
+            targetDeviceId = ownDeviceId;
+            if (!targetDeviceId) throw new Error(NO_DEVICE_YET);
             continue;
           }
-          if (snapshot.deviceId !== deviceId) {
-            deviceId = snapshot.deviceId;
+          if (ownDeviceId !== targetDeviceId) {
+            targetDeviceId = ownDeviceId;
             continue;
           }
           if (attempt >= timings.transferTries) throw new Error(HANDOVER_FAILED);
-          await transfer(deviceId, keepPlaying, signal);
+          await transfer(targetDeviceId, keepPlaying, signal);
           await sleep(timings.transferDelayMs * (attempt + 1), signal);
         }
       }
     });
 
-  const provider: PlaybackProvider = {
-    async connect() {
+  const engine: PlaybackEngine = {
+    async start() {
       await startPlayer();
     },
 
-    async disconnect() {
+    async stop() {
       stopPlayer();
-      await options.tokens.forget();
       snapshot = { ...emptySnapshot, connection: "signed-out" };
       emit();
     },
@@ -626,9 +641,9 @@ export function createSpotifyProvider(options: SpotifyProviderOptions) {
   };
 
   return {
-    provider,
-    /** Restore a saved session and bring the player up. */
-    async start() {
+    engine,
+    /** Restore a saved Spotify session and start the playback engine. */
+    async restore() {
       update({ connection: "connecting", message: undefined });
       const restored = await options.tokens.restore().catch((error: unknown) => {
         update({
@@ -644,12 +659,12 @@ export function createSpotifyProvider(options: SpotifyProviderOptions) {
         update({ connection: "signed-out", deviceId: null, message: undefined });
         return false;
       }
-      await startPlayer();
+      await engine.start();
       return true;
     },
-    /** Called after a successful sign-in. */
-    async signedIn() {
-      await startPlayer();
+    /** Called after Spotify authorization succeeds. */
+    async afterAuthorization() {
+      await engine.start();
     },
     async refreshNow() {
       await refresh();
@@ -666,4 +681,4 @@ export function createSpotifyProvider(options: SpotifyProviderOptions) {
   };
 }
 
-export type SpotifyProvider = ReturnType<typeof createSpotifyProvider>;
+export type SpotifyEngineRuntime = ReturnType<typeof createSpotifyEngine>;

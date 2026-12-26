@@ -57,9 +57,9 @@ export default function App() {
   useEffect(() => {
     let stop: (() => void) | undefined;
     const attach = () => {
-      const provider = session.getProvider();
-      if (!provider) return false;
-      stop = provider.provider.subscribe(setSnapshot);
+      const engine = session.getPlaybackEngine();
+      if (!engine) return false;
+      stop = engine.subscribe(setSnapshot);
       return true;
     };
     if (!attach()) {
@@ -90,7 +90,7 @@ export default function App() {
     return () => updater.stop();
   }, [updater]);
 
-  const provider = session.getProvider()?.provider ?? null;
+  const engine = session.getPlaybackEngine();
   const catalog = session.getCatalog();
 
   const run = useCallback(async (action: Promise<unknown> | undefined) => {
@@ -123,12 +123,12 @@ export default function App() {
   const playing = snapshot.playing;
   const track = snapshot.track;
   const duration = snapshot.durationMs || track?.durationMs || 0;
-  const position = draft ?? snapshot.progressMs;
+  const position = draft ?? snapshot.positionMs;
 
   const toggle = useCallback(() => {
-    if (!provider) return;
-    void run(playing ? provider.pause() : provider.play());
-  }, [provider, playing, run]);
+    if (!engine) return;
+    void run(playing ? engine.pause() : engine.play());
+  }, [engine, playing, run]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -143,16 +143,16 @@ export default function App() {
         if (!event.repeat) toggle();
       } else if (event.ctrlKey && event.key === "ArrowLeft") {
         event.preventDefault();
-        void run(provider?.previous());
+        void run(engine?.previous());
       } else if (event.ctrlKey && event.key === "ArrowRight") {
         event.preventDefault();
-        void run(provider?.next());
+        void run(engine?.next());
       }
     };
     window.addEventListener("keydown", onKey);
 
     return () => window.removeEventListener("keydown", onKey);
-  }, [toggle, run, provider]);
+  }, [toggle, run, engine]);
 
   useEffect(() => {
     if (!track) return;
@@ -198,8 +198,8 @@ export default function App() {
       <Search
         catalog={catalog}
         currentUri={track?.id}
-        onPlayTracks={(uris, startUri) => void run(provider?.playTracks(uris, startUri))}
-        onPlayContext={(uri) => void run(provider?.playContext(uri))}
+        onPlayTracks={(uris, startUri) => void run(engine?.playTracks(uris, startUri))}
+        onPlayContext={(uri) => void run(engine?.playContext(uri))}
         onOpen={(next) => go(next)}
 
       />
@@ -219,9 +219,9 @@ export default function App() {
         onBack={back}
         onOpen={(next) => go(next)}
 
-        onPlayTracks={(uris, startUri) => void run(provider?.playTracks(uris, startUri))}
-        onPlayContext={(uri) => void run(provider?.playContext(uri))}
-        onQueue={(uri) => void run(provider?.enqueue(uri))}
+        onPlayTracks={(uris, startUri) => void run(engine?.playTracks(uris, startUri))}
+        onPlayContext={(uri) => void run(engine?.playContext(uri))}
+        onQueue={(uri) => void run(engine?.enqueue(uri))}
       />
     ) : (
       <section className="page">
@@ -241,7 +241,7 @@ export default function App() {
         position={position}
         duration={duration}
         snapshot={snapshot}
-        provider={provider}
+        engine={engine}
         draft={draft}
         setDraft={setDraft}
         run={run}
