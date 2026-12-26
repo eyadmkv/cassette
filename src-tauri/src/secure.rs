@@ -1,4 +1,4 @@
-//! Credential storage for the Spotify refresh token.
+//! Credential storage for the Spotify refresh token and Soloist API key.
 //!
 //! On Windows the secret is encrypted with DPAPI (`CryptProtectData`) and written
 //! to the app's config directory. DPAPI binds the ciphertext to the current
@@ -79,7 +79,10 @@ pub fn soloist_key_write(app: &tauri::AppHandle, key: &str) -> Result<(), String
         || key.len() > 4096
         || !key.bytes().all(|byte| (0x21..=0x7e).contains(&byte))
     {
-        return Err("The Soloist API key must be 1-4096 printable ASCII characters with no spaces.".to_string());
+        return Err(
+            "The Soloist API key must be 1-4096 printable ASCII characters with no spaces."
+                .to_string(),
+        );
     }
 
     let path = soloist_key_file(app)?;
