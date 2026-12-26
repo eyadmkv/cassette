@@ -8,6 +8,21 @@ const json = (body: unknown, status = 200) =>
   });
 
 describe("api client", () => {
+  it("passes an AbortSignal through to the network request", async () => {
+    const controller = new AbortController();
+    let receivedSignal: AbortSignal | null | undefined;
+    const fetchImpl = vi.fn(async (_url: string, init?: RequestInit) => {
+      receivedSignal = init?.signal;
+      return json({ ok: true });
+    });
+    const api = createApi({ getToken: async () => "t", fetchImpl });
+
+    await api.put("/me/player/pause", undefined, controller.signal);
+
+    expect(receivedSignal).toBe(controller.signal);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
   it("sends the bearer token", async () => {
     const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
       expect(url).toBe("https://api.spotify.com/v1/me");
