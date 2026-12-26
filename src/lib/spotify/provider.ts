@@ -221,7 +221,6 @@ export function createSpotifyEngine(options: SpotifyProviderOptions) {
       const activeId = playback?.device?.id ?? null;
       const activeDevice = activeId
         ? {
-            id: activeId,
             name: playback?.device?.name ?? "another device",
             isLocal: activeId === ownDeviceId,
           }
@@ -350,7 +349,7 @@ export function createSpotifyEngine(options: SpotifyProviderOptions) {
             update({
               ...mapSdkState(state),
               ...(state && ownDeviceId
-                ? { activeDevice: { id: ownDeviceId, name: "Cassette", isLocal: true } }
+                ? { activeDevice: { name: "Cassette", isLocal: true } }
                 : {}),
             });
           },
@@ -490,7 +489,7 @@ export function createSpotifyEngine(options: SpotifyProviderOptions) {
         try {
           await run(targetDeviceId, signal);
           assertCommandActive(signal, epoch);
-          update({ activeDevice: { id: targetDeviceId, name: "Cassette", isLocal: true } });
+          update({ activeDevice: { name: "Cassette", isLocal: true } });
           if (keepPlaying) skipWatch = { until: Date.now() + timings.skipWatchMs };
           return;
         } catch (error) {
