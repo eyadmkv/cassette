@@ -34,7 +34,10 @@ vi.mock("./player", () => ({
 }));
 
 type Call = { method: string; path: string; body?: unknown };
-type Step = { value?: unknown } | { error: unknown };
+type Step =
+  | { value?: unknown }
+  | { error: unknown }
+  | { run: (signal?: AbortSignal) => Promise<unknown> };
 
 function createFakeApi() {
   const calls: Call[] = [];
@@ -42,10 +45,11 @@ function createFakeApi() {
   const plan = (key: string, ...items: Step[]) => {
     steps[key] = [...(steps[key] ?? []), ...items];
   };
-  const run = (method: string) => async (path: string, body?: unknown) => {
+  const run = (method: string) => async (path: string, body?: unknown, signal?: AbortSignal) => {
     calls.push({ method, path, body });
     const step = steps[`${method} ${path.split("?")[0]}`]?.shift() ?? { value: null };
     if ("error" in step) throw step.error;
+    if ("run" in step) return step.run(signal);
     return step.value ?? null;
   };
   return {
@@ -98,18 +102,75 @@ beforeEach(() => {
   });
 });
 
-async function ready() {
+async function ready(commandTimeoutMs = 15_000) {
   const { createSpotifyProvider } = await import("./provider");
   const fake = createFakeApi();
   const built = createSpotifyProvider({
     tokens,
     api: fake.api,
-    timings: { readyTimeoutMs: 500, transferTries: 2, transferDelayMs: 1, skipWatchMs: 2_500 },
+    timings: {
+      readyTimeoutMs: 500,
+      transferTries: 2,
+      transferDelayMs: 1,
+      skipWatchMs: 2_500,
+      commandTimeoutMs,
+    },
   });
   await built.provider.connect();
   player.handlers?.onReady("dev-1");
   return { built, ...fake };
 }
+
+describe("the playback command coordinator", () => {
+  it("runs overlapping commands in FIFO order and keeps pending true while queued", async () => {
+    const { built, calls, plan } = await ready();
+    let release: (() => void) | undefined;
+    plan("PUT /me/player/play", {
+      run: () =>
+        new Promise((resolve) => {
+          release = () => resolve(null);
+        }),
+    });
+
+    const first = built.provider.play();
+    const second = built.provider.pause();
+    await new Promise((resolve) => realSetTimeout(resolve, 0));
+
+    expect(calls.map((call) => call.path)).toEqual(["/me/player/play?device_id=dev-1"]);
+    expect(built.snapshot().pending).toBe(true);
+
+    release?.();
+    await Promise.all([first, second]);
+
+    expect(calls.map((call) => call.path)).toEqual([
+      "/me/player/play?device_id=dev-1",
+      "/me/player/pause?device_id=dev-1",
+    ]);
+    expect(built.snapshot().pending).toBe(false);
+  });
+
+  it("aborts a command at its deadline and allows the next command to run", async () => {
+    const { built, plan } = await ready(5);
+    plan("PUT /me/player/play", {
+      run: (signal) =>
+        new Promise((resolve, reject) => {
+          signal?.addEventListener(
+            "abort",
+            () => {
+              const error = new Error("aborted");
+              error.name = "AbortError";
+              reject(error);
+            },
+            { once: true },
+          );
+        }),
+    });
+
+    await expect(built.provider.play()).rejects.toThrow(/timed out/);
+    expect(built.snapshot().pending).toBe(false);
+    await expect(built.provider.pause()).resolves.toBeUndefined();
+  });
+});
 
 describe("a command pressed before the device exists", () => {
   it("waits for the device instead of reporting that the player is still starting", async () => {
