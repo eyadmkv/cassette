@@ -88,8 +88,7 @@ Spotify's updated Developer Policy is scheduled to apply to existing developers 
 
 ## Known limitations
 
-- Search pagination uses offsets and does not deduplicate across pages. If Spotify changes result order between requests, an item can appear more than once.
-- Playback commands are not serialized. Closely spaced requests can each attempt to transfer playback to Cassette's device.
+- Search pages by offset, so if Spotify reorders results between requests an item can be skipped. Duplicates are filtered out on merge; a skip cannot be recovered by the client.
 - Some library collections are limited to the first 50 items.
 - Credential storage outside Windows uses a plain file and is intended for development only.
 - Windows behavior has been checked in CI. A manual test on a clean Windows machine is still required for sign-in, audio playback, installation, and removal.
