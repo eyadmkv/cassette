@@ -1,17 +1,18 @@
-import type { Track } from "./lib/playback-provider";
+import type { Track } from "./lib/playback";
 
 const HUB = 30;
 const FULL = 74;
 // Tape area is proportional to time, so the radius follows a square root.
 const radius = (share: number) => Math.sqrt(HUB * HUB + share * (FULL * FULL - HUB * HUB));
 
-function Reel({ x, share }: { x: number; share: number }) {
+function Reel({ x, share, period }: { x: number; share: number; period: number }) {
   const r = radius(share);
   return (
     <g transform={`translate(${x} 214)`}>
       <circle r={r} fill="#4a362b" />
       <circle r={r - 2} fill="none" stroke="#6b4f3d" strokeOpacity=".6" />
-      <g className="hub">
+      {/* The take-up reel turns faster as it fills, so each hub gets its own period. */}
+      <g className="hub" style={{ animationDuration: `${period}s` }}>
         <circle r="24" fill="#eee6d3" />
         <circle r="14" fill="#232623" />
         {[0, 60, 120, 180, 240, 300].map((a) => (
@@ -71,8 +72,8 @@ export function Cassette({ track, progress, playing }: { track: Track | null; pr
       <rect x="146" y="178" width="308" height="72" rx="36" fill="#d5d8da" />
       <g clipPath="url(#window)">
         <rect x="150" y="182" width="300" height="64" fill="#292c29" />
-        <Reel x={200} share={1 - progress} />
-        <Reel x={400} share={progress} />
+        <Reel x={200} share={1 - progress} period={2.9 - progress * 1.2} />
+        <Reel x={400} share={progress} period={2.9 - (1 - progress) * 1.2} />
         <path d="M278 196v12M289 200v8M300 196v12M311 200v8M322 196v12" stroke="#d2c6af" strokeOpacity=".7" />
         <path d="M150 182H450L424 246H396Z" fill="#fff" opacity=".06" />
       </g>
