@@ -183,7 +183,10 @@ fn clear_writer(inner: &Inner) {
 
 fn clear_writer_for(inner: &Inner, generation: u64) {
     if let Ok(mut writer) = inner.writer.lock() {
-        if writer.as_ref().is_some_and(|(owner, _)| *owner == generation) {
+        if writer
+            .as_ref()
+            .is_some_and(|(owner, _)| *owner == generation)
+        {
             *writer = None;
         }
     }
@@ -215,10 +218,7 @@ fn kill_child_for(inner: &Inner, generation: u64) {
     }
 }
 
-fn take_child_exit(
-    inner: &Inner,
-    generation: u64,
-) -> Result<Option<Option<i32>>, String> {
+fn take_child_exit(inner: &Inner, generation: u64) -> Result<Option<Option<i32>>, String> {
     let mut slot = inner
         .child
         .lock()
@@ -522,7 +522,9 @@ fn connect_and_validate(endpoint: SocketAddr) -> Result<(TcpStream, Arc<WsWriter
         .map_err(|error| format!("Cassette could not configure the Soloist socket: {error}"))?;
     stream
         .set_read_timeout(Some(Duration::from_secs(5)))
-        .map_err(|error| format!("Cassette could not configure the Soloist socket timeout: {error}"))?;
+        .map_err(|error| {
+            format!("Cassette could not configure the Soloist socket timeout: {error}")
+        })?;
 
     let mut nonce = [0u8; 16];
     fill_random(&mut nonce)?;
@@ -687,7 +689,9 @@ fn read_message(stream: &mut TcpStream, writer: &WsWriter) -> Result<Option<Stri
             length = u16::from_be_bytes(extended) as u64;
         } else if length == 127 {
             let mut extended = [0u8; 8];
-            stream.read_exact(&mut extended).map_err(|error| error.to_string())?;
+            stream
+                .read_exact(&mut extended)
+                .map_err(|error| error.to_string())?;
             length = u64::from_be_bytes(extended);
         }
 
@@ -730,7 +734,10 @@ fn read_message(stream: &mut TcpStream, writer: &WsWriter) -> Result<Option<Stri
             _ => return Err("Soloist sent an unsupported WebSocket frame.".to_string()),
         }
 
-        if message.as_ref().is_some_and(|value| value.len() > MAX_FRAME_SIZE) {
+        if message
+            .as_ref()
+            .is_some_and(|value| value.len() > MAX_FRAME_SIZE)
+        {
             return Err(
                 "Soloist sent a WebSocket message larger than the allowed limit.".to_string(),
             );
@@ -777,8 +784,7 @@ fn apply_event(snapshot: &mut Value, event: &Value) -> bool {
         }
         Some("track_changed") => {
             snapshot["track"] = track_from_entity(&event["item"]);
-            snapshot["durationMs"] =
-                json!(snapshot["track"]["durationMs"].as_u64().unwrap_or(0));
+            snapshot["durationMs"] = json!(snapshot["track"]["durationMs"].as_u64().unwrap_or(0));
             snapshot["pending"] = json!(false);
             true
         }
