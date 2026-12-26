@@ -800,10 +800,7 @@ fn write_client_frame(stream: &mut TcpStream, opcode: u8, payload: &[u8]) -> std
     stream.write_all(&frame)
 }
 
-fn read_message(
-    stream: &mut TcpStream,
-    writer: &WsWriter,
-) -> Result<Option<String>, String> {
+fn read_message(stream: &mut TcpStream, writer: &WsWriter) -> Result<Option<String>, String> {
     let mut message: Option<Vec<u8>> = None;
 
     loop {
@@ -819,7 +816,9 @@ fn read_message(
 
         if length == 126 {
             let mut extended = [0u8; 2];
-            stream.read_exact(&mut extended).map_err(|error| error.to_string())?;
+            stream
+                .read_exact(&mut extended)
+                .map_err(|error| error.to_string())?;
             length = u16::from_be_bytes(extended) as u64;
         } else if length == 127 {
             let mut extended = [0u8; 8];
@@ -828,12 +827,16 @@ fn read_message(
         }
 
         if length > MAX_FRAME_SIZE as u64 {
-            return Err("Soloist sent a WebSocket frame larger than the allowed limit.".to_string());
+            return Err(
+                "Soloist sent a WebSocket frame larger than the allowed limit.".to_string(),
+            );
         }
 
         let mut mask = [0u8; 4];
         if masked {
-            stream.read_exact(&mut mask).map_err(|error| error.to_string())?;
+            stream
+                .read_exact(&mut mask)
+                .map_err(|error| error.to_string())?;
         }
         let mut payload = vec![0u8; length as usize];
         stream
@@ -866,7 +869,9 @@ fn read_message(
             .as_ref()
             .is_some_and(|value| value.len() > MAX_FRAME_SIZE)
         {
-            return Err("Soloist sent a WebSocket message larger than the allowed limit.".to_string());
+            return Err(
+                "Soloist sent a WebSocket message larger than the allowed limit.".to_string(),
+            );
         }
 
         if fin {
