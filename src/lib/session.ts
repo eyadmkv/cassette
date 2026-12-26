@@ -291,18 +291,18 @@ export function createSession() {
 
     /** Disconnect: clear the device, the tokens and the stored refresh token. */
     async disconnect() {
-      await spotify?.engine.stop().catch(() => undefined);
-      await tokens?.forget().catch(() => undefined);
+      const currentTokens = tokens;
       teardown();
+      await currentTokens?.forget().catch(() => undefined);
       setAuth({ phase: "signed-out", message: undefined });
       build();
     },
 
     /** Forget everything, including the Client ID. */
     async reset() {
-      await spotify?.engine.stop().catch(() => undefined);
-      await tokens?.forget().catch(() => undefined);
+      const currentTokens = tokens;
       teardown();
+      await currentTokens?.forget().catch(() => undefined);
       await secureClear().catch(() => undefined);
       clearClientId();
       setAuth({ phase: "unconfigured", clientId: "", message: undefined });
