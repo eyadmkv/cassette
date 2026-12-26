@@ -49,3 +49,26 @@ export function mergePage<T extends { id: string }>(state: PageState<T>, page: P
  */
 export const isStale = (requestId: number, latestRequestId: number): boolean =>
   requestId !== latestRequestId;
+
+
+/**
+ * Synchronous guard for page requests. React state updates are asynchronous, so
+ * a disabled/loading button alone cannot prevent two clicks in the same render
+ * from requesting the same offset.
+ */
+export function createPageRequestGate() {
+  const active = new Set<string>();
+  return {
+    acquire(key: string): boolean {
+      if (active.has(key)) return false;
+      active.add(key);
+      return true;
+    },
+    release(key: string): void {
+      active.delete(key);
+    },
+  };
+}
+
+export const pageRequestKey = (query: string, kind: string, offset: number): string =>
+  JSON.stringify([query, kind, offset]);
