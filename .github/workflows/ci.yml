@@ -62,9 +62,10 @@ jobs:
 
       # This build proves the tree packages and produces an installer for the probe. The
       # updater signature needs the release key, which a check run does not have, so the
-      # updater artifacts are off for this build only. The release workflow signs them.
+      # updater artifacts are off for this build only, through a config file rather than
+      # an inline argument the Windows shell would mangle. The release workflow signs.
       - name: Build the Windows x64 installer
-        run: npm run tauri build -- --config '{"bundle":{"createUpdaterArtifacts":false}}'
+        run: npm run tauri build -- --config src-tauri/tauri.ci.conf.json
 
       - name: List what was produced
         shell: pwsh
