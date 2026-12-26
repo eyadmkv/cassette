@@ -73,6 +73,7 @@ export function Setup({
             spellCheck={false}
             autoComplete="off"
             aria-describedby="client-hint"
+            aria-invalid={value.length > 0 && !valid}
             placeholder="32 letters and numbers"
             onChange={(event) => {
               setValue(event.target.value);
