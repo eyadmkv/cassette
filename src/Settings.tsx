@@ -109,9 +109,8 @@ export function Settings({
             </li>
           </ol>
           <p className="caveat">
-            <strong>The Spotify account that owns the app needs Premium</strong>, and so does the account
-            you listen with. On Free, the player connects and then refuses to stream; that is Spotify's
-            rule.
+            Spotify's personal app access tier requires the developer app owner to have Premium.
+            Any playback-account requirements are reported when you connect.
           </p>
         </details>
 
@@ -140,8 +139,7 @@ export function Settings({
             aria-describedby="disconnect-description"
           >
             <p id="disconnect-description">
-              Disconnecting removes the saved Spotify session from this computer and unregisters
-              Cassette's player. Your Client ID stays. You can connect again at any time.
+              Disconnecting removes the saved Spotify session from this computer and stops Cassette's active playback engine. Your Client ID stays. You can connect again at any time.
             </p>
             <div className="row">
               <button
