@@ -153,7 +153,7 @@ describe("the playback command coordinator", () => {
     const { built, plan } = await ready(5);
     plan("PUT /me/player/play", {
       run: (signal) =>
-        new Promise((resolve, reject) => {
+        new Promise<unknown>((_resolve, reject) => {
           signal?.addEventListener(
             "abort",
             () => {
