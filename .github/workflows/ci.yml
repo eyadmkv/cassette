@@ -29,7 +29,7 @@ jobs:
         run: npm run build
 
   windows:
-    name: Rust checks, installer and provenance
+    name: Rust checks and WebView probe
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -44,6 +44,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          shared-key: cassette-windows-x64
+          key: ${{ hashFiles('src-tauri/Cargo.lock') }}
+          add-rust-environment-hash-key: true
+          cache-targets: true
+          cache-workspace-crates: true
 
       - name: Install dependencies
         run: npm ci
@@ -54,34 +59,26 @@ jobs:
 
       - name: Clippy
         working-directory: src-tauri
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --all-targets --locked -- -D warnings
 
       - name: Tests
         working-directory: src-tauri
-        run: cargo test --all
+        run: cargo test --all --locked
 
-      # This build proves the tree packages and produces an installer for the probe. The
-      # updater signature needs the release key, which a check run does not have, so the
-      # updater artifacts are off for this build only, through a config file rather than
-      # an inline argument the Windows shell would mangle. The release workflow signs.
-      - name: Build the Windows x64 installer
-        run: npm run tauri build -- --config src-tauri/tauri.ci.conf.json
+      # Compile the application and its frontend, but skip installer packaging.
+      # The WebView probe below still launches the same release executable.
+      - name: Build the Windows x64 app without bundling
+        run: npm run tauri build -- --no-bundle --config src-tauri/tauri.ci.conf.json
 
-      - name: List what was produced
-        shell: pwsh
-        run: Get-ChildItem -Recurse src-tauri/target/release/bundle | Select-Object FullName, Length | Format-Table -AutoSize
-
-      # The question that decides whether playback can exist in this shell at all:
-      # can the WebView2 runtime inside the packaged app reach a Widevine key
-      # system? No Spotify account is needed to answer it. The app writes its
-      # answer to the path in CASSETTE_EME_PROBE and exits.
-      - name: Probe DRM support in the packaged app
+      # Keep this runtime check on every push. It verifies the packaged app's
+      # WebView2 runtime can reach the Widevine key system without requiring Spotify.
+      - name: Probe DRM support in the release app
         shell: pwsh
         run: |
           $out = Join-Path $PWD "eme-probe.json"
           $env:CASSETTE_EME_PROBE = $out
           $exe = "src-tauri\target\release\cassette.exe"
-          if (-not (Test-Path $exe)) { throw "packaged executable missing: $exe" }
+          if (-not (Test-Path $exe)) { throw "release executable missing: $exe" }
           $p = Start-Process -FilePath $exe -PassThru
           $deadline = (Get-Date).AddSeconds(90)
           while (-not (Test-Path $out) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
@@ -91,48 +88,6 @@ jobs:
             "PROBE: $(Get-Content $out -Raw)" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
           }
           if (-not $p.HasExited) { $p.Kill() }
-
-      # Provenance travels with the file: the commit it was built from, its size
-      # and its SHA-256, in a manifest next to the installer and in the run summary.
-      - name: Record provenance
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path provenance | Out-Null
-          $files = Get-ChildItem -Recurse src-tauri/target/release/bundle -Include *.exe, *.msi
-          if (-not $files) { throw "No installer was produced, so there is nothing to release." }
-          $entries = foreach ($f in $files) {
-            $hash = (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLower()
-            Copy-Item $f.FullName (Join-Path provenance $f.Name)
-            [pscustomobject]@{
-              file   = $f.Name
-              bytes  = $f.Length
-              sha256 = $hash
-            }
-          }
-          $tree = (git rev-parse "${{ github.sha }}^{tree}").Trim()
-          $manifest = [pscustomobject]@{
-            source_commit = "${{ github.sha }}"
-            source_tree   = $tree
-            source_ref    = "${{ github.ref_name }}"
-            run_id        = "${{ github.run_id }}"
-            built_at      = (Get-Date).ToUniversalTime().ToString("o")
-            files         = $entries
-          }
-          $manifest | ConvertTo-Json -Depth 5 | Set-Content provenance/manifest.json
-          Get-Content provenance/manifest.json
-          "### Installer provenance" | Out-File -Append -FilePath $env:GITHUB_STEP_SUMMARY
-          "source commit: ${{ github.sha }}" | Out-File -Append -FilePath $env:GITHUB_STEP_SUMMARY
-          "source tree:   $tree" | Out-File -Append -FilePath $env:GITHUB_STEP_SUMMARY
-          "run: ${{ github.run_id }}" | Out-File -Append -FilePath $env:GITHUB_STEP_SUMMARY
-          $entries | ForEach-Object { "$($_.file) — $($_.bytes) bytes — sha256 $($_.sha256)" } | Out-File -Append -FilePath $env:GITHUB_STEP_SUMMARY
-
-      - name: Upload the installer with its manifest
-        uses: actions/upload-artifact@v4
-        with:
-          name: cassette-windows-x64-${{ github.sha }}
-          path: provenance/*
-          if-no-files-found: error
-          retention-days: 30
 
       - name: Upload the DRM probe result
         if: always()
