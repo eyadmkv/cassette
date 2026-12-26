@@ -1,77 +1,74 @@
-# Interaction Specification
+# Interaction
 
-## General behavior
+## How controls behave
 
-Controls should respond immediately and show whether an action is available. When a Spotify request is pending, keep the last confirmed playback state visible until the provider reports a change.
+A control answers immediately and shows whether it can be used. While a Spotify request is in flight, the last confirmed playback state stays on screen; nothing moves because a click happened.
 
-Errors should appear near the relevant screen or control and should offer a clear next step where possible.
+An error appears next to the thing it belongs to, and says what to do next where there is something to do.
 
 ## Playback state
 
-| State | Player behavior | Cassette |
+| State | Player | Cassette |
 |---|---|---|
-| Not connected | Playback controls disabled | Reels stopped |
-| Connecting | Show connection progress | Reels stopped |
-| Ready, no track | Show the empty player state | Blank label, reels stopped |
-| Playing | Show current track and progress | Reels rotate |
-| Paused | Keep current track visible | Reels stopped |
-| External device active | Identify the device and offer transfer to Cassette | Follow Cassette's confirmed state |
-| Error | Show the provider message | Keep the last known track where useful; stop animation |
+| Not connected | Controls disabled | Reels stopped |
+| Connecting | Connection progress | Reels stopped |
+| Ready, nothing playing | Empty player | Blank label, reels stopped |
+| Playing | Track and progress | Reels turning |
+| Paused | Track stays | Reels stopped |
+| Another device playing | Names the device, offers Play here instead | Follows Cassette's confirmed state |
+| Error | The provider's message | Keeps the last track where that helps, animation stops |
 
-The cassette animation follows the provider's playback state. It must not start merely because the user pressed Play.
+The reels follow the provider, not the button. Pressing play does not start them; the provider reporting playback does.
 
-## Transport controls
+## Transport
 
-- Play and Pause send the corresponding command to the playback provider.
-- Previous and Next request a track change and wait for the provider to report the result.
-- Shuffle toggles the provider's shuffle state.
-- Repeat cycles through Off, All, and One.
-- Seek uses the current track duration and commits the selected position.
-- Volume sends a value between zero and one to the provider.
+- Play and pause send their command and wait for the result.
+- Previous and next ask for the change and wait for the provider to report it.
+- Shuffle toggles the provider's shuffle.
+- Repeat cycles Off, All, One.
+- Seek uses the track's duration and commits the position you chose.
+- Volume sends zero to one.
 
-Disable controls when the player is not ready. On failure, preserve the last confirmed state and display the error.
+Controls are disabled when the player is not ready. On failure the last confirmed state stays and the error is shown, so the interface never shows a state nobody confirmed.
 
-## Cassette animation
+## The reels
 
-The reels rotate with a linear animation while playback is active. The two reel radii reflect the approximate amount of tape on each hub.
+Linear rotation while playback is confirmed. The two radii follow roughly how much tape is on each hub, so the take-up reel fills as the track runs.
 
-Keep the animation in CSS. Do not use a React render loop for individual animation frames.
+All of it is CSS. No React render loop per frame.
 
-When reduced motion is enabled, stop continuous reel rotation. Track and playback information must remain understandable without animation.
+With reduced motion on, rotation stops and everything else still reads.
 
 ## Navigation
 
-Changing screens must not reset the playback session. Use a visible selected navigation state and keep keyboard focus predictable.
-
-Only show destinations that exist in the current application. Planned destinations belong in the roadmap until they are implemented.
+Changing screens never resets playback. The selected destination is visible, focus stays where it is predictable, and only destinations that exist are in the bar. Anything planned waits in the roadmap until it is built.
 
 ## Setup and authorization
 
-1. The user enters a Spotify Client ID on the setup screen.
-2. Cassette validates the ID format and saves it locally.
-3. The user opens Settings and selects Connect Spotify.
-4. Cassette creates a PKCE authorization request and opens the browser.
-5. The native loopback listener receives the callback.
-6. Cassette validates the state and exchanges the code.
-7. The app reports a connected state only after the token and player setup have succeeded.
+1. You enter a Client ID on the setup screen.
+2. Cassette checks the format and saves it locally.
+3. In Settings you press **Connect Spotify**.
+4. Cassette builds the PKCE request and opens your browser.
+5. The native listener catches the callback.
+6. The state is checked and the code exchanged.
+7. The app says connected only once the token and the player are both up.
 
-Cancellation returns to the app without treating it as a successful connection. Callback errors and timeouts must leave the app in a recoverable state.
+Cancelling comes back without pretending to be connected. A callback error or a timeout leaves the app in a state you can retry from.
 
 ## Keyboard
 
-Current shortcuts:
-- Space: play or pause when focus is outside a text field and other interactive controls.
-- Ctrl + Left: previous track.
-- Ctrl + Right: next track.
+- Space plays or pauses, unless focus is in a text field or on another control.
+- Ctrl + Left: previous.
+- Ctrl + Right: next.
 
-Do not intercept these shortcuts while the user is typing or interacting with a form control.
+None of them fire while you are typing.
 
 ## Accessibility
 
-- Use native buttons and form controls.
-- Give icon-only actions accessible names.
-- Keep visible focus styles.
-- Expose slider values to assistive technology.
-- Do not announce every playback progress update.
-- Communicate connection and playback state through text as well as color or animation.
-- Respect reduced-motion preferences.
+- Real buttons and real form controls.
+- A name on every icon-only action.
+- Focus you can see.
+- Sliders that expose their value to assistive technology.
+- Progress updates that are not announced every frame.
+- Connection and playback state in words, not only in colour or motion.
+- Reduced motion respected throughout.

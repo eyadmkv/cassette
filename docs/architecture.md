@@ -1,87 +1,82 @@
 # Architecture
 
-Cassette is a Tauri 2 desktop application. React and TypeScript render the interface in the Windows WebView. Rust handles the native operations that the frontend cannot perform directly.
+Cassette is a Tauri 2 application. React and TypeScript draw everything you see inside the Windows WebView; Rust does the few things a web page cannot do for itself.
 
-## Application layers
+## The layers
 
-### React application
+### React
 
-The React application owns navigation, screen rendering, form state, and playback presentation.
+React owns navigation, screens, form state and how playback looks.
 
-- App.tsx creates the session, subscribes to authentication and playback state, and selects the active screen.
-- Setup.tsx handles the first-run Client ID form.
-- Search.tsx renders Spotify search results and result controls.
-- Browse.tsx renders Explore, Library, and album, artist, and playlist pages.
-- Settings.tsx handles connection, disconnection, and local reset.
-- Cassette.tsx renders the SVG cassette and its live label.
+- `App.tsx` creates the session, subscribes to auth and playback, and picks the screen.
+- `Setup.tsx` is the first-run Client ID form.
+- `Search.tsx` renders search results and their controls.
+- `Browse.tsx` renders Explore, Library, and the album, artist and playlist pages.
+- `Settings.tsx` handles connecting, disconnecting and resetting.
+- `Cassette.tsx` draws the deck and its live label.
 
 ### Session and playback
 
-The session in src/lib/session.ts coordinates the Client ID, authentication, catalog client, and playback provider.
+`src/lib/session.ts` is the one place that knows how a session begins and ends. It holds the Client ID, the OAuth round trip, the token source, the API client, the catalog and the playback provider, so no screen has to reassemble that.
 
-The playback contract and shared state types live in src/lib/playback.ts. UI components subscribe to provider state rather than making Spotify requests directly.
+The playback contract and the shared state types live in `src/lib/playback.ts`. Screens subscribe to the provider's snapshot; they never call Spotify for playback state themselves.
 
-### Spotify integration
+### Spotify
 
-The Spotify modules are grouped under src/lib/spotify:
+Everything that talks to Spotify is under `src/lib/spotify`:
 
-- auth.ts builds the PKCE authorization request, handles token exchange, refresh, and expiry.
-- api.ts provides the HTTP client, retry behavior, and API error handling.
-- catalog.ts reads search results and user library content.
-- player.ts owns Web Playback SDK initialization and lifecycle.
-- provider.ts implements the playback provider and routes commands to Cassette's device.
-- types.ts defines the normalised data used by the rest of the application.
+- `auth.ts` builds the PKCE request, exchanges the code, refreshes and expires tokens.
+- `api.ts` is the HTTP client, with retry and error handling.
+- `catalog.ts` reads search results and your library.
+- `player.ts` owns the Web Playback SDK: loading it, starting it, tearing it down.
+- `provider.ts` is the playback provider and sends commands to Cassette's own device.
+- `types.ts` holds the normalised shapes the rest of the app uses, so Spotify's response format stops at this boundary.
 
-### Native layer
+### Native
 
-src/lib/native.ts is the frontend entry point for Tauri commands.
+`src/lib/native.ts` is the only file that calls Tauri commands. In Rust, `src-tauri/src` provides:
 
-The Rust code under src-tauri/src provides:
-- Secure credential storage.
-- The loopback OAuth callback listener.
-- A restricted external URL opener.
-- The WebView2 encrypted-media capability probe used by CI.
+- Credential storage, protected with DPAPI on Windows. Other platforms fall back to a plain file, for development only.
+- The loopback listener that catches the OAuth callback.
+- Opening a URL in the default browser, restricted to what the app needs.
+- The WebView2 encrypted-media probe that CI runs.
 
-On Windows, the refresh token is protected with DPAPI. Non-Windows builds use a plain file fallback for development.
+## How a session runs
 
-## Runtime flow
+1. You save a Spotify Client ID.
+2. You press Connect, and the session starts the PKCE flow.
+3. Rust opens the browser and listens on the loopback port.
+4. The frontend checks the returned state and exchanges the code.
+5. The session builds the API client and starts the Web Playback SDK.
+6. The SDK reports ready and hands over Cassette's device ID.
+7. Playback commands are sent to that device.
+8. SDK events update the snapshot the interface renders.
 
-1. The user saves a Spotify Client ID.
-2. The session starts the PKCE authorization flow when the user connects.
-3. Rust opens the browser and listens for the loopback callback.
-4. The frontend validates the returned state and completes the token exchange.
-5. The session creates the Spotify API client and initializes the Web Playback SDK.
-6. The SDK reports when Cassette is ready and supplies its device ID.
-7. Playback commands target that device ID.
-8. SDK events update the provider snapshot, which the UI renders.
+## Who owns what
 
-## State ownership
-
-| State | Owner | Persistence |
+| State | Owner | Survives a restart |
 |---|---|---|
-| Current route and screen-local form values | React | No |
-| Client ID | Local app settings | Local |
-| Access token | Spotify auth module | Memory |
-| Refresh token | Rust secure storage | DPAPI on Windows |
-| Current track and playback state | Playback provider | No |
-| Cassette reel animation | CSS/SVG | No |
+| Route and form values | React | No |
+| Client ID | Local app settings | Yes |
+| Access token | Spotify auth module | No, it expires |
+| Refresh token | Rust secure storage | Yes |
+| Track and playback state | Playback provider | No |
+| Reel animation | CSS and SVG | No |
 
-## Security boundaries
+## Where the lines are
 
-- The frontend is a public client. It must not contain a Spotify Client Secret.
-- OAuth uses PKCE and a per-attempt state value.
-- Callback input is checked before the authorization code is exchanged.
-- Long-lived credentials are passed to the Rust secure-storage layer.
-- Tauri commands have narrow inputs and outputs.
-- External URL opening is restricted to the URLs required by the application.
-- Spotify tokens and authorization codes must not appear in logs.
+- The frontend is a public client, so no Client Secret exists in it or anywhere near it.
+- OAuth uses PKCE, and every attempt carries its own state value and its own redirect.
+- The callback is checked before the code is exchanged.
+- Long-lived credentials go straight to Rust.
+- Tauri commands take narrow inputs and return narrow outputs.
+- Opening an external URL is limited to the addresses the app actually needs.
+- Tokens and authorization codes never reach a log.
 
 ## Testing
 
-Frontend behavior is covered by TypeScript checks, ESLint, and Vitest. Rust code is checked with rustfmt, Clippy, and cargo test.
+TypeScript checks, ESLint and Vitest cover the frontend; rustfmt, Clippy and cargo test cover the native side. The Windows workflow builds the real installer and asks WebView2 whether it can reach a supported key system. Sign-in and audio still need a person with a Premium account on Windows.
 
-The Windows workflow builds the packaged app and checks whether WebView2 exposes a supported encrypted-media key system. Real Spotify sign-in and audio playback still require a manual test with a Premium account on Windows.
+## Not built
 
-## Not implemented
-
-The current native layer does not provide Windows media transport controls, a system tray, automatic startup, window-state persistence, or an update service. These remain separate work items.
+No media transport controls, no tray icon, no start-at-login, no remembered window position, no updater. Each is its own piece of work.

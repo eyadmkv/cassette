@@ -2,9 +2,9 @@
 
 **Last reviewed:** 2026-12-26  
 **Platform:** Windows x64  
-**Current status:** Functional Spotify client implementation. A public release is blocked by platform approval, real-session testing, and release-artifact verification.
+**Where it stands:** the client is built and the Windows installer builds. A public release is blocked by three things: Spotify's answer on the Developer Policy, a real listening session on Windows, and a release path that promotes the tested artifact instead of rebuilding it.
 
-This roadmap is ordered by dependency and user impact. Priorities describe importance, not dates.
+Ordered by what blocks what. The priorities say how much something matters, not when it happens.
 
 ## Priority definitions
 
@@ -15,11 +15,11 @@ This roadmap is ordered by dependency and user impact. Priorities describe impor
 | P2 · Quality | Improves the Windows desktop experience after the core player is stable. |
 | P3 · Exploratory | Worth investigating only after the earlier work is complete. |
 
-A feature is complete when its implementation, tests, documentation, and relevant Windows behavior have been checked. A merged PR or a green frontend build alone does not make a feature complete.
+Something is done when the code, the tests, the documentation and the Windows behaviour have all been checked. A merged pull request and a green frontend build are not that.
 
 ## Current baseline
 
-Implemented in the current branch:
+On the branch today:
 
 - Tauri 2 desktop shell with a React and TypeScript interface.
 - SVG cassette player with live track label, reel animation, and progress.
@@ -32,13 +32,13 @@ Implemented in the current branch:
 - Settings for connecting, disconnecting, and clearing the local session.
 - Frontend and Rust test suites, CI checks, and Windows installer packaging.
 
-The current build has not completed a manual end-to-end test with a real Spotify Premium account on Windows. The DRM probe checks WebView2 encrypted-media capability; it does not establish that Spotify audio plays.
+Nobody has yet listened to this build on Windows with a Premium account. The DRM probe asks WebView2 whether it can reach a key system; it says nothing about whether Spotify streams.
 
 ## Phase 0 · Decide the Spotify integration and release model
 
 **Priority: P0 · Start here**
 
-These decisions affect the product architecture and whether a public release is viable. Do not spend time adding player features until the direction is clear.
+These decide the architecture and whether a public release is possible at all. Player features can wait until they are answered.
 
 ### 0.1 Choose the playback engine
 
@@ -135,7 +135,7 @@ Record the Windows version, Spotify account tier, selected engine, build identif
 
 The Checks workflow already builds an installer and records source commit, source tree, and checksums. The tag workflow currently rebuilds the installer, which produces a different binary from the artifact reviewed on the feature branch.
 
-Change the release process so that it:
+The release process needs to:
 
 1. Finds the successful Windows artifact produced from the exact reviewed commit.
 2. Downloads that artifact instead of rebuilding the application.
@@ -168,7 +168,9 @@ The playback provider can receive closely spaced commands that each attempt to a
 
 ### 1.2 Make search pagination resilient
 
-Search already debounces input and requests ten results per page. Improve the edge cases:
+Search debounces input and asks for ten results a page. What is left is the edges:
+
+Done on the branch: a stale page from an older query is dropped, appended items are deduplicated by URI, and a page that brings nothing new ends the list. Still open:
 
 - Ignore results from an older query after the user has typed a newer one.
 - Prevent duplicate requests for the same page.
@@ -201,7 +203,7 @@ Show the loaded count and total where Spotify supplies them. Include loading-mor
 
 ### 1.4 Harden authentication and credential lifecycle
 
-Add regression tests and manual cases for:
+The port fallback and the OAuth state checks now have regression tests. What still needs cases, manual or automated:
 
 - Wrong or missing OAuth state.
 - Reused or expired authorization attempts.
@@ -383,7 +385,7 @@ Consider Linux and macOS only after the Windows release process and playback int
 - A Cassette backend or account system without a concrete requirement.
 - Telemetry by default.
 
-These features add licensing, privacy, policy, or maintenance costs that do not support the core listening experience.
+Each of these adds licensing, privacy, policy or maintenance weight that the player does not need.
 
 ## Release gates
 
@@ -400,4 +402,4 @@ A Spotify-connected public release requires all of the following:
 - [ ] Release attaches the exact tested installer artifact.
 - [ ] README and documentation match the release.
 
-Do not treat a green CI run, a successful build, or a successful DRM probe as proof that these gates have passed.
+A green CI run, a successful build and a clean DRM probe are none of them proof that these are met.

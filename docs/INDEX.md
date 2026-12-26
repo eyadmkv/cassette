@@ -1,33 +1,35 @@
 # Documentation
 
-This directory contains the product requirements, design specifications, architecture, integration notes, and development instructions for Cassette.
+Everything I wrote down about Cassette: what it is for, how it is put together, how it looks, how it talks to Spotify, and how it gets built.
 
-## Documents
+## The documents
 
-| Document | Contents |
+| Document | What is in it |
 |---|---|
-| [Product brief](PRODUCT_BRIEF.md) | Product idea, audience, and principles |
-| [PRD](PRD.md) | Scope, requirements, and release criteria |
-| [Design direction](DESIGN_DIRECTION.md) | Visual language, materials, and layout |
-| [Design system](DESIGN_SYSTEM.md) | Colors, typography, spacing, and components |
-| [Screen specifications](SCREEN_SPECIFICATIONS.md) | Current screens and planned screen behavior |
-| [Interaction specification](INTERACTION_SPEC.md) | Playback, controls, navigation, and accessibility |
-| [User flows](USER_FLOWS.md) | Setup, sign-in, playback, search, and library tasks |
-| [Architecture](architecture.md) | Application layers and code organization |
-| [Technical decisions](TECHNICAL_DECISIONS.md) | Recorded technology and integration decisions |
-| [Spotify integration](SPOTIFY_INTEGRATION.md) | OAuth, playback, API access, and platform restrictions |
-| [Development](DEVELOPMENT.md) | Local commands, CI, and release process |
-| [Asset guide](ASSET_GUIDE.md) | Fonts, artwork, icons, and other assets |
-| [Quality checklist](QUALITY_CHECKLIST.md) | Checks for features and releases |
-| [Roadmap](roadmap.md) | Completed work and remaining tasks |
+| [Product brief](PRODUCT_BRIEF.md) | The idea, the audience, the principles |
+| [PRD](PRD.md) | Scope, requirements, release criteria |
+| [Design direction](DESIGN_DIRECTION.md) | The visual language and the layout |
+| [Design system](DESIGN_SYSTEM.md) | Colours, type, spacing, components |
+| [Screen specifications](SCREEN_SPECIFICATIONS.md) | Each screen, what it does |
+| [Interaction specification](INTERACTION_SPEC.md) | Playback, controls, navigation, accessibility |
+| [User flows](USER_FLOWS.md) | Setup, sign-in, listening, search, library |
+| [Architecture](architecture.md) | The layers and where the code lives |
+| [Technical decisions](TECHNICAL_DECISIONS.md) | Why the technology is what it is |
+| [Spotify integration](SPOTIFY_INTEGRATION.md) | OAuth, playback, API limits, the policy |
+| [Development](DEVELOPMENT.md) | Commands, CI, release provenance |
+| [Asset guide](ASSET_GUIDE.md) | Fonts, artwork, icons, sound |
+| [Quality checklist](QUALITY_CHECKLIST.md) | What to check before calling something done |
+| [Roadmap](roadmap.md) | What is built and what is next |
 
-## Sources of truth
+## Which one wins
 
-- Product scope and requirements belong in the PRD.
-- Visual decisions belong in Design Direction and Design System.
-- Screen content and interaction behavior belong in the screen and interaction specifications.
-- Runtime boundaries belong in Architecture.
-- Spotify-specific behavior and restrictions belong in Spotify Integration.
-- Current implementation status belongs in the Roadmap and README.
+When two documents disagree, this is the order that settles it:
 
-Keep these documents aligned with the application. When a feature or technical decision changes, update the relevant documentation in the same change.
+- What the product is for: the PRD.
+- How it looks: design direction and design system.
+- What a screen says and does: the screen and interaction specs.
+- What runs where: architecture.
+- What Spotify allows: Spotify integration.
+- What is built right now: the roadmap and the README.
+
+When something changes, the document changes in the same commit. A spec that describes last month's build is worse than no spec, because it is believed.

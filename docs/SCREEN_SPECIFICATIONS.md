@@ -1,95 +1,74 @@
-# Screen Specifications
+# Screens
 
-These notes describe the current screens and their intended behavior. Features marked as future work are not part of the current navigation.
+What each screen is, and what it does today. Anything marked as future work is not in the navigation yet.
 
-## Application shell
+## The shell
 
-The main window uses a compact header with the Cassette wordmark, primary navigation, and connection status.
+A compact header: the Cassette wordmark, the five destinations, and the connection state.
 
-Current navigation:
-- Now Playing
-- Explore
-- Search
-- Library
-- Settings
+Now Playing, Explore, Search, Library, Settings. Moving between them never interrupts playback.
 
-The interface should keep playback running while the user changes screens.
+## First run
 
-## First-run setup
+The setup screen appears when no Client ID is saved.
 
-The setup screen appears when no Client ID has been saved.
+It explains the job: make a Spotify app, enable the Web API, register the loopback redirect, paste the Client ID. It says plainly that no Client Secret is involved, and that the Web Playback SDK needs Premium.
 
-It explains that the user must create a Spotify developer app, enable the Web API, register the loopback redirect URI, and paste the Client ID. The Client Secret is not used.
-
-Saving a valid Client ID takes the user into the application. Spotify authorization is started from Settings.
-
-The setup screen also explains the Premium requirement for Web Playback SDK streaming.
+A valid Client ID takes you into the application. Signing in to Spotify happens in Settings, not here.
 
 ## Now Playing
 
-The cassette is the main element of this screen.
+The cassette is the screen.
 
-It shows:
-- Current track title and artist on the printed label.
-- Two reels and a visible tape path.
+- Track title and artist, printed on the label.
+- Two reels and the tape path between them.
 - Progress through the track.
-- Supporting artwork and album information.
+- Artwork and album detail alongside.
 - Elapsed and total time.
 
-The transport controls include play/pause, previous, next, shuffle, repeat, seek, and volume. Controls are disabled while Cassette is not ready to receive playback commands.
+The transport is play/pause, previous, next, shuffle, repeat, seek and volume, disabled while Cassette cannot take commands.
 
-If Spotify is playing on another device, the screen identifies that device and offers a Play here instead action.
+When Spotify is playing somewhere else, the screen names that device and offers **Play here instead**.
 
-The reels rotate only while the playback provider reports that a track is playing.
+The reels turn only while the provider reports that something is playing.
 
 ## Explore
 
-Explore contains the user's recently played music and top tracks when the relevant Spotify scopes and API responses are available.
+Recently played and top tracks, when the scopes and the responses are there.
 
-Each item should use the metadata and artwork returned by Spotify. Empty and error states should explain when the service has no data to show.
+Everything shown comes from Spotify, artwork included. When there is nothing to show, the screen says so instead of showing an empty shelf.
 
 ## Search
 
-Search supports tracks, artists, albums, and playlists.
+Tracks, artists, albums, playlists.
 
-The page provides:
-- A search field.
-- Result-type filters.
-- Sorting options that apply to the selected result type.
-- Pagination.
-- Loading, no-results, and error states.
+A field, the result-type filters, sorting for the selected type, paging, and honest loading, empty and error states.
 
-Search requests should be debounced. A previous request must not overwrite results from a newer query.
+Typing is debounced, and a slow reply to an old query never overwrites a newer one.
 
 ## Library
 
-Library presents the user's available saved music collections, including playlists, saved albums, followed artists, and liked tracks.
+Playlists, saved albums, followed artists, liked tracks.
 
-Collection order and item identity should come from Spotify responses. The interface must not invent track counts, release dates, artwork, or descriptions.
+Order and identity come from Spotify. The interface does not invent a track count, a release date, artwork or a description.
 
-## Detail pages
+## Album, artist, playlist
 
-Album, artist, and playlist pages show the metadata and items returned by Spotify. Play and queue actions should be available only when the current provider supports them.
+The metadata and the items Spotify returned. Play and queue appear when the provider can do them.
 
-Do not display editing controls while playlist write access is unavailable.
+No editing controls while playlist write access is not there.
 
 ## Settings
 
-Settings contains:
-- Spotify connection status.
+- Connection state.
 - The saved Client ID.
-- Connect, cancel, reconnect, and disconnect actions.
-- A way to clear the Client ID and local session.
-- Keyboard shortcut information.
-- About and license information.
+- Connect, cancel, reconnect, disconnect.
+- Clearing the Client ID and the local session.
+- The keyboard shortcuts.
+- About and licence.
 
-Disconnect removes the local Spotify session and unregisters the player. It does not cancel the user's Spotify subscription.
+Disconnect removes the local session and unregisters the player. It does not touch your Spotify subscription.
 
-## Future work
+## Not built yet
 
-The following items are not current screens or shipped functionality:
-- A dedicated Mixtapes destination.
-- A dark theme.
-- System tray and window-state controls.
-- Windows media transport integration.
-- Additional playback-provider support.
+A Mixtapes destination, a dark theme, a tray icon and window-state memory, Windows media transport, and a second playback engine.
