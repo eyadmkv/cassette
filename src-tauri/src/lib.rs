@@ -431,10 +431,9 @@ pub fn run() {
                 Err(message) => soloist_snapshot("error", Some(&message)),
             };
             let state = app.state::<SoloistState>();
-            *state
-                .snapshot
-                .lock()
-                .map_err(|_| "Cassette could not initialize Soloist connection state.")? = snapshot.clone();
+            if let Ok(mut current) = state.snapshot.lock() {
+                *current = snapshot.clone();
+            }
             app.emit("soloist://state", snapshot)?;
             Ok(())
         })
