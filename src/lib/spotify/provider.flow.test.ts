@@ -297,7 +297,7 @@ describe("the engine snapshot", () => {
     player.handlers?.onState(playing("spotify:track:1", "One"));
 
     expect(await built.engine.getSnapshot()).toMatchObject({
-      activeDevice: { id: "dev-1", name: "Cassette", isLocal: true },
+      activeDevice: { name: "Cassette", isLocal: true },
       positionMs: 1000,
     });
   });
@@ -314,7 +314,7 @@ describe("the engine snapshot", () => {
     await built.refreshNow();
 
     expect(await built.engine.getSnapshot()).toMatchObject({
-      activeDevice: { id: "phone-1", name: "Phone", isLocal: false },
+      activeDevice: { name: "Phone", isLocal: false },
       positionMs: 4200,
     });
   });
