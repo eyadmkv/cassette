@@ -11,27 +11,41 @@ import { probeResult, probeTarget } from "./lib/native";
  * needs? Without it, Cassette can register a device and still be silent.
  */
 async function runProbe(): Promise<void> {
-  const attempt = async (keySystem: string): Promise<string> => {
+  const config = (robustness?: string): MediaKeySystemConfiguration[] => [
+    {
+      initDataTypes: ["cmaf"],
+      audioCapabilities: [
+        {
+          contentType: 'audio/mp4; codecs="mp4a.40.2"',
+          ...(robustness ? { robustness } : {}),
+        },
+      ],
+    },
+  ];
+
+  const attempt = async (keySystem: string, robustness?: string): Promise<string> => {
     if (!("requestMediaKeySystemAccess" in navigator)) return "no EME in this webview";
     try {
-      const access = await navigator.requestMediaKeySystemAccess(keySystem, [
-        {
-          initDataTypes: ["cmaf"],
-          audioCapabilities: [
-            { contentType: 'audio/mp4; codecs="mp4a.40.2"', robustness: "SW_SECURE_CRYPTO" },
-          ],
-        },
-      ]);
+      const access = await navigator.requestMediaKeySystemAccess(keySystem, config(robustness));
       return `available: ${access.keySystem}`;
     } catch (error) {
       return `unavailable: ${error instanceof Error ? error.message : String(error)}`;
     }
   };
 
+  // Ask for the plainest configuration first. A key system that exists but
+  // rejects a robustness level reports the same error as one that does not exist,
+  // so both answers are needed to tell those two cases apart.
   const payload = {
     userAgent: navigator.userAgent,
-    widevine: await attempt("com.widevine.alpha"),
-    playready: await attempt("com.microsoft.playready"),
+    widevine: {
+      plain: await attempt("com.widevine.alpha"),
+      secure: await attempt("com.widevine.alpha", "SW_SECURE_CRYPTO"),
+    },
+    playready: {
+      plain: await attempt("com.microsoft.playready"),
+      secure: await attempt("com.microsoft.playready", "SW_SECURE_CRYPTO"),
+    },
     at: new Date().toISOString(),
   };
   await probeResult(JSON.stringify(payload, null, 2));
