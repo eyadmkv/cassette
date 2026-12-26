@@ -656,7 +656,7 @@ export function createSpotifyEngine(options: SpotifyProviderOptions) {
         return false;
       });
       if (!restored) {
-        update({ connection: "signed-out", deviceId: null, message: undefined });
+        update({ connection: "signed-out", activeDevice: null, message: undefined });
         return false;
       }
       await engine.start();
