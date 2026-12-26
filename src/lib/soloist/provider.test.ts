@@ -67,6 +67,7 @@ const baseState = () => ({
   volume: 0.42,
   shuffle: true,
   repeat: "all",
+  message: undefined,
 });
 
 beforeEach(() => {
