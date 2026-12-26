@@ -7,6 +7,8 @@
 //! * store the Spotify refresh token through Windows DPAPI (`secure`),
 //! * run the loopback HTTP listener that receives Spotify's OAuth redirect,
 //! * open the system browser for sign-in,
+//! * resolve album spines through MusicBrainz and the Cover Art Archive with a
+//!   rate-limited native request,
 //! * answer the DRM probe the release workflow runs on a Windows runner.
 //!
 //! Every command takes primitives and returns primitives, so the IPC surface
@@ -15,6 +17,7 @@
 mod secure;
 mod soloist;
 mod soloist_runtime;
+mod spines;
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -149,6 +152,11 @@ fn soloist_resolve_executable(
     };
     soloist::resolve_executable(configured.as_deref(), &app_data_dir)
         .map(|path| path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+async fn find_cover_art_spine(title: String, artist: String) -> Result<Option<String>, String> {
+    spines::lookup(&title, &artist).await
 }
 
 // ---------------------------------------------------------------------------
@@ -456,6 +464,7 @@ pub fn run() {
             soloist_send,
             soloist_executable_path_set,
             soloist_resolve_executable,
+            find_cover_art_spine,
             open_external,
             oauth_start,
             oauth_cancel,
