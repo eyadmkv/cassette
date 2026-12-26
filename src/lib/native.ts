@@ -44,10 +44,6 @@ export function onOauthError(handler: (message: string) => void): Promise<Unlist
   return listen<string>("oauth://error", (event) => handler(event.payload));
 }
 
-export function onOauthCancelled(handler: () => void): Promise<UnlistenFn> {
-  return listen("oauth://cancelled", () => handler());
-}
-
 export async function probeTarget(): Promise<string | null> {
   if (!isTauri()) return null;
   return invoke<string | null>("probe_target");
