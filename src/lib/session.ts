@@ -59,6 +59,10 @@ export function createSession() {
   let tokens: TokenSource | null = null;
   let verifier: string | null = null;
   let expectedState: string | null = null;
+  // The exact redirect the pending authorize request carried. The listener can
+  // fall back to another port when 8899 is busy, and Spotify rejects the exchange
+  // unless the redirect matches the one it sent the code to.
+  let pendingRedirect: string | null = null;
   let unlisten: (() => void)[] = [];
 
   const emit = () => listeners.forEach((listener) => listener(auth));
@@ -78,6 +82,11 @@ export function createSession() {
   };
 
   const build = () => {
+    // A provider that is already running owns an SDK handle and a device; a new
+    // one must not be created on top of it.
+    provider?.dispose();
+    provider = null;
+    catalog = null;
     const clientId = auth.clientId.trim();
     if (!clientIdPattern.test(clientId)) {
       setAuth({ phase: "unconfigured", message: undefined });
@@ -100,8 +109,10 @@ export function createSession() {
       onOauthCallback(async (rawQuery) => {
         const state = expectedState;
         const codeVerifier = verifier;
+        const redirect = pendingRedirect;
         verifier = null;
         expectedState = null;
+        pendingRedirect = null;
         if (!state || !codeVerifier) return;
         try {
           const result = parseCallback(rawQuery, state);
@@ -117,7 +128,7 @@ export function createSession() {
           }
           if (result.kind !== "code") return;
           if (!tokens) return;
-          await tokens.exchangeCode(result.code, codeVerifier);
+          await tokens.exchangeCode(result.code, codeVerifier, redirect ?? undefined);
           await provider?.signedIn();
           setAuth({ phase: "ready", message: undefined });
         } catch (error) {
@@ -211,17 +222,19 @@ export function createSession() {
       try {
         const challenge = await challengeFor(verifier);
         const port = await oauthStart(REDIRECT_PORT);
+        pendingRedirect = redirectUri(port);
         listenForCallback();
         const url = buildAuthorizeUrl({
           clientId: auth.clientId.trim(),
           state: expectedState,
           challenge,
-          redirect: redirectUri(port),
+          redirect: pendingRedirect,
         });
         await openExternal(url);
       } catch (error) {
         verifier = null;
         expectedState = null;
+        pendingRedirect = null;
         setAuth({
           phase: "error",
           message:
@@ -237,6 +250,7 @@ export function createSession() {
     async cancel() {
       verifier = null;
       expectedState = null;
+      pendingRedirect = null;
       await oauthCancel().catch(() => undefined);
       unlisten.forEach((stop) => stop());
       unlisten = [];
