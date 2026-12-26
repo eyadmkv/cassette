@@ -22,9 +22,20 @@ describe("callback handling", () => {
     expect(() => parseCallback("code=abc&state=someone-else", STATE)).toThrow(AuthError);
   });
 
-  it("reports a refusal from Spotify instead of silently doing nothing", () => {
-    const result = parseCallback("error=access_denied&error_description=User%20refused", STATE);
+  it("reports a refusal from Spotify when its state matches", () => {
+    const result = parseCallback(
+      "error=access_denied&error_description=User%20refused&state=" + STATE,
+      STATE,
+    );
     expect(result).toMatchObject({ kind: "error", error: "access_denied" });
+  });
+
+  it("ignores an error callback that has no state", () => {
+    expect(parseCallback("error=access_denied", STATE)).toEqual({ kind: "ignored" });
+  });
+
+  it("rejects a denied callback whose state belongs to another attempt", () => {
+    expect(() => parseCallback("error=access_denied&state=someone-else", STATE)).toThrow(AuthError);
   });
 
   it("ignores a callback with no code", () => {
@@ -130,5 +141,46 @@ describe("token source", () => {
     const source = createTokenSource({ clientId: "c", storage, request });
     await expect(source.restore()).rejects.toThrow(AuthError);
     expect(storage.current).toBe("stored");
+  });
+
+  it("does not restore a late refresh response after the session was forgotten", async () => {
+    const storage = memoryStorage("old-refresh");
+    let finish: ((value: unknown) => void) | undefined;
+    const request = vi.fn(
+      () => new Promise<unknown>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const source = createTokenSource({ clientId: "c", storage, request });
+    const restoring = source.restore();
+
+    for (let i = 0; i < 10 && !finish; i += 1) await Promise.resolve();
+    expect(finish).toBeTypeOf("function");
+
+    await source.forget();
+    finish?.({ access_token: "late", refresh_token: "late-refresh", expires_in: 3600 });
+
+    await expect(restoring).resolves.toBe(false);
+    expect(storage.current).toBeNull();
+    expect(source.current()).toBeNull();
+  });
+
+  it("does not persist an authorization response after the attempt is cancelled", async () => {
+    const storage = memoryStorage();
+    let finish: ((value: unknown) => void) | undefined;
+    const request = vi.fn(
+      () => new Promise<unknown>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const source = createTokenSource({ clientId: "c", storage, request });
+    const exchange = source.exchangeCode("code", "verifier");
+
+    source.cancelPending();
+    finish?.({ access_token: "late", refresh_token: "late-refresh", expires_in: 3600 });
+
+    await expect(exchange).rejects.toMatchObject({ kind: "unknown" });
+    expect(storage.current).toBeNull();
+    expect(source.current()).toBeNull();
   });
 });
