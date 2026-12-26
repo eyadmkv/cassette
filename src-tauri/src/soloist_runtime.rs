@@ -1269,4 +1269,115 @@ mod tests {
         assert!(validate_auth_state(&valid).is_ok());
         assert!(validate_auth_state(&json!({ "type": "playback_state" })).is_err());
     }
+
+    #[test]
+    fn auth_events_mark_the_discovered_endpoint_as_validated() {
+        let mut state = snapshot("connecting", None);
+        let event = json!({
+            "type": "auth_state",
+            "logged_in": true,
+            "is_active": true,
+            "device_name": "Cassette"
+        });
+
+        assert!(apply_event(&mut state, &event));
+        assert_eq!(state["endpointValidated"], true);
+        assert_eq!(state["connection"], "ready");
+        assert_eq!(state["activeDevice"]["isLocal"], true);
+    }
+
+    #[test]
+    fn playback_state_events_translate_into_the_app_snapshot() {
+        let mut state = snapshot("ready", None);
+        state["endpointValidated"] = json!(true);
+        let event = json!({
+            "type": "playback_state",
+            "status": "playing",
+            "position": { "position_ms": 45_000 },
+            "volume": 64,
+            "is_active": true,
+            "item": {
+                "uri": "spotify:track:1",
+                "decorations": {
+                    "identity": { "name": "Window Seat" },
+                    "playback": { "duration_ms": 180_000 },
+                    "parent": {
+                        "entity": {
+                            "uri": "spotify:album:1",
+                            "decorations": { "identity": { "name": "Night Buses" } }
+                        }
+                    },
+                    "visual_identity": {
+                        "cover": [{ "size": "large", "url": "https://example.com/cover.jpg" }]
+                    }
+                },
+                "creators": [{
+                    "entity": { "decorations": { "identity": { "name": "The Paper Lanterns" } } }
+                }]
+            },
+            "options": { "shuffle": true, "repeat": "context" }
+        });
+
+        assert!(apply_event(&mut state, &event));
+        assert_eq!(state["playing"], true);
+        assert_eq!(state["positionMs"], 45_000);
+        assert_eq!(state["durationMs"], 180_000);
+        assert_eq!(state["volume"], 0.64);
+        assert_eq!(state["shuffle"], true);
+        assert_eq!(state["repeat"], "all");
+        assert_eq!(state["activeDevice"]["name"], "Cassette");
+        assert_eq!(state["track"]["id"], "spotify:track:1");
+        assert_eq!(state["track"]["title"], "Window Seat");
+        assert_eq!(state["track"]["artist"], "The Paper Lanterns");
+        assert_eq!(state["track"]["album"], "Night Buses");
+        assert_eq!(state["track"]["albumId"], "spotify:album:1");
+        assert_eq!(state["track"]["artworkUrl"], "https://example.com/cover.jpg");
+    }
+
+    #[test]
+    fn incremental_soloist_events_update_transport_and_options() {
+        let mut state = snapshot("ready", None);
+        let track = json!({
+            "uri": "spotify:track:2",
+            "decorations": {
+                "identity": { "name": "Second track" },
+                "playback": { "duration_ms": 90_000 }
+            }
+        });
+
+        assert!(apply_event(
+            &mut state,
+            &json!({ "type": "track_changed", "item": track })
+        ));
+        assert_eq!(state["track"]["title"], "Second track");
+        assert_eq!(state["durationMs"], 90_000);
+
+        assert!(apply_event(
+            &mut state,
+            &json!({ "type": "playback_changed", "status": "paused" })
+        ));
+        assert_eq!(state["playing"], false);
+
+        assert!(apply_event(
+            &mut state,
+            &json!({
+                "type": "position_sync",
+                "position": { "position_ms": 12_500, "timestamp_ms": 10, "speed": 0.0 }
+            })
+        ));
+        assert_eq!(state["positionMs"], 12_500);
+
+        assert!(apply_event(
+            &mut state,
+            &json!({ "type": "volume_changed", "volume": 37 })
+        ));
+        assert_eq!(state["volume"], 0.37);
+
+        assert!(apply_event(
+            &mut state,
+            &json!({ "type": "options_changed", "options": { "shuffle": false, "repeat": "track" } })
+        ));
+        assert_eq!(state["shuffle"], false);
+        assert_eq!(state["repeat"], "one");
+    }
 }
