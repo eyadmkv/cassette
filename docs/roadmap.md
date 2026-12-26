@@ -257,6 +257,19 @@ Record startup time, idle and active memory, CPU use, and UI responsiveness. Com
 
 **Acceptance:** measurements and test conditions are documented. Do not claim a memory or performance advantage without repeatable measurements.
 
+### 1.8 Ship auto-update with signed manifests
+
+Cassette 0.1.0 installs once and then never learns that a newer build exists. Add automatic updates: a fix should reach installed copies without asking anyone to download an installer again. This is P1, not polish, because a client nobody can update is a client that cannot be supported.
+
+- Use Tauri's updater plugin, `tauri-plugin-updater` in Rust and `@tauri-apps/plugin-updater` in the interface, instead of a hand-written downloader.
+- Generate the signing key once with `tauri signer generate`. The public key goes in `tauri.conf.json` under `plugins.updater.pubkey` and is committed; the private key never enters the repository, the CI logs or the installer, and its storage location is recorded somewhere other than this repository. Tauri refuses an update whose signature does not match, and an app that loses the private key can never be updated again, so the key has to outlive the machine that made it.
+- Turn on `bundle.createUpdaterArtifacts` so each Windows build emits the NSIS and MSI bundles with a `.sig` file beside each one.
+- Check on launch and on a timer while the app runs, plus a manual check in Settings. Show the version, the notes and the download progress, and let the user choose when to restart: Windows ends the process when the install step runs, so an update can never be applied silently in the middle of playback.
+- Have the release workflow publish the static update manifest beside the installer: `version`, `notes`, `pub_date`, and `platforms["windows-x86_64"]` with `url` and `signature` taken from the `.sig` file. The manifest and the bundle it points at must appear together; a manifest published before its installer offers a version that cannot be downloaded.
+- Keep the stored Spotify session through an upgrade. The refresh token lives in the app config directory under DPAPI, and the updater must not clear it.
+
+**Acceptance:** an installed 0.1.0 updates itself to a later build from the published manifest on a clean Windows machine, the stored session survives the upgrade, and a manifest signed with a different key is refused.
+
 ## Phase 2 · Improve everyday listening
 
 **Priority: P1/P2 · Build after Phase 1**
@@ -344,12 +357,12 @@ Publish current track metadata and artwork only where Windows APIs and Spotify's
 
 **Acceptance:** both themes pass contrast checks and preserve the same hierarchy and control behavior.
 
-### 3.5 Installer and update experience
+### 3.5 Installer and upgrade experience
 
 - Evaluate Windows code signing.
 - Make install, upgrade, and uninstall behavior predictable.
-- Decide how users receive updates.
-- If an updater is introduced, verify signatures and preserve local credentials during upgrades.
+
+The updater itself is 1.8. This item covers the installer behavior around it.
 
 **Acceptance:** a documented upgrade path works on a clean Windows machine. Updates never overwrite user data or install an unverified binary.
 
