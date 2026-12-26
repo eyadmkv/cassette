@@ -59,6 +59,68 @@ pub fn clear(app: &tauri::AppHandle) -> Result<(), String> {
     }
 }
 
+/// Where Cassette stores the user's Soloist API key. This is deliberately
+/// separate from the Spotify refresh-token file.
+pub fn soloist_key_file(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    use tauri::Manager;
+
+    let dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|e| format!("Cassette could not locate its settings folder: {e}"))?;
+    std::fs::create_dir_all(&dir)
+        .map_err(|e| format!("Cassette could not create its settings folder: {e}"))?;
+    Ok(dir.join("soloist-api-key.bin"))
+}
+
+/// Store a Soloist API key encrypted with the platform credential protection.
+pub fn soloist_key_write(app: &tauri::AppHandle, key: &str) -> Result<(), String> {
+    if key.is_empty()
+        || key.len() > 4096
+        || !key.bytes().all(|byte| (0x21..=0x7e).contains(&byte))
+    {
+        return Err("The Soloist API key must be 1-4096 printable ASCII characters with no spaces.".to_string());
+    }
+
+    let path = soloist_key_file(app)?;
+    let bytes = platform::seal(key.as_bytes())?;
+    std::fs::write(&path, bytes)
+        .map_err(|e| format!("Cassette could not save the Soloist API key: {e}"))
+}
+
+/// Read the Soloist API key for native provisioning. The key is never returned
+/// through IPC to the frontend.
+pub fn soloist_key_read(app: &tauri::AppHandle) -> Result<Option<String>, String> {
+    let path = soloist_key_file(app)?;
+    let bytes = match std::fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("Cassette could not read the Soloist API key: {e}")),
+    };
+    if bytes.is_empty() {
+        return Ok(None);
+    }
+    let plain = platform::open(&bytes)?;
+    let key = String::from_utf8(plain)
+        .map_err(|_| "The saved Soloist API key is damaged. Set it again.".to_string())?;
+    if key.is_empty()
+        || key.len() > 4096
+        || !key.bytes().all(|byte| (0x21..=0x7e).contains(&byte))
+    {
+        return Err("The saved Soloist API key is invalid. Set it again.".to_string());
+    }
+    Ok(Some(key))
+}
+
+pub fn soloist_key_clear(app: &tauri::AppHandle) -> Result<(), String> {
+    let path = soloist_key_file(app)?;
+    match std::fs::remove_file(&path) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(format!("Cassette could not clear the Soloist API key: {e}")),
+    }
+}
+
 #[cfg(windows)]
 mod platform {
     use std::ffi::c_void;
@@ -137,7 +199,7 @@ mod platform {
             )
         };
         if ok == 0 {
-            return Err("Windows could not encrypt the Spotify session for this user.".to_string());
+            return Err("Windows could not encrypt this secret for the current user.".to_string());
         }
         Ok(take(&output))
     }
@@ -165,7 +227,7 @@ mod platform {
         };
         if ok == 0 {
             return Err(
-                "The saved Spotify session can no longer be read on this Windows account. Reconnect in Settings."
+                "The saved secret can no longer be read on this Windows account."
                     .to_string(),
             );
         }
