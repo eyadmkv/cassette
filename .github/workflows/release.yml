@@ -32,12 +32,19 @@ jobs:
       - name: Frontend checks
         run: npm run check
 
-      - name: Rust checks
+      # One step each: in a single block the last command's exit code is the one
+      # that counts, so a formatting failure could pass behind a green test run.
+      - name: Rust format
         working-directory: src-tauri
-        run: |
-          cargo fmt --all -- --check
-          cargo clippy --all-targets -- -D warnings
-          cargo test --all
+        run: cargo fmt --all -- --check
+
+      - name: Rust clippy
+        working-directory: src-tauri
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Rust tests
+        working-directory: src-tauri
+        run: cargo test --all
 
       - name: Build the installer
         run: npm run tauri build
