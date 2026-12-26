@@ -1,60 +1,62 @@
-# User Flows
+# User flows
 
 ## First launch
 
-1. Cassette opens the setup screen because no Client ID is saved.
-2. The user creates a Spotify developer app and registers the redirect URI.
-3. The user pastes the Client ID and saves it.
-4. Cassette opens the main application.
-5. The user opens Settings and selects Connect Spotify.
-6. The browser opens the Spotify authorization page.
-7. The user approves access and returns to Cassette.
-8. Cassette validates the callback, exchanges the code, and initializes its player.
+1. Cassette opens on the setup screen, because there is no Client ID yet.
+2. You create a Spotify developer app and register `http://127.0.0.1:8899/callback`.
+3. You paste the Client ID in and save it.
+4. The main application opens.
+5. In Settings you press **Connect Spotify**.
+6. Your browser opens Spotify's authorization page.
+7. You approve, and Spotify sends you back.
+8. Cassette checks the reply, exchanges the code, and starts its player.
 
-If authorization is cancelled or fails, the user can try again from Settings.
+If you cancel at Spotify or something fails, Settings lets you start again.
 
 ## Listening
 
-1. The user opens Now Playing.
-2. Cassette displays the current track when Spotify provides one.
-3. The user selects Play, Pause, Previous, Next, Shuffle, Repeat, Seek, or Volume.
-4. Cassette sends the action to its own Spotify Connect device.
-5. The provider reports the resulting state.
-6. The track label, progress, controls, and reel animation update.
+1. You open Now Playing.
+2. The current track appears as soon as Spotify gives one.
+3. You press play, pause, previous, next, shuffle, repeat, or move the seek and volume sliders.
+4. Cassette sends that to its own Connect device.
+5. The provider reports what actually happened.
+6. The label, progress, controls and reels follow that report.
 
-If another Spotify device is active, Cassette identifies it and offers to move playback to the Cassette device.
+If another device is playing, Cassette says which one and offers **Play here instead**, so you decide where the music comes out. Separately, when a command comes back saying no device is active, Cassette moves playback onto its own device and sends it once more, because that command had nowhere to go.
 
 ## Search
 
-1. The user opens Search and enters a query.
-2. Cassette requests the selected result types from Spotify.
-3. The user filters by track, artist, album, or playlist.
-4. The user changes sort order or moves to another result page.
-5. Selecting a result opens its detail page or starts a supported playback action.
+1. You open Search and type.
+2. Cassette asks Spotify for the result types you selected.
+3. You narrow it to tracks, artists, albums or playlists.
+4. You change the sort order, or load more results.
+5. Picking a result opens its page or starts playback.
 
-An empty response shows a no-results message. Rate limits and network errors are shown separately.
+An empty answer says there is nothing. A rate limit and a network failure each say what they are, because they need different things from you.
 
-## Browse the library
+## The library
 
-1. The user opens Explore or Library.
-2. Cassette loads the available collections.
-3. The user opens an album, artist, or playlist.
-4. Cassette displays the returned metadata and item list.
-5. The user starts playback or queues a supported item.
+1. You open Explore or Library.
+2. Cassette loads the collections.
+3. You open an album, artist or playlist.
+4. The page shows what Spotify returned.
+5. You start playing.
 
-## Disconnect
+The four library collections show their first 50 items. Nothing pages past that yet.
 
-1. The user opens Settings and selects Disconnect.
-2. Cassette explains that the local Spotify session will be removed.
-3. The user confirms.
+## Disconnecting
+
+1. In Settings you press **Disconnect**.
+2. Cassette tells you the local session will be removed, and asks.
+3. You confirm.
 4. Cassette unregisters the player and deletes the stored refresh token.
-5. The app returns to the disconnected state.
+5. The app goes back to its disconnected state.
 
-Disconnecting Cassette does not cancel a Spotify Premium subscription. To revoke access from the Spotify account, the user can also remove Cassette's app authorization from their Spotify account settings.
+Disconnecting does not cancel your subscription, and it does not revoke the app at Spotify. To do that, remove Cassette from the connected apps in your Spotify account.
 
-## Reset local setup
+## Forgetting the setup
 
-1. The user opens Settings and chooses Forget this Client ID and session.
-2. Cassette asks for confirmation.
-3. After confirmation, Cassette clears the Client ID and local tokens.
-4. The setup screen appears on the next render.
+1. In Settings you choose to forget the Client ID and session.
+2. Cassette asks first.
+3. It clears the Client ID and the stored tokens.
+4. The setup screen comes back.

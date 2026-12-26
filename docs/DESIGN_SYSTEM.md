@@ -1,79 +1,71 @@
-# Design System
+# Design system
 
-The current interface uses an aluminium, smoked-plastic, and paper-label palette. The cassette is the most detailed part of the application; navigation and supporting panels should remain easy to read.
+Aluminium, smoked plastic, paper label. The cassette is the most detailed thing on screen; the navigation and the panels around it stay quiet enough to read.
 
-## Color
+## Colour
 
-The following semantic variables are currently defined in src/styles.css.
+These are the variables in `src/styles.css` today.
 
-| Variable | Value | Use |
+| Variable | Value | Where it goes |
 |---|---|---|
-| --color-canvas | #C5C9CC | Main application background |
+| --color-canvas | #C5C9CC | Application background |
 | --color-surface | #E9EBEC | Panels and inputs |
 | --color-surface-inset | #959CA3 | Recessed surfaces |
-| --color-ink | #15171A | Primary text and dark controls |
+| --color-ink | #15171A | Text and dark controls |
 | --color-text-secondary | #3D434A | Supporting text |
 | --color-border | #9AA0A6 | Borders and separators |
 | --color-accent | #C8321F | Primary action |
-| --color-accent-hover | #A82716 | Hover state |
+| --color-accent-hover | #A82716 | Its hover |
 
-The cassette uses additional fixed colors for its shell, label, tape window, and reel details. Keep those colors consistent with the SVG in src/Cassette.tsx.
+The cassette keeps its own fixed colours for shell, label, tape window and reel detail, matching the SVG in `src/Cassette.tsx`.
 
-Do not add a second palette for individual screens. When a new semantic color is needed, define it in the root variables and document its use here.
+No screen gets a palette of its own. A new semantic colour goes into the root variables and gets a line in this table.
 
-## Typography
+## Type
 
-Archivo is the bundled interface typeface. The variable font supports a range of weights and widths, so the application can create hierarchy without loading separate display, body, and mono families.
+Archivo, one variable font. It covers a wide range of weights, so hierarchy comes from the font I already ship rather than from three families.
 
-Use:
-- Heavy weights for the cassette title and page headings.
-- Medium weights for navigation, buttons, and collection names.
-- Regular weights for paragraphs and supporting details.
-- Tabular numerals for timestamps and playback values.
+- Heavy for the cassette title and page headings.
+- Medium for navigation, buttons and collection names.
+- Regular for paragraphs and detail text.
+- Tabular numerals for times and progress.
 
-The font license is included at src/assets/fonts/OFL.txt.
+The licence sits at `src/assets/fonts/OFL.txt`.
 
-## Spacing and layout
+## Space
 
-The current interface uses a compact desktop layout with a reference size of 1280 × 800 and a minimum target of 900 × 640.
+A compact desktop layout, drawn at 1280 × 800 and usable down to 900 × 640.
 
-Use a consistent 4 px spacing rhythm. Prefer multiples of 4 for padding, gaps, and control dimensions. Keep the Now Playing controls in view at the reference size.
+Padding, gaps and control sizes follow a 4 px rhythm. At the reference size the Now Playing controls are all in view.
 
-The header contains the brand, navigation, and connection state. Content pages use a centered main region with enough width for collection grids and detail layouts.
+The header holds the brand, the navigation and the connection state. Pages centre their main region and give collection grids and detail layouts the width they need.
 
-## Cassette component
+## The cassette
 
-The cassette consists of:
-- Outer shell and edge highlight.
-- Printed label.
-- Red and blue label bands.
-- Tape window.
-- Left and right reels.
-- Tape path and mechanical details.
-- Small screws and lower shell details.
+Shell and edge highlight, printed label, the red and blue bands, tape window, two reels, tape path, screws and the lower shell.
 
-Track title and artist remain live text. Decorative parts of the SVG should not create duplicate screen-reader content.
+Title and artist stay live text. Decorative parts of the SVG are hidden from assistive technology so the deck is not read out twice.
 
 ## Controls
 
-Buttons should use standard button semantics, have a visible focus state, and provide a clear disabled state when the player is unavailable.
+Real buttons, with a focus state you can see and a disabled state that says the player is not available.
 
-The play/pause control is the primary transport action. Previous, next, shuffle, and repeat use secondary controls. The timeline and volume use native range inputs.
+Play and pause are the primary action. Previous, next, shuffle and repeat are secondary. The timeline and the volume are native range inputs.
 
-Do not make visual treatment the only way to communicate a control's purpose. Use accessible names and meaningful labels.
+How a control looks is never the only thing that says what it does. It has a name and a label.
 
 ## Motion
 
-The cassette reels rotate while the player reports active playback. The animation uses a linear cycle of approximately 2.2 seconds.
+The reels turn while the player reports playback, on a 2.2 second linear cycle. Buttons and screen changes get short transitions. Nothing decorative animates for its own sake.
 
-Use short transitions for button feedback and screen changes. Do not animate decorative details continuously. Under prefers-reduced-motion, stop reel rotation and remove non-essential transitions.
+Under `prefers-reduced-motion` the rotation stops and the inessential transitions come out.
 
 ## Accessibility
 
-- Maintain readable contrast for text, labels, and controls.
-- Keep a visible focus indicator.
-- Ensure all primary actions work with a keyboard.
-- Give icon-only controls accessible names.
-- Do not announce every playback-progress update to assistive technology.
-- Do not use color or animation as the only indicator of connection or playback state.
-- Keep the interface usable at common Windows display-scaling settings.
+- Contrast that holds up on metal and on dark plastic.
+- A focus indicator everywhere.
+- Every primary action reachable from the keyboard.
+- A name on every icon-only control.
+- Progress updates that assistive technology is not forced to read every frame.
+- Connection and playback state in words, not only in colour or movement.
+- Usable at the display scalings Windows actually uses.

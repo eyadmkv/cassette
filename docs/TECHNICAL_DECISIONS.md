@@ -1,87 +1,67 @@
-# Technical Decisions
+# Technical decisions
 
-## ADR-001: Tauri, Rust, React, and TypeScript
+The choices that shaped Cassette, and why I made them. Each one is still in use unless it says otherwise.
 
-**Status:** In use
+## ADR-001: Tauri 2, Rust, React and TypeScript
 
-Cassette uses Tauri 2 for the desktop shell, Rust for native operations, and React with TypeScript for the interface. Vite handles frontend development and bundling.
+Tauri 2 for the desktop shell, Rust for the native work, React and TypeScript for the interface, Vite for development and bundling.
 
-The frontend runs in the operating system's WebView. Rust provides access to native services through Tauri commands.
+The frontend runs in the operating system's WebView and Rust reaches native services through Tauri commands. Tauri means no bundled Chromium, which is the main reason the installer is a couple of megabytes instead of a hundred. It does not follow that the app is light or fast because it is written in Rust; that has to be measured in the packaged Windows build, not assumed.
 
-Tauri avoids bundling a separate Chromium runtime, but the choice of Rust does not by itself guarantee lower memory use or faster playback. Measure resource use in the packaged Windows application.
+## ADR-002: Spotify sits behind a playback provider
 
-## ADR-002: Keep Spotify behind a playback provider
+The interface talks to a Cassette playback contract. Everything Spotify-specific lives under `src/lib/spotify`.
 
-**Status:** In use
+Two reasons: the screens do not need to know Spotify's request shapes, and playback state has one definition instead of one per component.
 
-The interface depends on a Cassette playback contract. Spotify-specific authorization and playback code stays under src/lib/spotify.
+## ADR-003: No Client Secret, anywhere
 
-This keeps the UI separate from Spotify request details and gives playback state one defined shape.
+Cassette is distributed as an executable. A secret inside an executable or its frontend bundle can be taken out of it, so there is no secret to take: the app uses a Client ID the user supplies.
 
-## ADR-003: Do not ship a Spotify Client Secret
+## ADR-004: No backend, no database
 
-**Status:** In use
+Nothing in the product needs a server of mine. Preferences stay local and the Spotify session lives in the native credential store.
 
-Cassette is a distributed desktop application. A secret embedded in its executable or frontend bundle could be extracted.
+A backend or a database gets added when a real requirement asks for one, not in anticipation.
 
-The application uses a Client ID supplied by the user and does not request or store a Client Secret.
+## ADR-005: The user brings their own Client ID
 
-## ADR-004: No Cassette backend or database
+You create a Spotify app and paste its Client ID into Cassette. The ID is public configuration, not a credential, which is what makes this model work: no shared app to be switched off and nothing secret in the installer.
 
-**Status:** In use
+The catch is Spotify's access model. Personal-tier apps are for personal, non-commercial use, the owner needs Premium, and the app serves the owner plus up to five other people on its allowlist. That is fine for what this is and not fine for anything wider. Read the dashboard and the current terms before you hand the app to someone else.
 
-The current product does not require a Cassette-operated server or relational database. User preferences are kept locally, and the Spotify session uses the native credential-storage layer.
-
-Add a backend or database only when a concrete product requirement needs one.
-
-## ADR-005: User-supplied Spotify Client ID
-
-**Status:** In use
-
-Each user creates a Spotify developer app and enters its Client ID in Cassette. The ID is public configuration; it is not a credential.
-
-Spotify introduced the Personal tier for hobby projects, learning, and personal, non-commercial use. Spotify states that Personal-tier apps can serve up to five users. Check the dashboard and current terms before using this model for wider distribution.
-
-References:
+Sources:
 - https://developer.spotify.com/blog/2026-12-08-updates-to-spotify-for-developers
-- https://developer.spotify.com/documentation/web-api/concepts/access-token
+- https://developer.spotify.com/personal/documentation/web-api/concepts/access-tiers
 
 ## ADR-006: Authorization Code with PKCE and a loopback callback
 
-**Status:** In use
+PKCE, with the browser doing the sign-in and a local listener in Rust catching the reply.
 
-Cassette uses Authorization Code with PKCE. The browser completes sign-in, then returns to a local callback listener in the Rust layer.
-
-The registered redirect URI is:
-
-~~~text
+```text
 http://127.0.0.1:8899/callback
-~~~
+```
 
-The listener validates the callback path and waits for a limited time. The frontend validates the OAuth state before exchanging the code.
+The listener checks the callback path, waits five minutes at most, and the frontend checks the state before the code is exchanged. The port falls back when 8899 is busy, and the same redirect travels through the exchange so Spotify sees what it sent.
 
-## ADR-007: Store the refresh token with Windows DPAPI
+The alternative was a custom scheme, which would have needed OS-level registration and a per-platform handler. Loopback keeps it in the app.
 
-**Status:** In use
+## ADR-007: The refresh token goes to DPAPI
 
-On Windows, Rust protects the refresh token with the Windows Data Protection API and stores the encrypted value in the application configuration directory. The access token remains in memory.
+On Windows, Rust encrypts the refresh token with the Data Protection API and writes the result to the configuration directory. The access token never leaves memory.
 
-Non-Windows builds use a plain-file fallback for development. They are not a supported release target.
+Non-Windows builds write a plain file, because they exist for development and nothing else. That path is not a release target.
 
-## ADR-008: Send playback commands to Cassette's device
+## ADR-008: Commands go to Cassette's own device
 
-**Status:** In use
+The Web Playback SDK registers Cassette as a Connect device, and every command carries that device ID.
 
-The Web Playback SDK registers Cassette as a Spotify Connect device. Playback commands include that device ID.
+When Spotify answers that no device is active, the app transfers playback to its own device and retries once. It does not quietly send the command to whatever else is playing, because that would start music somewhere the user is not looking.
 
-When Spotify reports that no active playback device is available, Cassette transfers playback to its own device and retries the command once. The app does not silently send commands to whichever device happens to be active.
+State comes from SDK events. A local timer moves the progress between them, and a slower poll notices when playback has moved elsewhere.
 
-The provider uses SDK events for playback state. A local timer updates the visible progress between events, and a slower check can detect playback moving to another device.
+## ADR-009: Search results are sorted here
 
-## ADR-009: Sort search results locally
+Spotify's search has no sorting. Cassette sorts what it has already received and never mutates the response it got.
 
-**Status:** In use
-
-Spotify search does not provide the sorting choices shown in Cassette. Cassette sorts the results it has already received, without mutating the original response.
-
-Search requests use the current Spotify result limit of ten items per type and advance through pages with offsets. Sorting does not trigger another request.
+Pages are ten items per type, advanced by offset, because that is the limit Spotify left us in February 2026. Sorting a page does not fetch another one, which is why a sort can only ever reorder what is loaded.

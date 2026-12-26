@@ -1,24 +1,24 @@
-# Design Direction
+# Design direction
 
-## Concept
+## The idea
 
-Cassette is a Windows music player whose main screen takes its visual cues from a physical cassette deck. The cassette is the focal point: a smoked shell, a paper label, a tape window, two reels, and a small set of transport controls.
+The main screen is a cassette deck. Not a picture of one: a cassette with a smoked shell, a paper label, a tape window, two reels, and a small row of transport controls underneath.
 
-The interface should have the clarity of a desktop application and the character of a piece of audio hardware. The details should support the object and the current playback state.
+It should read as a piece of audio hardware that happens to live on a desktop, which means the character comes from the object and the clarity comes from the software. Every detail either describes the object or describes what is playing.
 
-## Visual language
+## What it looks like
 
-The current direction is an aluminium hi-fi deck.
+An aluminium hi-fi deck.
 
-- Cool brushed aluminium for the application background.
-- Smoked charcoal plastic for the cassette shell and recessed areas.
-- An off-white label with strong, clean typography.
-- Red and blue label bands as the main graphic accents.
-- Warm amber readouts for small metadata where needed.
+- Cool brushed aluminium behind everything.
+- Smoked charcoal plastic for the shell and the recessed areas.
+- An off-white label with clean, strong type.
+- Red and blue bands on the label as the only real graphic accent.
+- Warm amber for the small readouts.
 
-The current implementation uses these principal colors:
+The colours in the build:
 
-| Element | Color |
+| Element | Colour |
 |---|---|
 | App background | #C5C9CC |
 | Main surface | #E9EBEC |
@@ -31,39 +31,39 @@ The current implementation uses these principal colors:
 | Cassette label | #F7F8F8 |
 | Tape window | #292C29 |
 
-## Cassette construction
+## How the cassette is built
 
-The main cassette is drawn as SVG. It is built from separate shapes for the outer shell, label, window, reels, tape path, screws, and lower mechanism.
+As SVG, in separate pieces: shell, label, window, reels, tape path, screws, and the mechanism at the bottom.
 
-Keep track title and artist as live text. Do not bake them into a raster asset. The reel geometry should make the tape look plausible as it moves from one hub to the other.
+Title and artist stay live text on the label, never baked into an image, because they change with every track. The reels are sized so the tape looks like it is moving from one hub to the other as it plays.
 
-Album artwork belongs in the supporting track information and library views. Keep its original proportions and use a neutral fallback when Spotify does not return artwork.
+Album artwork belongs with the track information and in the library, keeps its proportions, and falls back to something neutral when Spotify has none.
 
-## Typography
+## Type
 
-The application currently uses Archivo, bundled locally as a variable WOFF2 font. It is used throughout the interface, including the cassette label and small readouts.
+Archivo, bundled locally as a variable WOFF2 and used everywhere, the label and the small readouts included. Its OFL notice ships with it, in the repository and in the installer.
 
-Keep typography compact and clear. Use weight, size, and spacing to establish hierarchy instead of adding several typefaces. Preserve the bundled font's OFL notice.
+Hierarchy comes from weight, size and spacing. One typeface, used with discipline, is the whole system.
 
-## Layout
+## Space
 
 - Reference window: 1280 × 800.
-- Minimum design target: 900 × 640.
-- Keep the cassette and transport controls visible together.
-- Use the top navigation for Now Playing, Explore, Search, Library, and Settings.
-- Let library and detail pages use the available width for artwork and track lists.
-- At narrower widths, reduce secondary information before shrinking the cassette or clipping controls.
+- Minimum: 900 × 640.
+- The cassette and the transport controls stay visible together.
+- Top navigation: Now Playing, Explore, Search, Library, Settings.
+- Library and detail pages take the width they are given.
+- When it gets narrow, secondary information goes before the cassette shrinks or a control is clipped.
 
 ## Motion
 
-Reel rotation is tied to confirmed playback state. Paused or disconnected playback leaves the reels still. Track changes update the printed label with a short transition.
+The reels turn because playback is confirmed. Paused or disconnected, they are still. A track change redraws the label with a short transition.
 
-Keep interface transitions brief. Avoid motion that does not communicate an action or state. Respect the reduced-motion preference by disabling continuous reel rotation and non-essential transitions.
+Transitions stay brief and each one means something. With reduced motion on, continuous rotation stops and the rest of the interface still makes sense.
 
-## Design constraints
+## Lines I do not cross
 
-- Keep the cassette recognizable at normal desktop sizes.
-- Use physical details to explain the object, not to obscure controls.
-- Maintain keyboard focus indicators and accessible names.
-- Keep text readable against metallic and dark surfaces.
-- Create original cassette geometry and branding. Do not reproduce a manufacturer's distinctive product design or logos.
+- The cassette has to be recognisable at normal desktop sizes.
+- Physical detail explains the object; it never hides a control.
+- Focus stays visible and every icon-only control has a name.
+- Text stays readable on metal and on dark plastic.
+- The geometry and the branding are original. Cassette decks in general are the reference; no manufacturer's product or logo is reproduced.

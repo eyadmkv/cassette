@@ -1,69 +1,69 @@
-# Quality Checklist
+# Quality checklist
 
-Use this checklist when completing a feature or reviewing a release candidate.
+Run through this before calling a feature finished, and again before a release candidate.
 
-## Product behavior
+## Does it behave
 
-- [ ] The feature matches the PRD and the relevant screen specification.
-- [ ] Every visible control performs its stated action.
-- [ ] Loading, empty, disconnected, unsupported, and error states are handled.
-- [ ] Asynchronous actions provide pending feedback.
-- [ ] The interface reflects confirmed playback-provider state.
-- [ ] Navigation does not unexpectedly reset playback.
-- [ ] No planned feature is presented as implemented.
+- [ ] It does what the PRD and the screen spec say it does.
+- [ ] Every control on screen does what it looks like it does.
+- [ ] Loading, empty, disconnected, unsupported and error states all exist.
+- [ ] Anything asynchronous shows that it is working.
+- [ ] The interface shows confirmed provider state, not the state a click implied.
+- [ ] Changing screens does not reset playback.
+- [ ] Nothing planned is presented as built.
 
-## Visual quality
+## Does it look right
 
-- [ ] The cassette remains the main focus on Now Playing.
-- [ ] Shell, label, window, reels, and tape path are aligned and legible.
-- [ ] Text remains readable at normal desktop sizes.
-- [ ] The layout works at the reference and minimum window sizes.
-- [ ] The interface works at common Windows display-scaling settings.
-- [ ] No content or controls are clipped.
-- [ ] Color, typography, shadows, and motion follow the design system.
+- [ ] The cassette is still the centre of Now Playing.
+- [ ] Shell, label, window, reels and tape path line up and read clearly.
+- [ ] Text is readable at normal desktop sizes.
+- [ ] The layout holds at the reference and minimum window sizes.
+- [ ] It holds at the display scalings Windows actually uses.
+- [ ] Nothing is clipped.
+- [ ] Colour, type, shadow and motion follow the design system.
 
-## Interaction and accessibility
+## Can everyone use it
 
-- [ ] Primary tasks work with a keyboard.
-- [ ] Focus is visible and follows a sensible order.
-- [ ] Icon-only controls have accessible names.
-- [ ] Sliders expose useful values and keyboard behavior.
-- [ ] Selected navigation is conveyed semantically.
-- [ ] Meaningful status changes are announced.
-- [ ] State is not communicated through color or motion alone.
-- [ ] Reduced-motion preferences are respected.
-- [ ] Controls provide appropriate hover, focus, pressed, disabled, and pending states.
+- [ ] Primary tasks work from the keyboard.
+- [ ] Focus is visible and in a sensible order.
+- [ ] Icon-only controls have names.
+- [ ] Sliders expose values and answer the keyboard.
+- [ ] The selected destination is announced, not just coloured.
+- [ ] Status changes that matter are announced.
+- [ ] Nothing relies on colour or motion alone.
+- [ ] Reduced motion is respected.
+- [ ] Controls have hover, focus, pressed, disabled and pending states.
 
-## Performance
+## Does it stay cheap
 
-- [ ] No dependency was added without a concrete need.
-- [ ] Playback progress does not cause unnecessary full-screen renders.
-- [ ] Reel animation runs only during confirmed playback.
-- [ ] Polling is limited to cases where provider events are insufficient.
-- [ ] Images and other assets are appropriately sized.
-- [ ] The packaged Windows application has been checked.
+- [ ] No dependency without a concrete need.
+- [ ] Playback progress does not re-render the whole window.
+- [ ] Reels animate only during confirmed playback.
+- [ ] Polling happens only where events cannot do the job.
+- [ ] Images are sized for where they are drawn.
+- [ ] The packaged Windows build has been looked at, not only the dev server.
 
-## Security and Spotify requirements
+## Spotify and security
 
-- [ ] No Spotify password is requested or stored.
-- [ ] No Spotify Client Secret is included in the application.
-- [ ] Access tokens, refresh tokens, and authorization codes are not logged or committed.
-- [ ] OAuth state and PKCE behavior are validated.
-- [ ] Refresh tokens use appropriate OS-backed storage on Windows.
-- [ ] Tauri permissions are limited to required operations.
-- [ ] Spotify scopes match the features that are actually shipped.
-- [ ] Current Spotify developer access and policy requirements have been reviewed.
-- [ ] The implementation does not download or redistribute Spotify audio.
+- [ ] No Spotify password is asked for or stored.
+- [ ] No Client Secret anywhere in the app.
+- [ ] Tokens and authorization codes never reach a log or a commit.
+- [ ] OAuth state and PKCE are checked, not assumed.
+- [ ] The refresh token uses DPAPI on Windows.
+- [ ] Tauri permissions stay at the operations the app uses.
+- [ ] Scopes match features that actually ship.
+- [ ] The current access tier and Developer Policy have been read again.
+- [ ] Nothing downloads or redistributes Spotify audio.
 
 ## Engineering and release
 
-- [ ] TypeScript checks pass.
+- [ ] Typecheck passes.
 - [ ] ESLint passes.
 - [ ] Frontend tests pass.
-- [ ] Rust formatting, Clippy, and tests pass when native code changes.
+- [ ] Rust formatting, Clippy and tests pass when native code changed.
 - [ ] The Windows installer builds.
-- [ ] Manual Windows sign-in and audio playback tests are recorded separately from CI results.
-- [ ] README and documentation match the current application.
-- [ ] The tested source tree matches the source tree used to build the installer.
-- [ ] The installer checksum and source manifest are retained.
-- [ ] No secrets or generated build artifacts are committed.
+- [ ] Windows sign-in and audio results are recorded as manual tests, separate from CI.
+- [ ] README and docs match the build.
+- [ ] The tree the installer was built from is the tree that was reviewed.
+- [ ] The checksum and the source manifest are kept.
+- [ ] No secrets and no build output are committed.

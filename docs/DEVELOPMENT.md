@@ -1,61 +1,61 @@
 # Development
 
-## Requirements
+## What you need
 
-- Node.js 22 or later and npm.
-- Rust stable.
-- On Windows, the MSVC Rust target, Microsoft C++ Build Tools, and Windows SDK.
-- Microsoft Edge WebView2 Runtime.
+- Node.js 22 or later, with npm.
+- A stable Rust toolchain.
+- On Windows: the MSVC Rust target, the Microsoft C++ Build Tools and the Windows SDK.
+- The Microsoft Edge WebView2 runtime.
 
-See the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for the Windows toolchain.
+The [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) page keeps the Windows list current.
 
 ## Commands
 
-Run these from the repository root.
+All of these run from the repository root.
 
-| Command | Description |
+| Command | What it does |
 |---|---|
-| npm install | Install JavaScript dependencies |
-| npm run tauri dev | Run Cassette with its native desktop layer |
-| npm run dev | Run the frontend in a browser |
-| npm run typecheck | Run TypeScript checks |
-| npm run lint | Run ESLint |
-| npm run test | Run Vitest |
-| npm run check | Run typecheck, lint, and tests |
-| npm run build | Build the frontend |
-| npm run tauri build | Build Windows installers |
+| npm install | Installs the JavaScript dependencies |
+| npm run tauri dev | Runs Cassette with its native layer |
+| npm run dev | Runs the frontend in a plain browser |
+| npm run typecheck | TypeScript, no emit |
+| npm run lint | ESLint |
+| npm run test | Vitest |
+| npm run check | Typecheck, lint and tests together |
+| npm run build | Builds the frontend |
+| npm run tauri build | Builds the Windows installers |
 
-Rust checks run from the native project directory:
+The Rust checks run from the native project:
 
-~~~powershell
+```powershell
 Set-Location src-tauri
 cargo fmt --all -- --check
 cargo clippy --all-targets -- -D warnings
 cargo test --all
-~~~
+```
 
 ## What the checks cover
 
-The Linux CI job runs the TypeScript checks, lint, unit tests, and frontend production build.
+The Linux job runs typecheck, lint, the unit tests and a production frontend build.
 
-The Windows CI job runs Rust formatting, Clippy, Rust tests, builds the Windows installer, and starts the packaged executable for the DRM capability check.
+The Windows job runs Rust formatting, Clippy and the Rust tests, builds the x64 installer, then starts the packaged executable for the DRM check.
 
-The DRM check asks WebView2 whether it can access Widevine or PlayReady. It does not sign in to Spotify and does not test audio output.
+The DRM check asks WebView2 whether it can reach Widevine or PlayReady. It does not sign in to Spotify and it does not test audio output, so a pass means the shell can reach a key system and nothing more.
 
-The following still require a manual test on a Windows machine with a Spotify Premium account:
+These still need a person on a Windows machine with a Premium account:
 
-- Complete OAuth sign-in in the packaged application.
-- Confirm that Spotify registers Cassette as a Connect device.
-- Start playback and confirm that audio can be heard.
-- Check pause, seek, volume, shuffle, repeat, and track changes against a real session.
+- Finishing the OAuth sign-in in the packaged app.
+- Seeing Spotify register Cassette as a Connect device.
+- Pressing play and hearing audio.
+- Checking pause, seek, volume, shuffle, repeat and track changes against a real session.
 
-## Browser development
+## Working on the frontend in a browser
 
-Run npm run dev to work on the frontend without Tauri. Native commands are unavailable in this mode, so credential storage and the OAuth callback listener do not work. Use the desktop build to test those features.
+`npm run dev` serves the interface without Tauri. Nothing native works there: no credential store, no OAuth listener. Sign-in and playback have to be tested in the desktop build.
 
-## Repository layout
+## Where the code lives
 
-~~~text
+```text
 src/
   App.tsx
   Setup.tsx
@@ -82,27 +82,28 @@ src-tauri/
   src/
     lib.rs
     secure.rs
-~~~
+```
 
-The React application owns rendering and interaction. Spotify authentication, API requests, and playback are grouped under src/lib/spotify. The native module in src/lib/native.ts is the frontend entry point for Tauri commands.
+React owns rendering and interaction. Everything that talks to Spotify sits under `src/lib/spotify`. `src/lib/native.ts` is the only file that calls into Tauri, so the native surface can be read on one screen.
 
-## Release and artifact provenance
+## Releases and provenance
 
-The Checks workflow builds Windows installers on every push and uploads them with a manifest. The manifest records the source commit, source tree, workflow run, installer size, and SHA-256 checksum.
+The Checks workflow builds Windows installers on every push and uploads them with a manifest that records the source commit, the source tree, the run, the installer sizes and their SHA-256 hashes.
 
-Before a merge, record the tested branch commit and tree:
+Record what was tested before merging:
 
-~~~powershell
+```powershell
 git rev-parse HEAD
 git rev-parse HEAD^{tree}
-~~~
+```
 
-Use a merge commit so the resulting main branch can preserve the tested tree. After merging, compare the tree:
+Merge with a merge commit, never a squash or a rebase, so the tested tree survives the merge. Then compare both trees:
 
-~~~powershell
+```powershell
 git rev-parse main^{tree}
-~~~
+git rev-parse v0.1.0^{tree}
+```
 
-The tree on main must match the tree that produced the installer. A different tree means the artifact was built from different source and must not be used.
+Both must equal the tree that produced the installer. A different tree means the artifact came from different source and must not be used. Check the tag as well as main, because a tag can point at a commit that main does not contain.
 
-**The current release workflow rebuilds installers when a version tag is pushed. It does not promote the installer artifact from the tested branch run.** The rebuilt files have new checksums and are not the same binaries the user reviewed. Do not describe them as the same artifact. The workflow must be changed to download and attach the tested artifact before an exact-artifact release process can be used.
+The release workflow still rebuilds the installers when a version tag is pushed. It does not promote the artifact from the tested branch run, so the tagged files are new binaries with new hashes. The draft release says so, and so should anyone describing the release: they are the same source, not the same bytes. Promoting the tested artifact is the change that would make an exact-artifact release possible, and it is not in the workflow yet.
