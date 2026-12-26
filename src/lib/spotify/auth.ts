@@ -327,8 +327,7 @@ export function createTokenSource(options: {
     async get(force = false): Promise<string> {
       if (tokens && !force && !isExpired(tokens, now())) return tokens.accessToken;
       if (!inFlight) {
-        let pending: Promise<Tokens>;
-        pending = refresh().finally(() => {
+        const pending = refresh().finally(() => {
           if (inFlight === pending) inFlight = null;
         });
         inFlight = pending;
