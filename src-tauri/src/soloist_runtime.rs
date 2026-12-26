@@ -83,6 +83,10 @@ impl Supervisor {
         publish(app, &self.inner, snapshot("error", Some(message)));
     }
 
+    pub fn set_stopped_state(&self, app: &AppHandle) {
+        publish(app, &self.inner, snapshot("signed-out", None));
+    }
+
     pub fn get_snapshot(&self) -> Result<Value, String> {
         self.inner
             .snapshot
@@ -180,6 +184,7 @@ fn is_current(inner: &Inner, generation: u64) -> bool {
 fn snapshot(connection: &str, message: Option<&str>) -> Value {
     let mut value = json!({
         "connection": connection,
+        "endpointValidated": false,
         "activeDevice": null,
         "pending": false,
         "playing": false,
@@ -909,6 +914,7 @@ fn apply_event(snapshot: &mut Value, event: &Value) -> bool {
             let active = event["is_active"].as_bool().unwrap_or(false);
             let device_name = event["device_name"].as_str().unwrap_or(DEVICE_NAME);
             snapshot["connection"] = json!(if logged_in { "ready" } else { "signed-out" });
+            snapshot["endpointValidated"] = json!(true);
             snapshot["activeDevice"] = if active {
                 json!({ "name": device_name, "isLocal": true })
             } else {
@@ -939,6 +945,7 @@ fn apply_event(snapshot: &mut Value, event: &Value) -> bool {
         Some("playback_changed") => {
             let status = event["status"].as_str().unwrap_or("idle");
             snapshot["playing"] = json!(status == "playing" || status == "buffering");
+            snapshot["pending"] = json!(false);
             true
         }
         Some("position_sync") => {
@@ -961,6 +968,7 @@ fn apply_event(snapshot: &mut Value, event: &Value) -> bool {
         }
         Some("device_changed") => {
             let active = event["is_active"].as_bool().unwrap_or(false);
+            snapshot["pending"] = json!(false);
             let device_name = event["device_name"].as_str().unwrap_or(DEVICE_NAME);
             snapshot["activeDevice"] = if active {
                 json!({ "name": device_name, "isLocal": true })
@@ -971,6 +979,7 @@ fn apply_event(snapshot: &mut Value, event: &Value) -> bool {
         }
         Some("options_changed") => {
             apply_options(snapshot, &event["options"]);
+            snapshot["pending"] = json!(false);
             true
         }
         Some("command_result") => {
@@ -1034,6 +1043,7 @@ fn apply_options(snapshot: &mut Value, options: &Value) {
 fn snapshot_from_auth(event: &Value) -> Value {
     let logged_in = event["logged_in"].as_bool().unwrap_or(false);
     let mut value = snapshot(if logged_in { "ready" } else { "signed-out" }, None);
+    value["endpointValidated"] = json!(true);
     if event["is_active"].as_bool().unwrap_or(false) {
         let name = event["device_name"].as_str().unwrap_or(DEVICE_NAME);
         value["activeDevice"] = json!({ "name": name, "isLocal": true });
