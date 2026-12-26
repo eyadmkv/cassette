@@ -581,7 +581,7 @@ impl WsWriter {
 
 fn write_client_frame(stream: &mut TcpStream, opcode: u8, payload: &[u8]) -> std::io::Result<()> {
     let mut mask = [0u8; 4];
-    fill_random(&mut mask).map_err(|error| std::io::Error::new(std::io::ErrorKind::Other, error))?;
+    fill_random(&mut mask).map_err(|_| std::io::Error::from(std::io::ErrorKind::Other))?;
     let mut frame = Vec::with_capacity(payload.len() + 14);
     frame.push(0x80 | (opcode & 0x0f));
 
@@ -606,8 +606,7 @@ fn read_message(
     stream: &mut TcpStream,
     writer: &WsWriter,
 ) -> Result<Option<String>, String> {
-    let mut message = Vec::new();
-    let mut message_started = false;
+    let mut message: Option<Vec<u8>> = None;
 
     loop {
         let mut header = [0u8; 2];
@@ -655,20 +654,25 @@ fn read_message(
                 continue;
             }
             0xA => continue,
-            0x1 if !message_started => {
-                message = payload;
-                message_started = true;
+            0x1 if message.is_none() => message = Some(payload),
+            0x0 => {
+                let Some(current) = message.as_mut() else {
+                    return Err("Soloist sent an unexpected continuation frame.".to_string());
+                };
+                current.extend_from_slice(&payload);
             }
-            0x0 if message_started => message.extend_from_slice(&payload),
             _ => return Err("Soloist sent an unsupported WebSocket frame.".to_string()),
         }
 
-        if message.len() > MAX_FRAME_SIZE {
+        if message.as_ref().is_some_and(|value| value.len() > MAX_FRAME_SIZE) {
             return Err("Soloist sent a WebSocket message larger than the allowed limit.".to_string());
         }
 
         if fin {
-            return String::from_utf8(message)
+            let bytes = message
+                .take()
+                .ok_or_else(|| "Soloist sent an empty WebSocket message.".to_string())?;
+            return String::from_utf8(bytes)
                 .map(Some)
                 .map_err(|_| "Soloist sent a non-UTF-8 WebSocket message.".to_string());
         }
