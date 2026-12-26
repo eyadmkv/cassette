@@ -378,7 +378,7 @@ Consider Linux and macOS only after the Windows release process and playback int
 - Downloading or caching Spotify audio for offline playback.
 - Lyrics integration or combining Spotify streams with content from another service.
 - Crossfade, remixing, or mixing Spotify recordings.
-- AI-generated recommendations or analysis of Spotify listening data.
+- Recommendations or analysis derived from listening data.
 - Social feeds, public profiles, and chat.
 - A Cassette backend or account system without a concrete requirement.
 - Telemetry by default.
