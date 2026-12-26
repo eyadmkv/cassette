@@ -57,6 +57,18 @@ fn secure_clear(app: tauri::AppHandle) -> Result<(), String> {
     secure::clear(&app)
 }
 
+/// Save the user's Soloist API key in native credential storage.
+/// The secret is never returned to the WebView.
+#[tauri::command]
+fn soloist_key_set(app: tauri::AppHandle, value: String) -> Result<(), String> {
+    secure::soloist_key_write(&app, &value)
+}
+
+#[tauri::command]
+fn soloist_key_clear(app: tauri::AppHandle) -> Result<(), String> {
+    secure::soloist_key_clear(&app)
+}
+
 // ---------------------------------------------------------------------------
 // Opening the system browser
 // ---------------------------------------------------------------------------
@@ -347,6 +359,8 @@ pub fn run() {
             secure_get,
             secure_set,
             secure_clear,
+            soloist_key_set,
+            soloist_key_clear,
             open_external,
             oauth_start,
             oauth_cancel,
