@@ -271,3 +271,20 @@ nav button:active, nav button[aria-current] { transform: translateY(3px); box-sh
 .s-shell :focus-visible { outline: 3px solid var(--color-surface); outline-offset: 3px; }
 .s-label :focus-visible { outline-color: var(--color-ink); }
 @media (prefers-reduced-motion: no-preference) { .s-key { transition: transform var(--motion-fast), box-shadow var(--motion-fast); } }
+/* Transport only: the primary key keeps its accent cap but gets the same
+   moulded body, edge and grey ledge as the four keys beside it. */
+.keys .key.primary {
+  background: linear-gradient(var(--color-accent), var(--color-accent-hover) 75%, var(--color-accent));
+  border-color: #5d646b;
+  box-shadow: 0 6px 0 #6b7279, 0 9px 10px #0000004d;
+}
+.keys .key.primary:hover { background: var(--color-accent-hover); }
+.keys .key.primary:active { box-shadow: 0 1px 0 #6b7279; }
+
+/* No album line: close the text column with the same printed rule the album
+   line uses, so the paper under the artist reads as the label's write-in strip. */
+.label-text:not(:has(em))::after {
+  content: "";
+  margin-top: auto;
+  border-top: 1px solid var(--color-border);
+}
