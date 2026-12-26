@@ -99,7 +99,7 @@ Soloist's setup command accepts the key through its prompt or standard input. Th
 - Read `ws.addr` and `ws.port` from Soloist's runtime data directory after startup. Validate the address as loopback before connecting. Treat missing, malformed, stale, or non-loopback endpoint files as startup failures.
 - The Rust side owns the child process and WebSocket connection. React must communicate with that native layer through Tauri commands and events; it must not connect directly to the unauthenticated local WebSocket API.
 - Monitor the child process and socket. Handle early exit, unexpected disconnect, restart, normal shutdown, and Soloist's expired-build exit code. Never leave an orphaned process after Cassette exits.
-- Map Soloist events into the existing Cassette playback-provider contract so screens remain independent of the engine.
+- Map Soloist events into the shared `PlaybackEngine` contract so screens remain independent of the engine.
 
 Spotify documents that the WebSocket API has no built-in client authentication, authorization, TLS, Origin validation, CSRF protection, or browser-facing security controls. Loopback binding is mandatory, but loopback alone does not make the service authenticated. Keeping the socket behind Rust IPC limits browser exposure and gives Cassette one place to validate commands and process state.
 
