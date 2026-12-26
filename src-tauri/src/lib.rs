@@ -117,14 +117,20 @@ fn open_in_browser(url: &str) -> Result<(), String> {
         )
     };
     if result as isize <= 32 {
-        return Err("Cassette could not open your browser. Open the sign-in link manually.".to_string());
+        return Err(
+            "Cassette could not open your browser. Open the sign-in link manually.".to_string(),
+        );
     }
     Ok(())
 }
 
 #[cfg(not(windows))]
 fn open_in_browser(url: &str) -> Result<(), String> {
-    let opener = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+    let opener = if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
     std::process::Command::new(opener)
         .arg(url)
         .spawn()
@@ -204,7 +210,11 @@ fn serve(listener: TcpListener, cancel: Arc<AtomicBool>, app: tauri::AppHandle) 
                 let query = match query_of(&line) {
                     Some(query) => query,
                     None => {
-                        respond(&mut stream, "Cassette", "Waiting for Spotify to send you back.");
+                        respond(
+                            &mut stream,
+                            "Cassette",
+                            "Waiting for Spotify to send you back.",
+                        );
                         continue;
                     }
                 };
@@ -244,7 +254,11 @@ fn serve(listener: TcpListener, cancel: Arc<AtomicBool>, app: tauri::AppHandle) 
 /// the path matches the registered redirect URI, so falling back to a free port
 /// is safe and avoids "port already in use" failures.
 #[tauri::command]
-fn oauth_start(state: tauri::State<'_, Loopback>, app: tauri::AppHandle, port_hint: u16) -> Result<u16, String> {
+fn oauth_start(
+    state: tauri::State<'_, Loopback>,
+    app: tauri::AppHandle,
+    port_hint: u16,
+) -> Result<u16, String> {
     let cancel = Arc::clone(&state.cancel);
     cancel.store(false, Ordering::SeqCst);
 
@@ -275,13 +289,15 @@ fn oauth_cancel(state: tauri::State<'_, Loopback>) {
 /// a Spotify account.
 #[tauri::command]
 fn probe_target() -> Option<String> {
-    std::env::var("CASSETTE_EME_PROBE").ok().filter(|path| !path.is_empty())
+    std::env::var("CASSETTE_EME_PROBE")
+        .ok()
+        .filter(|path| !path.is_empty())
 }
 
 #[tauri::command]
 fn probe_result(app: tauri::AppHandle, payload: String) -> Result<(), String> {
-    let path = std::env::var("CASSETTE_EME_PROBE")
-        .map_err(|_| "No probe target is set.".to_string())?;
+    let path =
+        std::env::var("CASSETTE_EME_PROBE").map_err(|_| "No probe target is set.".to_string())?;
     std::fs::write(&path, payload).map_err(|e| format!("Could not write the probe result: {e}"))?;
     app.exit(0);
     Ok(())
@@ -336,7 +352,9 @@ mod tests {
         ));
         assert!(url_is_allowed("https://developer.spotify.com/dashboard"));
         assert!(!url_is_allowed("https://example.com/"));
-        assert!(!url_is_allowed("https://accounts.spotify.com/authorize\" --flag"));
+        assert!(!url_is_allowed(
+            "https://accounts.spotify.com/authorize\" --flag"
+        ));
         assert!(!url_is_allowed("file:///C:/Windows/System32/calc.exe"));
     }
 }
