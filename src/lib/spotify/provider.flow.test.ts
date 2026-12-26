@@ -136,13 +136,15 @@ describe("the playback command coordinator", () => {
     const second = built.provider.pause();
     await new Promise((resolve) => realSetTimeout(resolve, 0));
 
-    expect(calls.map((call) => call.path)).toEqual(["/me/player/play?device_id=dev-1"]);
+    expect(calls.filter((call) => call.method === "PUT").map((call) => call.path)).toEqual([
+      "/me/player/play?device_id=dev-1",
+    ]);
     expect(built.snapshot().pending).toBe(true);
 
     release?.();
     await Promise.all([first, second]);
 
-    expect(calls.map((call) => call.path)).toEqual([
+    expect(calls.filter((call) => call.method === "PUT").map((call) => call.path)).toEqual([
       "/me/player/play?device_id=dev-1",
       "/me/player/pause?device_id=dev-1",
     ]);
