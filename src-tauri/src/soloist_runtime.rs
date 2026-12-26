@@ -26,6 +26,7 @@ struct Inner {
     writer: Mutex<Option<(u64, Arc<WsWriter>)>>,
     child: Mutex<Option<(u64, Child)>>,
     exit_status: Mutex<Option<(u64, Option<i32>)>>,
+    lifecycle: Mutex<()>,
     generation: AtomicU64,
     stopping: AtomicBool,
 }
@@ -36,6 +37,11 @@ struct WsWriter {
 
 impl Supervisor {
     pub fn start(&self, app: AppHandle) {
+        let _lifecycle = self
+            .inner
+            .lifecycle
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
         let generation = self.inner.generation.fetch_add(1, Ordering::SeqCst) + 1;
         self.inner.stopping.store(false, Ordering::SeqCst);
         if let Ok(mut exit_status) = self.inner.exit_status.lock() {
@@ -62,6 +68,11 @@ impl Supervisor {
     }
 
     pub fn shutdown(&self) {
+        let _lifecycle = self
+            .inner
+            .lifecycle
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
         self.inner.generation.fetch_add(1, Ordering::SeqCst);
         self.inner.stopping.store(true, Ordering::SeqCst);
         self.clear_writer();
@@ -273,20 +284,38 @@ fn monitor_child(
         while session_running.load(Ordering::SeqCst) && is_current(&inner, generation) {
             match poll_child_exit(&inner, generation) {
                 Ok(Some(code)) => {
-                    if let Ok(mut exit_status) = inner.exit_status.lock() {
-                        *exit_status = Some((generation, code));
+                    let should_wake = if let Ok(mut exit_status) = inner.exit_status.lock() {
+                        if session_running.load(Ordering::SeqCst) && is_current(&inner, generation) {
+                            *exit_status = Some((generation, code));
+                            true
+                        } else {
+                            false
+                        }
+                    } else {
+                        false
+                    };
+                    if should_wake {
+                        session_running.store(false, Ordering::SeqCst);
+                        let _ = wake_stream.shutdown(std::net::Shutdown::Both);
                     }
-                    session_running.store(false, Ordering::SeqCst);
-                    let _ = wake_stream.shutdown(std::net::Shutdown::Both);
                     break;
                 }
                 Ok(None) => thread::sleep(Duration::from_millis(300)),
                 Err(_) => {
-                    if let Ok(mut exit_status) = inner.exit_status.lock() {
-                        *exit_status = Some((generation, None));
+                    let should_wake = if let Ok(mut exit_status) = inner.exit_status.lock() {
+                        if session_running.load(Ordering::SeqCst) && is_current(&inner, generation) {
+                            *exit_status = Some((generation, None));
+                            true
+                        } else {
+                            false
+                        }
+                    } else {
+                        false
+                    };
+                    if should_wake {
+                        session_running.store(false, Ordering::SeqCst);
+                        let _ = wake_stream.shutdown(std::net::Shutdown::Both);
                     }
-                    session_running.store(false, Ordering::SeqCst);
-                    let _ = wake_stream.shutdown(std::net::Shutdown::Both);
                     break;
                 }
             }
@@ -325,7 +354,32 @@ fn supervise(app: AppHandle, inner: Arc<Inner>, generation: u64) -> Result<(), S
 
         publish(&app, &inner, snapshot("connecting", None));
         let (mut reader, writer, auth_state) =
-            launch(&app_data_dir, &executable, &key, &inner, generation)?;
+            match launch(&app_data_dir, &executable, &key, &inner, generation) {
+                Ok(session) => session,
+                Err(error)
+                    if error.starts_with(
+                        "Soloist exited before its WebSocket API became available",
+                    ) =>
+                {
+                    restarts += 1;
+                    if restarts > RESTART_LIMIT {
+                        return Err(format!(
+                            "{error} Cassette tried to restart Soloist {RESTART_LIMIT} times."
+                        ));
+                    }
+                    publish(
+                        &app,
+                        &inner,
+                        snapshot(
+                            "connecting",
+                            Some("Soloist exited during startup. Cassette is trying again."),
+                        ),
+                    );
+                    thread::sleep(Duration::from_secs((restarts * 2) as u64));
+                    continue;
+                }
+                Err(error) => return Err(error),
+            };
 
         {
             let mut current = inner
