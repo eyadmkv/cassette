@@ -31,7 +31,13 @@ export function mergePage<T extends { id: string }>(state: PageState<T>, page: P
   return {
     items: [...state.items, ...fresh],
     total: page.total,
-    done: state.done || page.items.length === 0 || state.items.length + fresh.length >= page.total,
+    // A page that brings nothing new cannot move the offset, so asking again
+    // would request the same position forever.
+    done:
+      state.done ||
+      page.items.length === 0 ||
+      fresh.length === 0 ||
+      state.items.length + fresh.length >= page.total,
   };
 }
 
