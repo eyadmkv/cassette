@@ -111,3 +111,33 @@ src-tauri/
   a few lines of FFI, which is cheaper than a dependency that cannot be audited
   here.
 - Tauri capabilities stay at `core:default`. A new permission needs a reason.
+
+## Release provenance
+
+The tree that was tested, the tree that produced the installer, and the tree on
+`main` after the merge must be the same tree. A merge commit has a new commit SHA
+and that is expected; the tree SHA is what must match.
+
+1. The tested head is a commit on the feature branch. Record it:
+
+   ```bash
+   git rev-parse <commit>
+   git rev-parse <commit>^{tree}
+   ```
+
+2. The Windows job builds the installer from that commit and writes
+   `manifest.json` next to it containing `source_commit`, `source_tree`, the run
+   id, and each file's size and SHA-256. The same values go into the job summary.
+3. Merge with a **merge commit**. A squash or a rebase produces a commit whose
+   contents nobody ran.
+4. After the merge, check the trees match:
+
+   ```bash
+   git rev-parse main^{tree}          # must equal the tested head's tree
+   ```
+
+   If they differ, the artifact is not the thing that was reviewed and it must not
+   be shipped. Fix the divergence; do not ship it quietly.
+5. Attach that artifact to the release. A release workflow rebuilds from the merged
+   tree and therefore produces different bytes; when that happens the release notes
+   carry both commits and both hashes instead of one being swapped for the other.
