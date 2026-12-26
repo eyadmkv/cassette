@@ -166,7 +166,8 @@ export function createSoloistEngine() {
       rejectStartup = (error) => finish(error);
       signal.addEventListener("abort", onAbort, { once: true });
 
-      if (endpointValidated) finish();
+      if (signal.aborted) onAbort();
+      else if (endpointValidated) finish();
       else if (snapshot.connection === "error") {
         finish(new Error(snapshot.message ?? "Soloist could not start."));
       }
@@ -283,8 +284,18 @@ export function createSoloistEngine() {
     setShuffle: (on) => command("set_shuffle", { enabled: on }),
 
     async setRepeat(mode) {
-      await command("set_repeat_context", { enabled: mode === "all" });
-      await command("set_repeat_track", { enabled: mode === "one" });
+      if (mode === "all") {
+        await command("set_repeat_track", { enabled: false });
+        await command("set_repeat_context", { enabled: true });
+        return;
+      }
+      if (mode === "one") {
+        await command("set_repeat_context", { enabled: false });
+        await command("set_repeat_track", { enabled: true });
+        return;
+      }
+      await command("set_repeat_track", { enabled: false });
+      await command("set_repeat_context", { enabled: false });
     },
   };
 
