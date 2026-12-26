@@ -24,7 +24,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self' https://sdk.scdn.co; frame-src https://sdk.scdn.co; worker-src 'self' blob:; img-src 'self' data: https://i.scdn.co https://mosaic.scdn.co https://*.scdn.co https://image-cdn-ak.spotifycdn.com https://image-cdn-fa.spotifycdn.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost https://api.spotify.com https://accounts.spotify.com https://*.scdn.co wss://dealer.spotify.com wss://*.spotify.com; media-src 'self' blob: https://*.scdn.co"
+      "csp": "default-src 'self'; script-src 'self' https://sdk.scdn.co; frame-src https://sdk.scdn.co; worker-src 'self' blob:; img-src 'self' data: https://i.scdn.co https://mosaic.scdn.co https://*.scdn.co https://image-cdn-ak.spotifycdn.com https://image-cdn-fa.spotifycdn.com https://coverartarchive.org https://archive.org https://*.archive.org; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost https://api.spotify.com https://accounts.spotify.com https://*.scdn.co wss://dealer.spotify.com wss://*.spotify.com; media-src 'self' blob: https://*.scdn.co"
     }
   },
   "bundle": {
