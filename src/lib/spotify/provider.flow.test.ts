@@ -139,7 +139,7 @@ describe("the playback command coordinator", () => {
     expect(calls.filter((call) => call.method === "PUT").map((call) => call.path)).toEqual([
       "/me/player/play?device_id=dev-1",
     ]);
-    expect(built.snapshot().pending).toBe(true);
+    expect(await built.engine.getSnapshot().pending).toBe(true);
 
     release?.();
     await Promise.all([first, second]);
@@ -148,7 +148,7 @@ describe("the playback command coordinator", () => {
       "/me/player/play?device_id=dev-1",
       "/me/player/pause?device_id=dev-1",
     ]);
-    expect(built.snapshot().pending).toBe(false);
+    expect(await built.engine.getSnapshot().pending).toBe(false);
   });
 
   it("aborts an active transport request when the session disconnects", async () => {
@@ -169,8 +169,8 @@ describe("the playback command coordinator", () => {
     await built.engine.stop();
 
     await expect(command).rejects.toThrow(/disconnected/);
-    expect(built.snapshot().connection).toBe("signed-out");
-    expect(built.snapshot().pending).toBe(false);
+    expect(await built.engine.getSnapshot().connection).toBe("signed-out");
+    expect(await built.engine.getSnapshot().pending).toBe(false);
   });
 
   it("aborts a command at its deadline and allows the next command to run", async () => {
@@ -191,7 +191,7 @@ describe("the playback command coordinator", () => {
     });
 
     await expect(built.engine.play()).rejects.toThrow(/timed out/);
-    expect(built.snapshot().pending).toBe(false);
+    expect(await built.engine.getSnapshot().pending).toBe(false);
     await expect(built.engine.pause()).resolves.toBeUndefined();
   });
 });
@@ -280,7 +280,7 @@ describe("a transfer that never lands", () => {
     await expect(built.engine.next()).rejects.toThrow(/Premium/);
     expect(calls.filter((call) => call.method === "PUT" && call.path === "/me/player")).toHaveLength(2);
     expect(calls.filter((call) => call.path.startsWith("/me/player/next"))).toHaveLength(3);
-    expect(built.snapshot().pending).toBe(false);
+    expect(await built.engine.getSnapshot().pending).toBe(false);
   });
 
   it("never shows the old give-it-a-moment wording", async () => {
@@ -296,7 +296,7 @@ describe("the engine snapshot", () => {
     const { built } = await ready();
     player.handlers?.onState(playing("spotify:track:1", "One"));
 
-    expect(built.snapshot()).toMatchObject({
+    expect(await built.engine.getSnapshot()).toMatchObject({
       activeDevice: { id: "dev-1", name: "Cassette", isLocal: true },
       positionMs: 1000,
     });
@@ -313,7 +313,7 @@ describe("the engine snapshot", () => {
     });
     await built.refreshNow();
 
-    expect(built.snapshot()).toMatchObject({
+    expect(await built.engine.getSnapshot()).toMatchObject({
       activeDevice: { id: "phone-1", name: "Phone", isLocal: false },
       positionMs: 4200,
     });
