@@ -3,7 +3,10 @@
 **Product:** Cassette  
 **Platform:** Windows desktop first  
 **Status:** Product definition for implementation  
-**Current build:** Early visual prototype. Real playback is not implemented.
+**Current build:** Spotify client with bring-your-own-Client-ID sign-in, the Web
+Playback SDK as its own device, multi-type search, and library browsing. Windows
+installers are built by CI. Playback audio is unverified without a Premium account;
+see `SPOTIFY_INTEGRATION.md` section 9.
 
 ## 1. Problem
 

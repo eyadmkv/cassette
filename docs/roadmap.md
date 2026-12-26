@@ -55,3 +55,16 @@ This file is the canonical roadmap. Priorities are directional. Work should be s
 ## Release gate
 
 Do not ship public Spotify integration until the authorization model, access tier, Premium requirement, terms, and distribution permissions have been checked against current official Spotify documentation.
+
+
+## Status as of 2026-12-26
+
+Done: the desktop shell, the cassette interface bound to real playback state,
+PKCE sign-in with a loopback redirect and DPAPI storage, the SDK as Cassette's own
+device, multi-type search with local sorting, album/artist/playlist views, the
+library, settings, the test suite, CI, and Windows packaging.
+
+Not done, and deliberately not claimed: verification that audio plays, a real
+OAuth round trip in the packaged build, Windows media-key integration, tray
+behaviour, window state persistence, a dark theme, and an answer from Spotify on
+the two Developer Policy clauses in `SPOTIFY_INTEGRATION.md`.

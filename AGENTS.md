@@ -12,6 +12,9 @@ Before implementation, read:
 
 Keep Tauri 2 + Rust as the native desktop layer and React + TypeScript as the WebView UI. Do not rewrite the interface in Rust. Do not add Electron.
 
-Never collect Spotify passwords or ship a Client Secret. Treat the per-user Client ID idea as unresolved until Spotify's current terms confirm it is allowed. Do not fake live Spotify behavior: the current playback controls are only demo state.
+Never collect Spotify passwords or ship a Client Secret. The per-user Client ID
+model is decided: every user supplies their own Client ID, and none is committed,
+bundled or shipped. Do not fake live Spotify behavior, and do not claim playback
+was tested without a Spotify Premium account on Windows.
 
 Follow the design tokens, preserve accessibility and reduced-motion behavior, keep Tauri permissions minimal, and update documentation when decisions or shipped behavior change.

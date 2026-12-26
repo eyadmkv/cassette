@@ -2,93 +2,142 @@
 
 A Windows desktop music player with an analog soul.
 
-Cassette turns the feeling of putting on a favorite mixtape into a modern desktop listening experience. A carefully crafted cassette deck sits at the center of the player, with its label reflecting the current track and its reels responding to actual playback.
+Cassette is an open source Spotify client built around a cassette deck: the label
+shows what is playing, the reels turn while the tape runs, and the keys are the
+transport. It plays through Spotify's Web Playback SDK, so Cassette is its own
+playback device and the official Spotify desktop app does not need to be open.
 
-> **Project status:** Early prototype. The current Now Playing screen uses local demo state. It does not stream audio or connect to Spotify yet.
+You bring your own Spotify Client ID. Cassette ships no credentials of any kind.
 
-## Product direction
+> **Honest status.** The application, the packaging and the automated checks are
+> in place. Two things have not been verified by the person who wrote this code:
+> that the packaged Windows build plays audio, and that the WebView2 runtime in
+> that build can decrypt Spotify's audio at all. Both need a Spotify Premium
+> account and a Windows machine. See [Known limitations](#known-limitations).
 
-- An original, tactile cassette-deck interface.
-- A calm music library for playlists, albums, artists, and saved tracks.
-- Mixtape-style presentation for personal playlists.
-- Playback controls that feel physical and remain accessible.
-- A warm analog visual language with modern desktop behavior.
+## Requirements
 
-## Technology
+- Windows 10 or 11, 64-bit.
+- A Spotify account with **Premium**. Spotify only streams through the Web
+  Playback SDK for Premium accounts, and the account that owns your developer app
+  also needs Premium.
+- The Microsoft Edge WebView2 Runtime. Windows 11 includes it; the installer
+  downloads it if it is missing.
 
-| Layer | Technology | Responsibility |
-|---|---|---|
-| Desktop shell | Tauri 2 | Window, packaging, native integration |
-| Native backend | Rust | OS services, secure storage, Windows features |
-| UI | React + TypeScript | Layout, interaction, application state |
-| Styling | CSS + SVG | Cassette artwork, design system, animation |
-| Tooling | Vite | Frontend development and builds |
+## Install
 
-Rust powers the native layer. The interface is rendered by the operating system's WebView. This split keeps the app lightweight while preserving the flexibility needed to build a detailed, animated cassette interface.
+Download the installer from the [releases page](https://github.com/eyadmkv/cassette/releases)
+and run it. The build is unsigned, so Windows SmartScreen will ask you to confirm
+before it runs.
 
-## Getting started
+## First run: your own Spotify Client ID
 
-### Requirements
+Cassette has no Spotify application of its own. You create one, which takes about
+two minutes, and paste its Client ID into Cassette.
 
-- Windows 10/11.
-- Node.js and npm.
-- Rust stable toolchain.
-- Microsoft C++ Build Tools and Windows SDK.
-- Microsoft Edge WebView2 Runtime.
+1. Open the [Spotify developer dashboard](https://developer.spotify.com/dashboard)
+   and sign in. Accept the developer terms if this is your first time.
+2. Choose **Create app**. Name it anything, for example `Cassette`. For the
+   website, `https://github.com/eyadmkv/cassette` is fine.
+3. Under **Redirect URIs**, paste exactly this, including the port and the path:
 
-See the [Tauri Windows prerequisites](https://v2.tauri.app/start/prerequisites/).
+   ```
+   http://127.0.0.1:8899/callback
+   ```
 
-### Run the desktop app
+4. Tick **Web API**, save, and open the app. Copy the **Client ID**.
+5. Paste it into Cassette and press **Save**, then **Connect Spotify**. Your
+   browser opens, you approve access, and the browser tells you to return to
+   Cassette.
 
-```powershell
+The Client ID is public information, not a secret. Leave the Client Secret alone:
+Cassette never asks for it and has no use for it.
+
+If the dashboard rejects the redirect URI, it is almost always a difference of one
+character. `http://localhost:8899/callback` is not the same thing, and Spotify does
+not accept `localhost` at all.
+
+## Playback
+
+Cassette registers itself as a Spotify Connect device. Playback commands are
+always addressed to Cassette's own device; if another device is active, Cassette
+takes playback over rather than quietly controlling your phone. When another
+device is playing, the player says so and offers **Play here instead**.
+
+Spotify requires Premium for this. On a Free account Cassette connects and then
+refuses to play, which is Spotify's rule rather than a fault in the app.
+
+## What it does
+
+- Now Playing: the cassette label, the reels, transport keys, seek, volume,
+  shuffle and repeat.
+- Search: tracks, artists, albums and playlists, with filters and local sorting.
+- Explore: your top tracks and recently played.
+- Library: playlists, saved albums, followed artists and liked songs.
+- Album, artist and playlist pages, with play and queue actions.
+- Settings: change your Client ID, reconnect, disconnect, or forget everything.
+
+Keyboard: **Space** plays or pauses. **Ctrl + Left/Right** is previous and next.
+
+## Known limitations
+
+- **Playback audio is unverified here.** No Spotify Premium account was available
+  while this version was prepared, so nothing in this repository claims that audio
+  plays. The release workflow does probe whether the packaged app can reach a
+  Widevine or PlayReady key system, which is the precondition, and reports the
+  answer; that is a capability check, not a listening test.
+- **Windows behaviour is verified by the runner, not by hand.** The installer is
+  built and the packaged executable is launched on a `windows-latest` runner. No
+  one has clicked through the packaged app on a desktop.
+- **Lists stop at 50 items** for playlists, saved albums, artists and liked songs,
+  and search pages ten results at a time because that is Spotify's current limit.
+- **Only Windows is packaged.** The app builds and runs elsewhere for development,
+  but the credential storage falls back to a plain file outside Windows.
+- **Spotify's Developer Policy is unresolved.** Two clauses bear directly on this
+  product; they are quoted in
+  [docs/SPOTIFY_INTEGRATION.md](docs/SPOTIFY_INTEGRATION.md#8-policy-questions-that-are-not-resolved-here).
+  Until Spotify answers them, treat a public release as a draft.
+- Cassette is not affiliated with, endorsed by, or sponsored by Spotify.
+
+## Development
+
+```bash
 npm install
-npm run tauri dev
+npm run tauri dev      # the desktop app
+npm run dev            # the interface in a browser, with no native layer
 ```
 
-For frontend-only development:
+Checks, the same ones CI runs:
 
-```powershell
-npm run dev
+```bash
+npm run typecheck      # tsc
+npm run lint           # eslint
+npm run test           # vitest
+npm run build          # production bundle
+npm run tauri build    # Windows installers, on Windows only
 ```
 
-Build the frontend:
+Rust checks run where a Rust toolchain exists:
 
-```powershell
-npm run build
+```bash
+cd src-tauri && cargo fmt --all -- --check && cargo clippy --all-targets -- -D warnings && cargo test
 ```
 
-Build Windows installers:
+See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for what can and cannot be verified
+on a Linux machine.
 
-```powershell
-npm run tauri build
-```
+## Documentation
 
-## Project documentation
-
-Start with [Claude Code instructions](CLAUDE.md) when using an AI coding agent.
-
-The documentation index is in [docs/INDEX.md](docs/INDEX.md). The most important documents are:
-
-- [Product brief](docs/PRODUCT_BRIEF.md)
-- [Product requirements (PRD)](docs/PRD.md)
 - [Architecture](docs/architecture.md)
-- [Design direction](docs/DESIGN_DIRECTION.md)
-- [Design system](docs/DESIGN_SYSTEM.md)
-- [Screen specifications](docs/SCREEN_SPECIFICATIONS.md)
-- [Interaction specification](docs/INTERACTION_SPEC.md)
-- [Spotify integration constraints](docs/SPOTIFY_INTEGRATION.md)
-- [Roadmap](docs/roadmap.md)
+- [Technical decisions](docs/TECHNICAL_DECISIONS.md)
+- [Spotify integration](docs/SPOTIFY_INTEGRATION.md)
+- [Development](docs/DEVELOPMENT.md)
+- [Quality checklist](docs/QUALITY_CHECKLIST.md)
+- [Documentation index](docs/INDEX.md)
 
-## Spotify integration
+## Licence
 
-Spotify is the intended initial music provider. Real authentication and playback are not implemented yet.
+MIT. See [LICENSE](LICENSE). Copyright (c) 2026 Eyad Mohammed.
 
-The Spotify Web Playback SDK requires Spotify Premium. The exact authorization, app-registration, user-provided Client ID, and distribution model must be checked against Spotify's current terms before production integration. Cassette must never embed a Client Secret or ask users for their Spotify password.
-
-See [Spotify integration](docs/SPOTIFY_INTEGRATION.md) for the current decision and official references.
-
-## License
-
-Cassette is licensed under the [MIT License](LICENSE).
-
-Copyright (c) 2026 Eyad Mohammed.
+The bundled Archivo typeface is licensed under the SIL Open Font License; see
+`src/assets/fonts/OFL.txt`.

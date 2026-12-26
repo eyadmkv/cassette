@@ -49,7 +49,7 @@ Do not turn it into a generic Spotify clone with a cassette illustration pasted 
 - Use a public-client OAuth flow such as Authorization Code with PKCE when appropriate.
 - Treat user-supplied Client ID support as a compliance question, not an approved design. Follow `docs/SPOTIFY_INTEGRATION.md`.
 - Never label demo state as real playback or show fake Spotify connection success.
-- Keep tokens out of browser local storage. Use an OS-backed secure-storage approach only after the auth flow and threat model are defined.
+- Keep tokens out of browser local storage. The refresh token lives in Windows DPAPI through the Rust layer; the access token stays in memory. The Spotify Client ID is public information, not a token, and is stored in local settings by design.
 - Request the smallest required Spotify scopes.
 - Do not download, cache, transform, or redistribute Spotify audio.
 - Do not invent features, platform support, API access, or Spotify permissions.
@@ -78,4 +78,13 @@ Do not turn it into a generic Spotify clone with a cassette illustration pasted 
 
 ## Current implementation status
 
-The repository contains an early React/Tauri scaffold and a local-only Now Playing mockup. Its track list, play/pause state, and reel animation do not play audio. Spotify is not connected. Do not claim otherwise.
+Cassette is a working Spotify client behind a bring-your-own-Client-ID model: PKCE
+sign-in over a loopback redirect, a refresh token in Windows DPAPI, the Web
+Playback SDK as its own device, multi-type search with local sorting, and album,
+artist and playlist views. The Windows installer is built by CI.
+
+What is **not** verified, and must not be claimed: that audio actually plays (needs
+a Spotify Premium account on Windows), that a real OAuth round trip completes in
+the packaged app, and anything about Windows behaviour beyond the installer being
+produced and the packaged app launching on a runner. Two Spotify Developer Policy
+clauses are unresolved; see `docs/SPOTIFY_INTEGRATION.md`.
