@@ -4,7 +4,12 @@ import type { Album, Artist, Playlist } from "./lib/spotify/types";
 import type { Track } from "./lib/playback";
 import type { Route } from "./App";
 import { formatRelease, formatTime, plural } from "./lib/format";
-import { isStale, mergePage } from "./lib/search-paging";
+import {
+  createPageRequestGate,
+  isStale,
+  mergePage,
+  pageRequestKey,
+} from "./lib/search-paging";
 import {
   coerceSort,
   sortLabel,
@@ -111,6 +116,8 @@ export function Search({
   onOpen: (route: Route) => void;
 }) {
   const [draft, setDraft] = useState("");
+  const [draftRevision, setDraftRevision] = useState(0);
+  const [queryRevision, setQueryRevision] = useState(0);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [sort, setSort] = useState<SortKey>("relevance");
@@ -125,6 +132,13 @@ export function Search({
   // Mirrors the rendered results so a page that arrives later can be merged
   // against what is actually on screen, not against a stale closure.
   const resultsRef = useRef(results);
+  const pageRequests = useRef(createPageRequestGate());
+
+  const commitResults = (next: Results) => {
+    resultsRef.current = next;
+    setResults(next);
+  };
+
   useEffect(() => {
     resultsRef.current = results;
   }, [results]);
@@ -132,10 +146,13 @@ export function Search({
   // Debounce typing. A slow earlier request is discarded by requestId, so a late
   // answer can never replace a newer one.
   useEffect(() => {
-    const timer = window.setTimeout(() => setQuery(draft.trim()), 350);
+    const timer = window.setTimeout(() => {
+      setQuery(draft.trim());
+      setQueryRevision(draftRevision);
+    }, 350);
 
     return () => window.clearTimeout(timer);
-  }, [draft]);
+  }, [draft, draftRevision]);
 
   useEffect(() => {
     const id = ++requestId.current;
@@ -143,7 +160,7 @@ export function Search({
     setLoadingMore(false);
     setDone(noDone);
     if (!query) {
-      setResults(emptyResults());
+      commitResults(emptyResults());
       setTotals(noTotals);
       setLoading(false);
       setError("");
@@ -162,12 +179,11 @@ export function Search({
             catalog.searchPlaylists(query),
           ]);
           if (id !== requestId.current) return;
-          setResults({
+          commitResults({
             tracks: tracks.items,
             artists: artists.items,
             albums: albums.items,
             playlists: playlists.items,
-
           });
           setTotals({
             tracks: tracks.total,
@@ -178,53 +194,55 @@ export function Search({
         } else if (filter === "tracks") {
           const page = await catalog.searchTracks(query);
           if (id !== requestId.current) return;
-          setResults({ ...emptyResults(), tracks: page.items });
+          commitResults({ ...emptyResults(), tracks: page.items });
           setTotals({ ...noTotals, tracks: page.total });
         } else if (filter === "artists") {
           const page = await catalog.searchArtists(query);
           if (id !== requestId.current) return;
-          setResults({ ...emptyResults(), artists: page.items });
+          commitResults({ ...emptyResults(), artists: page.items });
 
           setTotals({ ...noTotals, artists: page.total });
         } else if (filter === "albums") {
           const page = await catalog.searchAlbums(query);
           if (id !== requestId.current) return;
-          setResults({ ...emptyResults(), albums: page.items });
+          commitResults({ ...emptyResults(), albums: page.items });
           setTotals({ ...noTotals, albums: page.total });
         } else {
           const page = await catalog.searchPlaylists(query);
           if (id !== requestId.current) return;
-          setResults({ ...emptyResults(), playlists: page.items });
+          commitResults({ ...emptyResults(), playlists: page.items });
           setTotals({ ...noTotals, playlists: page.total });
         }
       } catch (cause) {
         if (id !== requestId.current) return;
         setError(cause instanceof Error ? cause.message : "Search did not work.");
-        setResults(emptyResults());
+        commitResults(emptyResults());
 
       } finally {
         if (id === requestId.current) setLoading(false);
       }
     };
     void run();
-  }, [query, filter, catalog]);
+  }, [query, queryRevision, filter, catalog]);
 
   const loadMore = useCallback(async () => {
-    if (filter === "all" || loading || loadingMore || !query) return;
+    if (filter === "all" || loading || loadingMore || !query || draft.trim() !== query) return;
     const kind = filter;
     const offset = resultsRef.current[kind].length;
     if (!offset) return;
+
+    const askedFor = query;
+    const requestKey = pageRequestKey(askedFor, kind, offset);
+    if (!pageRequests.current.acquire(requestKey)) return;
 
     // Take the guard at request time. A response that lands after the query or the
     // filter has changed is dropped instead of being appended to newer results.
     const id = ++requestId.current;
 
-    const askedFor = query;
-
     const finish = <T extends { id: string }>(items: T[], page: { items: T[]; total: number }) => {
       if (isStale(id, requestId.current)) return;
       const merged = mergePage({ items, total: items.length, done: false }, page);
-      setResults((current) => ({ ...current, [kind]: merged.items }) as Results);
+      commitResults({ ...resultsRef.current, [kind]: merged.items } as Results);
       setTotals((values) => ({ ...values, [kind]: page.total }));
       setDone((values) => ({ ...values, [kind]: merged.done }));
     };
@@ -250,10 +268,11 @@ export function Search({
       if (isStale(id, requestId.current)) return;
       setError(cause instanceof Error ? cause.message : "Search did not work.");
     } finally {
+      pageRequests.current.release(requestKey);
       if (!isStale(id, requestId.current)) setLoadingMore(false);
     }
 
-  }, [catalog, filter, loading, loadingMore, query]);
+  }, [catalog, draft, filter, loading, loadingMore, query]);
 
   const kindForSort: SearchKind = filter === "all" ? "tracks" : filter;
   const activeSort = coerceSort(kindForSort, sort);
@@ -372,10 +391,21 @@ export function Search({
             placeholder="Tracks, artists, albums, playlists"
             value={draft}
 
-            onChange={(event) => setDraft(event.target.value)}
+            onChange={(event) => {
+              requestId.current += 1;
+              setDraft(event.target.value);
+              setDraftRevision((revision) => revision + 1);
+            }}
           />
           {draft && (
-            <button className="s-link" onClick={() => setDraft("")}>
+            <button
+              className="s-link"
+              onClick={() => {
+                requestId.current += 1;
+                setDraft("");
+                setDraftRevision((revision) => revision + 1);
+              }}
+            >
               Clear
             </button>
           )}
@@ -391,7 +421,10 @@ export function Search({
 
                 aria-selected={filter === entry.key}
                 aria-pressed={filter === entry.key}
-                onClick={() => setFilter(entry.key)}
+                onClick={() => {
+                  requestId.current += 1;
+                  setFilter(entry.key);
+                }}
               >
                 {entry.label}
               </button>
