@@ -13,6 +13,7 @@
 //! stays narrow and there is no serialisable model to keep in sync with TypeScript.
 
 mod secure;
+mod soloist;
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -67,6 +68,22 @@ fn soloist_key_set(app: tauri::AppHandle, value: String) -> Result<(), String> {
 #[tauri::command]
 fn soloist_key_clear(app: tauri::AppHandle) -> Result<(), String> {
     secure::soloist_key_clear(&app)
+}
+
+#[tauri::command]
+fn soloist_resolve_executable(
+    app: tauri::AppHandle,
+    configured_path: Option<String>,
+) -> Result<String, String> {
+    use tauri::Manager;
+
+    let app_data_dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| format!("Cassette could not locate its app data folder: {e}"))?;
+    let configured = configured_path.as_deref().map(std::path::Path::new);
+    soloist::resolve_executable(configured, &app_data_dir)
+        .map(|path| path.to_string_lossy().into_owned())
 }
 
 // ---------------------------------------------------------------------------
@@ -361,6 +378,7 @@ pub fn run() {
             secure_clear,
             soloist_key_set,
             soloist_key_clear,
+            soloist_resolve_executable,
             open_external,
             oauth_start,
             oauth_cancel,
