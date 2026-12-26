@@ -5,11 +5,11 @@ import { formatTime } from "./lib/format";
 import { paletteFromArtwork } from "./lib/artwork-color";
 import { DEFAULT_PALETTE, type Palette } from "./lib/palette";
 import { throttle } from "./lib/throttle";
-import type { PlaybackProvider, PlaybackSnapshot, Track } from "./lib/playback";
+import { shouldOfferPlayHere, type PlaybackEngine, type PlaybackSnapshot, type Track } from "./lib/playback";
 
 /** The deck. It reads its own palette from the cover on the label. */
 export function NowPlaying({
-  track, playing, position, duration, snapshot, provider, draft, setDraft, run, toggle,
+  track, playing, position, duration, snapshot, engine, draft, setDraft, run, toggle,
 }: {
   track: Track | null;
   playing: boolean;
@@ -17,7 +17,7 @@ export function NowPlaying({
 
   duration: number;
   snapshot: PlaybackSnapshot;
-  provider: PlaybackProvider | null;
+  engine: PlaybackEngine | null;
   draft: number | null;
   setDraft: (value: number | null) => void;
   run: (action: Promise<unknown> | undefined) => Promise<void>;
@@ -44,8 +44,8 @@ export function NowPlaying({
 
   // Space out volume commands while the knob is dragged; the last one always lands.
   const volume = useMemo(
-    () => throttle<number>((value) => void run(provider?.setVolume(value)), 150),
-    [provider, run],
+    () => throttle<number>((value) => void run(engine?.setVolume(value)), 150),
+    [engine, run],
   );
   useEffect(() => () => volume.cancel(), [volume]);
 
@@ -87,10 +87,10 @@ export function NowPlaying({
           {track ? `Now playing ${track.title} by ${track.artist}` : "Nothing is playing."}
         </p>
 
-        {snapshot.externalDevice && (
+        {shouldOfferPlayHere(snapshot.activeDevice) && (
           <p className="notice" role="status">
-            Spotify is playing on {snapshot.externalDevice}.{" "}
-            <button className="text" onClick={() => void run(provider?.play())}>
+            Spotify is playing on {snapshot.activeDevice?.name}.{" "}
+            <button className="text" onClick={() => void run(engine?.playHere())}>
               Play here instead
             </button>
           </p>
@@ -111,16 +111,16 @@ export function NowPlaying({
             style={{ "--fill": `${duration ? (position / duration) * 100 : 0}%` } as React.CSSProperties}
             onChange={(event) => setDraft(Number(event.target.value))}
             onPointerUp={() => {
-              if (draft !== null) void run(provider?.seek(draft));
+              if (draft !== null) void run(engine?.seek(draft));
               setDraft(null);
             }}
             onKeyUp={() => {
-              if (draft !== null) void run(provider?.seek(draft));
+              if (draft !== null) void run(engine?.seek(draft));
 
               setDraft(null);
             }}
             onBlur={() => {
-              if (draft !== null) void run(provider?.seek(draft));
+              if (draft !== null) void run(engine?.seek(draft));
               setDraft(null);
             }}
           />
@@ -133,7 +133,7 @@ export function NowPlaying({
             aria-label="Shuffle playback"
             aria-pressed={snapshot.shuffle}
             disabled={!ready}
-            onClick={() => void run(provider?.setShuffle(!snapshot.shuffle))}
+            onClick={() => void run(engine?.setShuffle(!snapshot.shuffle))}
           >
             Shuffle
           </button>
@@ -142,7 +142,7 @@ export function NowPlaying({
             className="key"
             aria-label="Previous track"
             disabled={!ready}
-            onClick={() => void run(provider?.previous())}
+            onClick={() => void run(engine?.previous())}
           >
             Back
           </button>
@@ -158,7 +158,7 @@ export function NowPlaying({
             className="key"
             aria-label="Next track"
             disabled={!ready}
-            onClick={() => void run(provider?.next())}
+            onClick={() => void run(engine?.next())}
           >
             Next
           </button>
@@ -169,7 +169,7 @@ export function NowPlaying({
             disabled={!ready}
             onClick={() =>
               void run(
-                provider?.setRepeat(
+                engine?.setRepeat(
 
                   snapshot.repeat === "off" ? "all" : snapshot.repeat === "all" ? "one" : "off",
                 ),

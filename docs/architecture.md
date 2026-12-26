@@ -17,9 +17,9 @@ React owns navigation, screens, form state and how playback looks.
 
 ### Session and playback
 
-`src/lib/session.ts` is the one place that knows how a session begins and ends. It holds the Client ID, the OAuth round trip, the token source, the API client, the catalog and the playback provider, so no screen has to reassemble that.
+`src/lib/session.ts` owns the Spotify sign-in lifecycle, token source, API client, catalog and engine composition. It exposes the active playback engine through the shared interface, without exposing the concrete Spotify adapter to React.
 
-The playback contract and the shared state types live in `src/lib/playback.ts`. Screens subscribe to the provider's snapshot; they never call Spotify for playback state themselves.
+`src/lib/playback.ts` defines `PlaybackEngine` and the normalized `PlaybackSnapshot`. The interface owns engine startup and shutdown, transport commands, seeking, volume and state subscription. Snapshots report the active device and playback position using engine-neutral fields. Screens depend on this contract only.
 
 ### Spotify
 
@@ -28,8 +28,8 @@ Everything that talks to Spotify is under `src/lib/spotify`:
 - `auth.ts` builds the PKCE request, exchanges the code, refreshes and expires tokens.
 - `api.ts` is the HTTP client, with retry and error handling.
 - `catalog.ts` reads search results and your library.
-- `player.ts` owns the Web Playback SDK: loading it, starting it, tearing it down.
-- `provider.ts` is the playback provider and sends commands to Cassette's own device.
+- `player.ts` owns the low-level Web Playback SDK handle: loading it, starting it and tearing it down.
+- `provider.ts` implements `PlaybackEngine` with the Web Playback SDK and Spotify Web API. It translates SDK and API state into the shared snapshot; the SDK device ID stays inside this adapter.
 - `types.ts` holds the normalised shapes the rest of the app uses, so Spotify's response format stops at this boundary.
 
 ### Native
@@ -47,10 +47,10 @@ Everything that talks to Spotify is under `src/lib/spotify`:
 2. You press Connect, and the session starts the PKCE flow.
 3. Rust opens the browser and listens on the loopback port.
 4. The frontend checks the returned state and exchanges the code.
-5. The session builds the API client and starts the Web Playback SDK.
-6. The SDK reports ready and hands over Cassette's device ID.
-7. Playback commands are sent to that device.
-8. SDK events update the snapshot the interface renders.
+5. The session builds the catalog and the SDK-backed playback engine, then restores the Spotify session.
+6. After authorization, the session starts the engine. The SDK adapter receives and retains its device ID internally.
+7. Screens send transport and catalogue playback requests through `PlaybackEngine`.
+8. The engine publishes normalized device, track and position state for the interface to render.
 
 ## Who owns what
 
@@ -60,7 +60,7 @@ Everything that talks to Spotify is under `src/lib/spotify`:
 | Client ID | Local app settings | Yes |
 | Access token | Spotify auth module | No, it expires |
 | Refresh token | Rust secure storage | Yes |
-| Track and playback state | Playback provider | No |
+| Track and playback state | Active playback engine snapshot | No |
 | Reel animation | CSS and SVG | No |
 
 ## Where the lines are

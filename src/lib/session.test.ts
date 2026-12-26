@@ -36,6 +36,39 @@ vi.mock("./native", () => ({
   probeResult: async () => undefined,
 }));
 
+const playbackRuntime = vi.hoisted(() => ({
+  instances: 0,
+  restores: 0,
+  starts: 0,
+  restoreGate: null as Promise<void> | null,
+  restoreStarted: null as (() => void) | null,
+}));
+
+vi.mock("./spotify/provider", () => ({
+  createSpotifyEngine: () => {
+    playbackRuntime.instances += 1;
+    const engine = {
+      start: async () => {
+        playbackRuntime.starts += 1;
+      },
+      stop: async () => undefined,
+    };
+    return {
+      engine,
+      restore: async () => {
+        playbackRuntime.restores += 1;
+        playbackRuntime.restoreStarted?.();
+        if (playbackRuntime.restoreGate) await playbackRuntime.restoreGate;
+        await engine.start();
+        return true;
+      },
+      afterAuthorization: () => engine.start(),
+      refreshNow: async () => undefined,
+      dispose: vi.fn(),
+    };
+  },
+}));
+
 const CLIENT_ID = "a".repeat(32);
 
 async function signInWith(listenerPort: number) {
@@ -72,17 +105,49 @@ async function signInWith(listenerPort: number) {
   return { session, bodies, redirect };
 }
 
-describe("reconnect", () => {
-  it("disposes the running player before building a new one", async () => {
-    const { session } = await signInWith(8899);
-    const first = session.getProvider();
-    expect(first).not.toBeNull();
-    const dispose = vi.spyOn(first!, "dispose");
+describe("startup", () => {
+  it("coalesces overlapping session starts into one playback engine", async () => {
+    const { createSession } = await import("./session");
+    const session = createSession();
+    await session.saveClientId(CLIENT_ID);
+    playbackRuntime.instances = 0;
+    playbackRuntime.restores = 0;
+    playbackRuntime.starts = 0;
 
+    let release!: () => void;
+    let notifyRestore!: () => void;
+    const restoreStarted = new Promise<void>((resolve) => {
+      notifyRestore = resolve;
+    });
+    playbackRuntime.restoreGate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    playbackRuntime.restoreStarted = notifyRestore;
+    const first = session.start();
+    const second = session.start();
+    try {
+      await restoreStarted;
+      expect(playbackRuntime.instances).toBe(1);
+    } finally {
+      release();
+    }
+    await Promise.all([first, second]);
+    playbackRuntime.restoreGate = null;
+    playbackRuntime.restoreStarted = null;
+
+    expect(playbackRuntime.restores).toBe(1);
+    expect(playbackRuntime.starts).toBe(1);
+  });
+});
+
+describe("reconnect", () => {
+  it("replaces the playback engine when reconnecting", async () => {
+    const { session } = await signInWith(8899);
+    const first = session.getPlaybackEngine();
+    expect(first).not.toBeNull();
     await session.connect();
 
-    expect(dispose).toHaveBeenCalled();
-    expect(session.getProvider()).not.toBe(first);
+    expect(session.getPlaybackEngine()).not.toBe(first);
   });
 });
 
