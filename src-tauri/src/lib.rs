@@ -14,6 +14,7 @@
 
 mod secure;
 mod soloist;
+mod soloist_runtime;
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -34,61 +35,6 @@ const CALLBACK_PATH: &str = "/callback";
 #[derive(Default)]
 struct Loopback {
     cancel: Mutex<Option<Arc<AtomicBool>>>,
-}
-
-#[derive(Default)]
-struct SoloistState {
-    snapshot: Mutex<serde_json::Value>,
-}
-
-fn soloist_snapshot(connection: &str, message: Option<&str>) -> serde_json::Value {
-    let mut snapshot = serde_json::json!({
-        "connection": connection,
-        "activeDevice": null,
-        "pending": false,
-        "playing": false,
-        "track": null,
-        "positionMs": 0,
-        "durationMs": 0,
-        "volume": 1.0,
-        "shuffle": false,
-        "repeat": "off"
-    });
-    if let Some(message) = message {
-        snapshot["message"] = serde_json::json!(message);
-    }
-    snapshot
-}
-
-fn publish_soloist_state(
-    app: &tauri::AppHandle,
-    state: &SoloistState,
-    snapshot: serde_json::Value,
-) -> Result<(), String> {
-    let mut current = state
-        .snapshot
-        .lock()
-        .map_err(|_| "Cassette could not update Soloist connection state.".to_string())?;
-    *current = snapshot.clone();
-    app.emit("soloist://state", snapshot)
-        .map_err(|e| format!("Cassette could not publish Soloist connection state: {e}"))
-}
-
-fn soloist_startup_snapshot(app: &tauri::AppHandle) -> serde_json::Value {
-    match secure::soloist_key_read(app) {
-        Ok(Some(_)) => match app.path().app_data_dir() {
-            Ok(app_data_dir) => match soloist::resolve_executable(None, &app_data_dir) {
-                Ok(_) => soloist_snapshot("signed-out", None),
-                Err(message) => soloist_snapshot("error", Some(&message)),
-            },
-            Err(error) => soloist_snapshot(
-                "error",
-                Some(&format!("Cassette could not locate its app data folder: {error}")),
-            ),
-        },
-        Ok(None) => soloist_snapshot("error", Some("Soloist key not configured")),
-        Err(message) => soloist_snapshot("error", Some(&message)),
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -118,33 +64,50 @@ fn secure_clear(app: tauri::AppHandle) -> Result<(), String> {
 #[tauri::command]
 fn soloist_key_set(
     app: tauri::AppHandle,
-    state: tauri::State<'_, SoloistState>,
+    supervisor: tauri::State<'_, soloist_runtime::Supervisor>,
     value: String,
 ) -> Result<(), String> {
     secure::soloist_key_write(&app, &value)?;
-    publish_soloist_state(&app, &state, soloist_startup_snapshot(&app))
+    supervisor.start(app);
+    Ok(())
 }
 
 #[tauri::command]
 fn soloist_key_clear(
     app: tauri::AppHandle,
-    state: tauri::State<'_, SoloistState>,
+    supervisor: tauri::State<'_, soloist_runtime::Supervisor>,
 ) -> Result<(), String> {
+    supervisor.shutdown();
     secure::soloist_key_clear(&app)?;
-    publish_soloist_state(
-        &app,
-        &state,
-        soloist_snapshot("error", Some("Soloist key not configured")),
-    )
+    supervisor.set_error_state(&app, "Soloist key not configured");
+    Ok(())
 }
 
 #[tauri::command]
-fn soloist_get_state(state: tauri::State<'_, SoloistState>) -> Result<serde_json::Value, String> {
-    state
-        .snapshot
-        .lock()
-        .map(|snapshot| snapshot.clone())
-        .map_err(|_| "Cassette could not read Soloist connection state.".to_string())
+fn soloist_get_state(
+    supervisor: tauri::State<'_, soloist_runtime::Supervisor>,
+) -> Result<serde_json::Value, String> {
+    supervisor.get_snapshot()
+}
+
+/// Send one validated Soloist WebSocket operation through the native connection.
+#[tauri::command]
+fn soloist_send(
+    supervisor: tauri::State<'_, soloist_runtime::Supervisor>,
+    operation: serde_json::Value,
+) -> Result<(), String> {
+    supervisor.send(operation)
+}
+
+#[tauri::command]
+fn soloist_executable_path_set(
+    app: tauri::AppHandle,
+    supervisor: tauri::State<'_, soloist_runtime::Supervisor>,
+    path: Option<String>,
+) -> Result<(), String> {
+    soloist::save_configured_executable_path(&app, path.as_deref())?;
+    supervisor.start(app);
+    Ok(())
 }
 
 #[tauri::command]
@@ -156,8 +119,13 @@ fn soloist_resolve_executable(
         .path()
         .app_data_dir()
         .map_err(|e| format!("Cassette could not locate its app data folder: {e}"))?;
-    let configured = configured_path.as_deref().map(std::path::Path::new);
-    soloist::resolve_executable(configured, &app_data_dir)
+    let configured = match configured_path
+        .filter(|path| !path.trim().is_empty())
+    {
+        Some(path) => Some(std::path::PathBuf::from(path)),
+        None => soloist::read_configured_executable_path(&app)?,
+    };
+    soloist::resolve_executable(configured.as_deref(), &app_data_dir)
         .map(|path| path.to_string_lossy().into_owned())
 }
 
@@ -439,14 +407,10 @@ fn probe_result(app: tauri::AppHandle, payload: String) -> Result<(), String> {
 pub fn run() {
     let builder = tauri::Builder::default()
         .manage(Loopback::default())
-        .manage(SoloistState::default())
+        .manage(soloist_runtime::Supervisor::default())
         .setup(|app| {
-            let snapshot = soloist_startup_snapshot(app.handle());
-            let state = app.state::<SoloistState>();
-            if let Ok(mut current) = state.snapshot.lock() {
-                *current = snapshot.clone();
-            }
-            app.emit("soloist://state", snapshot)?;
+            app.state::<soloist_runtime::Supervisor>()
+                .start(app.handle().clone());
             Ok(())
         })
         .plugin(tauri_plugin_process::init());
@@ -463,16 +427,26 @@ pub fn run() {
             secure_clear,
             soloist_key_set,
             soloist_key_clear,
-            soloist_resolve_executable,
             soloist_get_state,
+            soloist_send,
+            soloist_executable_path_set,
+            soloist_resolve_executable,
             open_external,
             oauth_start,
             oauth_cancel,
             probe_target,
             probe_result,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Cassette");
+        .build(tauri::generate_context!())
+        .expect("error while building Cassette");
+
+    app.run(|app_handle, event| {
+        if let tauri::RunEvent::Exit = event {
+            app_handle
+                .state::<soloist_runtime::Supervisor>()
+                .shutdown();
+        }
+    });
 }
 
 #[cfg(test)]
