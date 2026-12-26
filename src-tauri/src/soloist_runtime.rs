@@ -41,11 +41,7 @@ impl Supervisor {
         self.kill_child();
 
         let inner = Arc::clone(&self.inner);
-        publish(
-            &app,
-            &inner,
-            snapshot("connecting", None),
-        );
+        publish(&app, &inner, snapshot("connecting", None));
 
         thread::spawn(move || {
             if let Err(error) = supervise(app.clone(), Arc::clone(&inner), generation) {
@@ -110,7 +106,9 @@ impl Supervisor {
             "deactivate",
         ];
         if !ALLOWED.contains(&command) {
-            return Err(format!("Cassette does not allow the Soloist command '{command}'."));
+            return Err(format!(
+                "Cassette does not allow the Soloist command '{command}'."
+            ));
         }
 
         let writer = self
@@ -132,7 +130,9 @@ impl Supervisor {
             command,
             "get_auth_state" | "get_state" | "get_queue"
         ));
-        app.emit("soloist://state", value.clone())
+        let current = value.clone();
+        drop(value);
+        app.emit("soloist://state", current)
             .map_err(|error| format!("Cassette could not publish Soloist command state: {error}"))
     }
 
@@ -146,8 +146,7 @@ impl Supervisor {
 }
 
 fn is_current(inner: &Inner, generation: u64) -> bool {
-    !inner.stopping.load(Ordering::SeqCst)
-        && inner.generation.load(Ordering::SeqCst) == generation
+    !inner.stopping.load(Ordering::SeqCst) && inner.generation.load(Ordering::SeqCst) == generation
 }
 
 fn snapshot(connection: &str, message: Option<&str>) -> Value {
@@ -252,10 +251,7 @@ fn supervise(app: AppHandle, inner: Arc<Inner>, generation: u64) -> Result<(), S
         .map_err(|error| format!("Cassette could not locate its app data folder: {error}"))?;
 
     let configured_path = crate::soloist::read_configured_executable_path(&app)?;
-    let executable = crate::soloist::resolve_executable(
-        configured_path.as_deref(),
-        &app_data_dir,
-    )?;
+    let executable = crate::soloist::resolve_executable(configured_path.as_deref(), &app_data_dir)?;
 
     let mut restarts = 0;
     loop {
@@ -304,7 +300,7 @@ fn supervise(app: AppHandle, inner: Arc<Inner>, generation: u64) -> Result<(), S
         }
 
         let exit_code = take_child_exit(&inner, generation)?.flatten();
-        kill_child(&inner);
+        kill_child_for(&inner, generation);
         if exit_code == Some(10) {
             return Err(
                 "This Soloist build has expired. Download the current Windows x64 build from Spotify."
@@ -458,20 +454,26 @@ fn wait_for_endpoint(
         if !is_current(inner, generation) {
             return Err("Soloist startup was cancelled.".to_string());
         }
-        if let Some(code) = take_child_exit(inner, generation)?.flatten() {
-            return Err(if code == 10 {
-                "This Soloist build has expired. Download the current Windows x64 build from Spotify."
-                    .to_string()
-            } else {
-                format!("Soloist exited before its WebSocket API became available (exit code {code}).")
+        if let Some(exit_code) = take_child_exit(inner, generation)? {
+            return Err(match exit_code {
+                Some(10) => {
+                    "This Soloist build has expired. Download the current Windows x64 build from Spotify."
+                        .to_string()
+                }
+                Some(code) => format!(
+                    "Soloist exited before its WebSocket API became available (exit code {code})."
+                ),
+                None => "Soloist exited before its WebSocket API became available.".to_string(),
             });
         }
 
         if address_file.is_file() && port_file.is_file() {
-            let address = std::fs::read_to_string(&address_file)
-                .map_err(|error| format!("Cassette could not read Soloist's ws.addr file: {error}"))?;
-            let port = std::fs::read_to_string(&port_file)
-                .map_err(|error| format!("Cassette could not read Soloist's ws.port file: {error}"))?;
+            let address = std::fs::read_to_string(&address_file).map_err(|error| {
+                format!("Cassette could not read Soloist's ws.addr file: {error}")
+            })?;
+            let port = std::fs::read_to_string(&port_file).map_err(|error| {
+                format!("Cassette could not read Soloist's ws.port file: {error}")
+            })?;
             let ip: IpAddr = address
                 .trim()
                 .parse()
@@ -486,7 +488,9 @@ fn wait_for_endpoint(
                 .parse()
                 .map_err(|_| "Soloist wrote an invalid WebSocket port.".to_string())?;
             if port == 0 {
-                return Err("Soloist wrote port 0 instead of its assigned WebSocket port.".to_string());
+                return Err(
+                    "Soloist wrote port 0 instead of its assigned WebSocket port.".to_string(),
+                );
             }
             return Ok(SocketAddr::new(ip, port));
         }
@@ -497,15 +501,15 @@ fn wait_for_endpoint(
     Err("Soloist did not publish ws.addr and ws.port before the startup timeout.".to_string())
 }
 
-fn connect_and_validate(
-    endpoint: SocketAddr,
-) -> Result<(TcpStream, Arc<WsWriter>, Value), String> {
+fn connect_and_validate(endpoint: SocketAddr) -> Result<(TcpStream, Arc<WsWriter>, Value), String> {
     if !endpoint.ip().is_loopback() {
         return Err("Cassette refused a non-loopback Soloist endpoint.".to_string());
     }
 
-    let mut stream = TcpStream::connect_timeout(&endpoint, Duration::from_secs(3))
-        .map_err(|error| format!("Cassette could not connect to Soloist's local WebSocket: {error}"))?;
+    let mut stream =
+        TcpStream::connect_timeout(&endpoint, Duration::from_secs(3)).map_err(|error| {
+            format!("Cassette could not connect to Soloist's local WebSocket: {error}")
+        })?;
     stream
         .set_nodelay(true)
         .map_err(|error| format!("Cassette could not configure the Soloist socket: {error}"))?;
@@ -516,16 +520,16 @@ fn connect_and_validate(
     let mut nonce = [0u8; 16];
     fill_random(&mut nonce)?;
     let websocket_key = base64_encode(&nonce);
-    let expected_accept = base64_encode(&sha1(format!(
-        "{websocket_key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
-    ).as_bytes()));
+    let expected_accept = base64_encode(&sha1(
+        format!("{websocket_key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11").as_bytes(),
+    ));
 
     let request = format!(
         "GET / HTTP/1.1\r\nHost: {endpoint}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {websocket_key}\r\nSec-WebSocket-Version: 13\r\n\r\n"
     );
-    stream
-        .write_all(request.as_bytes())
-        .map_err(|error| format!("Cassette could not begin the Soloist WebSocket handshake: {error}"))?;
+    stream.write_all(request.as_bytes()).map_err(|error| {
+        format!("Cassette could not begin the Soloist WebSocket handshake: {error}")
+    })?;
 
     let response = read_http_headers(&mut stream)?;
     let mut lines = response.split("\r\n");
@@ -588,9 +592,9 @@ fn read_http_headers(stream: &mut TcpStream) -> Result<String, String> {
     let mut tail = [0u8; 4];
     loop {
         let mut byte = [0u8; 1];
-        stream
-            .read_exact(&mut byte)
-            .map_err(|error| format!("Cassette could not complete the WebSocket handshake: {error}"))?;
+        stream.read_exact(&mut byte).map_err(|error| {
+            format!("Cassette could not complete the WebSocket handshake: {error}")
+        })?;
         bytes.push(byte[0]);
         tail.rotate_left(1);
         tail[3] = byte[0];
@@ -627,7 +631,8 @@ impl WsWriter {
 
 fn write_client_frame(stream: &mut TcpStream, opcode: u8, payload: &[u8]) -> std::io::Result<()> {
     let mut mask = [0u8; 4];
-    fill_random(&mut mask).map_err(|_| std::io::Error::from(std::io::ErrorKind::Other))?;
+    fill_random(&mut mask)
+        .map_err(|_| std::io::Error::other("failed to generate WebSocket masking key"))?;
     let mut frame = Vec::with_capacity(payload.len() + 14);
     frame.push(0x80 | (opcode & 0x0f));
 
@@ -644,14 +649,16 @@ fn write_client_frame(stream: &mut TcpStream, opcode: u8, payload: &[u8]) -> std
     }
 
     frame.extend_from_slice(&mask);
-    frame.extend(payload.iter().enumerate().map(|(index, byte)| *byte ^ mask[index % 4]));
+    frame.extend(
+        payload
+            .iter()
+            .enumerate()
+            .map(|(index, byte)| *byte ^ mask[index % 4]),
+    );
     stream.write_all(&frame)
 }
 
-fn read_message(
-    stream: &mut TcpStream,
-    writer: &WsWriter,
-) -> Result<Option<String>, String> {
+fn read_message(stream: &mut TcpStream, writer: &WsWriter) -> Result<Option<String>, String> {
     let mut message: Option<Vec<u8>> = None;
 
     loop {
@@ -667,7 +674,9 @@ fn read_message(
 
         if length == 126 {
             let mut extended = [0u8; 2];
-            stream.read_exact(&mut extended).map_err(|error| error.to_string())?;
+            stream
+                .read_exact(&mut extended)
+                .map_err(|error| error.to_string())?;
             length = u16::from_be_bytes(extended) as u64;
         } else if length == 127 {
             let mut extended = [0u8; 8];
@@ -676,12 +685,16 @@ fn read_message(
         }
 
         if length > MAX_FRAME_SIZE as u64 {
-            return Err("Soloist sent a WebSocket frame larger than the allowed limit.".to_string());
+            return Err(
+                "Soloist sent a WebSocket frame larger than the allowed limit.".to_string(),
+            );
         }
 
         let mut mask = [0u8; 4];
         if masked {
-            stream.read_exact(&mut mask).map_err(|error| error.to_string())?;
+            stream
+                .read_exact(&mut mask)
+                .map_err(|error| error.to_string())?;
         }
         let mut payload = vec![0u8; length as usize];
         stream
@@ -711,7 +724,9 @@ fn read_message(
         }
 
         if message.as_ref().is_some_and(|value| value.len() > MAX_FRAME_SIZE) {
-            return Err("Soloist sent a WebSocket message larger than the allowed limit.".to_string());
+            return Err(
+                "Soloist sent a WebSocket message larger than the allowed limit.".to_string(),
+            );
         }
 
         if fin {
@@ -755,9 +770,9 @@ fn apply_event(snapshot: &mut Value, event: &Value) -> bool {
         }
         Some("track_changed") => {
             snapshot["track"] = track_from_entity(&event["item"]);
-            snapshot["durationMs"] = json!(
-                snapshot["track"]["durationMs"].as_u64().unwrap_or(0)
-            );
+            snapshot["durationMs"] =
+                json!(snapshot["track"]["durationMs"].as_u64().unwrap_or(0));
+            snapshot["pending"] = json!(false);
             true
         }
         Some("playback_changed") => {
@@ -777,6 +792,7 @@ fn apply_event(snapshot: &mut Value, event: &Value) -> bool {
         Some("volume_changed") => {
             if let Some(volume) = event["volume"].as_f64() {
                 snapshot["volume"] = json!((volume / 100.0).clamp(0.0, 1.0));
+                snapshot["pending"] = json!(false);
                 true
             } else {
                 false
@@ -837,9 +853,7 @@ fn apply_playback_state(snapshot: &mut Value, event: &Value) {
         }
     }
     snapshot["track"] = track_from_entity(&event["item"]);
-    snapshot["durationMs"] = json!(
-        snapshot["track"]["durationMs"].as_u64().unwrap_or(0)
-    );
+    snapshot["durationMs"] = json!(snapshot["track"]["durationMs"].as_u64().unwrap_or(0));
     snapshot["pending"] = json!(false);
     apply_options(snapshot, &event["options"]);
 }
@@ -858,10 +872,7 @@ fn apply_options(snapshot: &mut Value, options: &Value) {
 
 fn snapshot_from_auth(event: &Value) -> Value {
     let logged_in = event["logged_in"].as_bool().unwrap_or(false);
-    let mut value = snapshot(
-        if logged_in { "ready" } else { "signed-out" },
-        None,
-    );
+    let mut value = snapshot(if logged_in { "ready" } else { "signed-out" }, None);
     if event["is_active"].as_bool().unwrap_or(false) {
         let name = event["device_name"].as_str().unwrap_or(DEVICE_NAME);
         value["activeDevice"] = json!({ "name": name, "isLocal": true });
@@ -907,12 +918,7 @@ fn track_from_entity(entity: &Value) -> Value {
         .and_then(|images| {
             images
                 .iter()
-                .find(|image| {
-                    matches!(
-                        image["size"].as_str(),
-                        Some("large" | "xlarge")
-                    )
-                })
+                .find(|image| matches!(image["size"].as_str(), Some("large" | "xlarge")))
                 .or_else(|| images.first())
         })
         .and_then(|image| image["url"].as_str());
@@ -972,8 +978,7 @@ fn fill_random(bytes: &mut [u8]) -> Result<(), String> {
 }
 
 fn base64_encode(bytes: &[u8]) -> String {
-    const TABLE: &[u8; 64] =
-        b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut output = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for chunk in bytes.chunks(3) {
         let a = chunk[0];
@@ -1016,11 +1021,9 @@ fn sha1(input: &[u8]) -> [u8; 20] {
             words[index] = u32::from_be_bytes([word[0], word[1], word[2], word[3]]);
         }
         for index in 16..80 {
-            words[index] = (words[index - 3]
-                ^ words[index - 8]
-                ^ words[index - 14]
-                ^ words[index - 16])
-                .rotate_left(1);
+            words[index] =
+                (words[index - 3] ^ words[index - 8] ^ words[index - 14] ^ words[index - 16])
+                    .rotate_left(1);
         }
 
         let (mut a, mut b, mut c, mut d, mut e) = (h0, h1, h2, h3, h4);
