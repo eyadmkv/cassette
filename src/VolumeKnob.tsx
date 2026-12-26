@@ -1,18 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { angleOf, clamp01, dragValue, knobAngle, stepValue } from "./lib/knob";
+import { angleOf, clamp01, dragValue, knobAngle, readoutVisible, stepValue } from "./lib/knob";
 
 /**
- * A volume knob, because a deck has a wheel and not a slider.
+ * The volume wheel, as one of the deck's round controls.
  *
- * Dragging measures the change of angle from where the drag started, so the knob never
- * jumps to the pointer. Arrow keys step it, Home and End take it to the ends. It reports
- * every change through `onChange` (the caller throttles the network) and the value the
- * gesture ended on through `onCommit`, so the last position always lands.
+ * It is drawn in the deck's own coordinates so it can sit on the control strip, sized
+ * with the parts around it. Dragging measures the change of angle from where the drag
+ * started, so the wheel never jumps to the pointer. Arrow keys step it, Home and End
+ * take it to the ends. The number appears while it is being turned and fades a moment
+ * later, so the strip stays quiet. Every change goes out through `onChange` (the caller
+ * throttles the network) and the value the gesture ended on through `onCommit`.
  */
 
-const SIZE = 76;
+const SIZE = 40;
 const CENTER = SIZE / 2;
-const FACE = 26;
+const FACE = 13.5;
 const LIMIT = 135;
 
 const point = (angle: number, radius: number): [number, number] => {
@@ -40,14 +42,29 @@ export function VolumeKnob({
 }) {
   const face = useRef<SVGSVGElement | null>(null);
   const drag = useRef<{ angle: number; value: number } | null>(null);
+  const hide = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [shown, setShown] = useState(clamp01(value));
   const [turning, setTurning] = useState(false);
+  const [changedAt, setChangedAt] = useState(0);
+  const [clock, setClock] = useState(0);
 
-  // The snapshot only moves once Spotify has accepted the change, so the knob keeps
-  // its own position while it is being turned and follows the deck when it is not.
   useEffect(() => {
     if (!drag.current) setShown(clamp01(value));
   }, [value]);
+
+  useEffect(
+    () => () => {
+      if (hide.current) clearTimeout(hide.current);
+    },
+    [],
+  );
+
+  const wake = () => {
+    setChangedAt(Date.now());
+    setClock(Date.now());
+    if (hide.current) clearTimeout(hide.current);
+    hide.current = setTimeout(() => setClock(Date.now()), 1_300);
+  };
 
   const angleAt = useCallback((clientX: number, clientY: number): number | null => {
     const node = face.current;
@@ -64,6 +81,7 @@ export function VolumeKnob({
     event.currentTarget.setPointerCapture?.(event.pointerId);
     drag.current = { angle: at, value: shown };
     setTurning(true);
+    wake();
   };
 
   const move = (event: React.PointerEvent<SVGSVGElement>) => {
@@ -76,6 +94,7 @@ export function VolumeKnob({
     if (next === current.value) return;
     setShown(next);
     onChange(next);
+    wake();
   };
 
   const end = (event: React.PointerEvent<SVGSVGElement>) => {
@@ -87,6 +106,7 @@ export function VolumeKnob({
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
     onCommit(current.value);
+    wake();
   };
 
   const key = (event: React.KeyboardEvent<SVGSVGElement>) => {
@@ -102,15 +122,19 @@ export function VolumeKnob({
     setShown(next);
     onChange(next);
     onCommit(next);
+    wake();
   };
 
   const angle = knobAngle(shown);
   const percent = Math.round(shown * 100);
+  const reading = readoutVisible(turning, changedAt, Math.max(clock, changedAt));
 
   return (
     <svg
       ref={face}
       className={turning ? "knob turning" : "knob"}
+      width={SIZE}
+      height={SIZE}
       viewBox={`0 0 ${SIZE} ${SIZE}`}
       role="slider"
       tabIndex={disabled ? -1 : 0}
@@ -132,25 +156,30 @@ export function VolumeKnob({
           <stop offset="1" stopColor="#aeb4b9" />
         </radialGradient>
       </defs>
-      <path className="knob-track" d={arcPath(-LIMIT, LIMIT, 30)} />
-      {percent > 0 && <path className="knob-fill" d={arcPath(-LIMIT, angle, 30)} />}
+      <path className="knob-track" d={arcPath(-LIMIT, LIMIT, 16)} />
+      {percent > 0 && <path className="knob-fill" d={arcPath(-LIMIT, angle, 16)} />}
       {[-135, -90, -45, 0, 45, 90, 135].map((tick) => {
-        const [x1, y1] = point(tick, 34);
-        const [x2, y2] = point(tick, 37);
+        const [x1, y1] = point(tick, 18);
+        const [x2, y2] = point(tick, 19.4);
         return <line key={tick} className="knob-tick" x1={x1} y1={y1} x2={x2} y2={y2} />;
       })}
       <circle className="knob-face" cx={CENTER} cy={CENTER} r={FACE} fill="url(#knob-metal)" />
       <circle className="knob-edge" cx={CENTER} cy={CENTER} r={FACE} />
       <line
         className="knob-pointer"
-        x1={point(angle, 18)[0]}
-        y1={point(angle, 18)[1]}
-        x2={point(angle, 25)[0]}
-        y2={point(angle, 25)[1]}
+        x1={point(angle, 8)[0]}
+        y1={point(angle, 8)[1]}
+        x2={point(angle, 12)[0]}
+        y2={point(angle, 12)[1]}
       />
-      <text className="knob-readout" x={CENTER} y={CENTER + 4} textAnchor="middle">
-        {percent}
-      </text>
+      {reading && (
+        <g className="knob-readout-group">
+          <rect x={CENTER - 10} y={CENTER - 6} width="20" height="12" rx="2" />
+          <text className="knob-readout" x={CENTER} y={CENTER + 3} textAnchor="middle">
+            {percent}
+          </text>
+        </g>
+      )}
     </svg>
   );
 }

@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { angleDelta, angleOf, clamp01, dragValue, knobAngle, stepValue, KNOB_SWEEP } from "./knob";
+import {
+  angleDelta,
+  angleOf,
+  clamp01,
+  dragValue,
+  knobAngle,
+  readoutVisible,
+  stepValue,
+  KNOB_SWEEP,
+} from "./knob";
 
 describe("a rotary control", () => {
   it("puts straight up at zero degrees and right at ninety", () => {
@@ -45,6 +54,13 @@ describe("a rotary control", () => {
     expect(knobAngle(0.5)).toBeCloseTo(0);
     expect(knobAngle(0)).toBeCloseTo(-135);
     expect(knobAngle(1)).toBeCloseTo(135);
+  });
+
+  it("shows the number while turning and settles back afterwards", () => {
+    expect(readoutVisible(true, 0, 1_000)).toBe(true);
+    expect(readoutVisible(false, 0, 1_000)).toBe(false);
+    expect(readoutVisible(false, 1_000, 1_500)).toBe(true);
+    expect(readoutVisible(false, 1_000, 2_400)).toBe(false);
   });
 
   it("steps with the keyboard and stops at the ends", () => {

@@ -35,3 +35,21 @@ export function knobAngle(value: number): number {
 export function stepValue(value: number, steps: number, step = 0.05): number {
   return clamp01(value + steps * step);
 }
+
+/** How long the number stays up after the last change. */
+export const READOUT_HOLD_MS = 1_200;
+
+/**
+ * The strip stays quiet: the number shows while the knob is being turned and for a
+ * moment after, then the dial speaks for itself again.
+ */
+export function readoutVisible(
+  turning: boolean,
+  changedAt: number,
+  now: number,
+  holdMs = READOUT_HOLD_MS,
+): boolean {
+  if (turning) return true;
+  if (changedAt <= 0) return false;
+  return now - changedAt <= holdMs;
+}

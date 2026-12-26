@@ -263,6 +263,8 @@ export default function App() {
           {
             "--color-accent": palette.accent,
             "--color-accent-hover": palette.accentDeep,
+            "--color-accent-deep": palette.accentDeep,
+            "--color-accent-ondark": palette.onDark,
             "--on-accent": palette.onAccent,
           } as React.CSSProperties
         }
@@ -273,6 +275,14 @@ export default function App() {
             progress={duration ? Math.min(position / duration, 1) : 0}
             playing={playing}
             palette={palette}
+            volume={
+              <VolumeKnob
+                value={snapshot.volume}
+                disabled={!ready}
+                onChange={volume.push}
+                onCommit={volume.flush}
+              />
+            }
           />
         </div>
 
@@ -347,22 +357,6 @@ export default function App() {
           >
             {snapshot.repeat === "one" ? "Repeat 1" : snapshot.repeat === "all" ? "Repeat all" : "Repeat"}
           </button>
-        </div>
-
-        <div className="state">
-          <div>
-            <p className="now-title">{track ? track.title : "Nothing playing"}</p>
-            <p>{track ? `${track.artist} — ${track.album}` : "Put a tape in to start."}</p>
-          </div>
-          <div className="volume">
-            <span className="volume-label">Volume</span>
-            <VolumeKnob
-              value={snapshot.volume}
-              disabled={!ready}
-              onChange={volume.push}
-              onCommit={volume.flush}
-            />
-          </div>
         </div>
       </section>
     );

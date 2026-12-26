@@ -46,11 +46,13 @@ export function Cassette({
   progress,
   playing,
   palette,
+  volume,
 }: {
   track: Track | null;
   progress: number;
   playing: boolean;
   palette: Palette;
+  volume?: React.ReactNode;
 }) {
   const title = track?.title ?? "Nothing playing";
   const artist = track?.artist ?? "Blank tape";
@@ -125,9 +127,13 @@ export function Cassette({
 
       <path d="M128 370L150 298Q153 290 162 290H438Q447 290 450 298L472 370Z" fill="#2b2f35" stroke="#0e1012" />
       <path d="M166 344H434" stroke="#4a362b" strokeWidth="3" />
-      {[[186, 9], [226, 6], [374, 6], [414, 9]].map(([x, r]) => <circle key={x} cx={x} cy="332" r={r} fill="#0e1012" stroke="#737a82" />)}
+      {[[186, 9], [226, 6], [374, 6]].map(([x, r]) => <circle key={x} cx={x} cy="332" r={r} fill="#0e1012" stroke="#737a82" />)}
       <rect x="264" y="342" width="72" height="26" rx="3" fill="#292c29" />
       <rect x="283" y="347" width="34" height="14" rx="2" fill="url(#metal)" />
+
+      {/* The volume wheel sits on the control strip as one of its round controls. */}
+      <g transform="translate(394 312)">{volume}</g>
+      <text className="deck-print-light" x="414" y="359" textAnchor="middle">VOL</text>
 
       <Screw x={21} y={21} /><Screw x={579} y={21} /><Screw x={21} y={353} /><Screw x={579} y={353} /><Screw x={300} y={308} />
     </svg>

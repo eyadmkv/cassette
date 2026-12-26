@@ -15,6 +15,8 @@ export type Palette = {
   shellTint: string;
   /** What reads on top of the accent: white on a dark one, ink on a light one. */
   onAccent: string;
+  /** The same hue, moved until it reads on the deck's dark control strip. */
+  onDark: string;
 };
 
 export const DEFAULT_PALETTE: Palette = {
@@ -22,10 +24,25 @@ export const DEFAULT_PALETTE: Palette = {
   accentDeep: "#7d1f14",
   shellTint: "#41464d",
   onAccent: "#ffffff",
+  onDark: "#e0604a",
 };
 
 const INK = "#15171a";
 const PAPER = "#ffffff";
+
+/** The label paper the accent is printed on, and the floor it has to clear there. */
+export const LABEL_PAPER = "#f7f8f8";
+export const DECK_STRIP = "#2b2f35";
+export const ACCENT_MIN_CONTRAST = 3;
+
+export function hexToRgb(hex: string): Rgb {
+  const value = hex.replace("#", "");
+  return [
+    Number.parseInt(value.slice(0, 2), 16),
+    Number.parseInt(value.slice(2, 4), 16),
+    Number.parseInt(value.slice(4, 6), 16),
+  ];
+}
 
 export type Rgb = [number, number, number];
 
@@ -103,6 +120,33 @@ export function inkOn(background: string): string {
   return contrast(background, PAPER) >= contrast(background, INK) ? PAPER : INK;
 }
 
+/**
+ * Keep the cover's hue, but never let it print so faint that it stops being a line.
+ * The lightness comes down until the accent clears the floor on the paper it is drawn
+ * on, so a pale sleeve gives a deep accent instead of an invisible one.
+ */
+export function accentOn(
+  hex: string,
+  background: string,
+  floor = ACCENT_MIN_CONTRAST,
+  inkFloor = 4.5,
+): string {
+  const [hue, saturation, start] = rgbToHsl(hexToRgb(hex));
+  const fits = (colour: string) =>
+    contrast(colour, background) >= floor && contrast(colour, inkOn(colour)) >= inkFloor;
+  // On a dark surface the hue has to come up, on a light one it has to go down.
+  const step = luminance(background) < 0.35 ? 0.02 : -0.02;
+  let lightness = start;
+  let candidate = hex;
+  for (let guard = 0; guard < 60 && !fits(candidate); guard += 1) {
+    const next = lightness + step;
+    if (next <= 0.06 || next >= 0.98) break;
+    lightness = next;
+    candidate = hslToHex(hue, saturation, lightness);
+  }
+  return candidate;
+}
+
 /** Grey enough, or light enough, to say nothing about the cover's colour. */
 const isColour = (saturation: number, lightness: number): boolean =>
   saturation >= 0.18 && lightness >= 0.08 && lightness <= 0.94;
@@ -151,11 +195,13 @@ export function paletteFromSamples(samples: Rgb[]): Palette {
   const dominant = dominantHue(samples);
   if (!dominant) return DEFAULT_PALETTE;
   const saturation = Math.min(0.85, Math.max(0.42, dominant.saturation));
-  const accent = hslToHex(dominant.hue, saturation, 0.54);
+  const base = hslToHex(dominant.hue, saturation, 0.54);
+  const accent = accentOn(base, LABEL_PAPER);
   return {
     accent,
     accentDeep: hslToHex(dominant.hue, saturation * 0.8, 0.3),
     shellTint: hslToHex(dominant.hue, Math.min(0.16, saturation * 0.2), 0.27),
     onAccent: inkOn(accent),
+    onDark: accentOn(base, DECK_STRIP, ACCENT_MIN_CONTRAST, 0),
   };
 }
