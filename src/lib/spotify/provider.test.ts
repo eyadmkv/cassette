@@ -50,7 +50,7 @@ describe("SDK state mapping", () => {
       artworkUrl: "large",
       durationMs: 180_000,
     });
-    expect(mapped.progressMs).toBe(30_000);
+    expect(mapped.positionMs).toBe(30_000);
   });
 
   it("has no track before playback starts", () => {
