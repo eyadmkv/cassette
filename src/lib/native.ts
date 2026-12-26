@@ -109,3 +109,9 @@ export function onSoloistState(
 ): Promise<UnlistenFn> {
   return listen<SoloistStatePayload>("soloist://state", (event) => handler(event.payload));
 }
+
+/** Ask the native client so MusicBrainz receives Cassette's real User-Agent. */
+export async function findCoverArtSpine(title: string, artist: string): Promise<string | null> {
+  if (!isTauri()) return null;
+  return invoke<string | null>("find_cover_art_spine", { title, artist });
+}

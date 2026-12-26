@@ -252,8 +252,13 @@ dependencies = [
 name = "cassette"
 version = "0.2.1"
 dependencies = [
+ "reqwest",
+ "serde_json",
  "tauri",
  "tauri-build",
+ "tauri-plugin-process",
+ "tauri-plugin-updater",
+ "tokio",
 ]
 
 [[package]]
