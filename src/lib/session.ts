@@ -27,7 +27,6 @@ import {
   oauthCancel,
   oauthStart,
   onOauthCallback,
-  onOauthCancelled,
   onOauthError,
   openExternal,
   secureClear,
@@ -171,12 +170,6 @@ export function createSession() {
         clearAttempt();
         detachListeners();
         setAuth({ phase: "error", message });
-      }),
-      onOauthCancelled(() => {
-        if (generation !== listenerGeneration) return;
-        clearAttempt();
-        detachListeners();
-        setAuth({ phase: "signed-out", message: undefined });
       }),
     ]);
 
