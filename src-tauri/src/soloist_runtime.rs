@@ -150,11 +150,10 @@ impl Supervisor {
 
         if let Err(error) = writer.send_text(&operation.to_string()) {
             if expects_result {
-                let mut value = self
-                    .inner
-                    .snapshot
-                    .lock()
-                    .map_err(|_| "Cassette could not reset Soloist command state.".to_string())?;
+                let mut value =
+                    self.inner.snapshot.lock().map_err(|_| {
+                        "Cassette could not reset Soloist command state.".to_string()
+                    })?;
                 value["pending"] = json!(false);
                 let current = value.clone();
                 drop(value);
