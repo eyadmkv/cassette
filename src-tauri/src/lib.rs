@@ -120,9 +120,7 @@ fn soloist_resolve_executable(
         .path()
         .app_data_dir()
         .map_err(|e| format!("Cassette could not locate its app data folder: {e}"))?;
-    let configured = match configured_path
-        .filter(|path| !path.trim().is_empty())
-    {
+    let configured = match configured_path.filter(|path| !path.trim().is_empty()) {
         Some(path) => Some(std::path::PathBuf::from(path)),
         None => soloist::read_configured_executable_path(&app)?,
     };
@@ -443,9 +441,7 @@ pub fn run() {
 
     app.run(|app_handle, event| {
         if let tauri::RunEvent::Exit = event {
-            app_handle
-                .state::<soloist_runtime::Supervisor>()
-                .shutdown();
+            app_handle.state::<soloist_runtime::Supervisor>().shutdown();
         }
     });
 }
