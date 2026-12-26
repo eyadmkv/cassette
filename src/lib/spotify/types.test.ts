@@ -116,3 +116,17 @@ describe("images and pages", () => {
     expect(unwrapEntry(null)).toBeNull();
   });
 });
+
+describe("resource ids and playback uris", () => {
+  it("keeps the bare id for URLs and the uri for the player", () => {
+    const album = toAlbum({ id: "abc", uri: "spotify:album:abc", name: "Late" });
+    expect(album?.id).toBe("abc");
+    expect(album?.uri).toBe("spotify:album:abc");
+  });
+
+  it("derives the id when only a uri is given", () => {
+    const artist = toArtist({ uri: "spotify:artist:xyz", name: "Quiet Engines" });
+    expect(artist?.id).toBe("xyz");
+    expect(artist?.uri).toBe("spotify:artist:xyz");
+  });
+});

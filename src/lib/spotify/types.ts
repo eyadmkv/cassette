@@ -38,6 +38,10 @@ export type Playlist = {
 
 export type Page<T> = { items: T[]; total: number; offset: number };
 
+/** "spotify:album:abc" -> "abc". Spotify returns both forms; either can be used. */
+const bareId = (value: string | undefined): string | undefined =>
+  value ? value.split(":").pop() : undefined;
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
 
@@ -66,6 +70,8 @@ const namesOf = (value: unknown): string =>
 
 export function toTrack(raw: unknown, fallbackAlbum?: unknown): Track | null {
   if (!isRecord(raw)) return null;
+  // `id` is what goes in a URL and `uri` is what goes to the player. Spotify
+  // returns both; collapsing them makes every detail request use a URI.
   const id = text(raw.uri) ?? text(raw.id);
   const title = text(raw.name);
   if (!id || !title) return null;
@@ -85,13 +91,14 @@ export function toTrack(raw: unknown, fallbackAlbum?: unknown): Track | null {
 
 export function toAlbum(raw: unknown): Album | null {
   if (!isRecord(raw)) return null;
-  const id = text(raw.uri) ?? text(raw.id);
+  const id = text(raw.id) ?? bareId(text(raw.uri));
+  const uri = text(raw.uri) ?? (id ? `spotify:album:${id}` : undefined);
   const name = text(raw.name);
-  if (!id || !name) return null;
+  if (!id || !uri || !name) return null;
   const precision = text(raw.release_date_precision);
   return {
     id,
-    uri: id,
+    uri,
     name,
     artists: namesOf(raw.artists) || "Unknown artist",
     albumType: text(raw.album_type),
@@ -105,12 +112,13 @@ export function toAlbum(raw: unknown): Album | null {
 
 export function toArtist(raw: unknown): Artist | null {
   if (!isRecord(raw)) return null;
-  const id = text(raw.uri) ?? text(raw.id);
+  const id = text(raw.id) ?? bareId(text(raw.uri));
+  const uri = text(raw.uri) ?? (id ? `spotify:artist:${id}` : undefined);
   const name = text(raw.name);
-  if (!id || !name) return null;
+  if (!id || !uri || !name) return null;
   return {
     id,
-    uri: id,
+    uri,
     name,
     image: bestImage(raw.images),
     popularity: num(raw.popularity),
@@ -120,14 +128,15 @@ export function toArtist(raw: unknown): Artist | null {
 
 export function toPlaylist(raw: unknown): Playlist | null {
   if (!isRecord(raw)) return null;
-  const id = text(raw.uri) ?? text(raw.id);
+  const id = text(raw.id) ?? bareId(text(raw.uri));
+  const uri = text(raw.uri) ?? (id ? `spotify:playlist:${id}` : undefined);
   const name = text(raw.name);
-  if (!id || !name) return null;
+  if (!id || !uri || !name) return null;
   const owner = isRecord(raw.owner) ? text(raw.owner.display_name) ?? text(raw.owner.id) : undefined;
   const counts = isRecord(raw.tracks) ? raw.tracks : isRecord(raw.items) ? raw.items : undefined;
   return {
     id,
-    uri: id,
+    uri,
     name,
     owner,
     description: text(raw.description),
