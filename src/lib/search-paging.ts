@@ -34,3 +34,12 @@ export function mergePage<T extends { id: string }>(state: PageState<T>, page: P
     done: state.done || page.items.length === 0 || state.items.length + fresh.length >= page.total,
   };
 }
+
+/**
+ * True when a response belongs to a request the user has already moved away from.
+ * The component takes the request id before it calls Spotify and drops the answer
+ * if the id has moved on, which is what stops a slow page from being appended to
+ * results for a query the user has left.
+ */
+export const isStale = (requestId: number, latestRequestId: number): boolean =>
+  requestId !== latestRequestId;
