@@ -1,0 +1,1023 @@
+use std::io::{Read, Write};
+use std::net::{IpAddr, SocketAddr, TcpStream};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use serde_json::{json, Value};
+use tauri::{AppHandle, Emitter, Manager};
+
+const DEVICE_NAME: &str = "Cassette";
+const STARTUP_TIMEOUT: Duration = Duration::from_secs(20);
+const RESTART_LIMIT: usize = 3;
+const MAX_FRAME_SIZE: usize = 2 * 1024 * 1024;
+
+#[derive(Default)]
+pub struct Supervisor {
+    inner: Arc<Inner>,
+}
+
+#[derive(Default)]
+struct Inner {
+    snapshot: Mutex<Value>,
+    writer: Mutex<Option<Arc<WsWriter>>>,
+    child: Mutex<Option<Child>>,
+    generation: AtomicU64,
+    stopping: AtomicBool,
+}
+
+struct WsWriter {
+    stream: Mutex<TcpStream>,
+}
+
+impl Supervisor {
+    pub fn start(&self, app: AppHandle) {
+        let generation = self.inner.generation.fetch_add(1, Ordering::SeqCst) + 1;
+        self.inner.stopping.store(false, Ordering::SeqCst);
+        self.clear_writer();
+        self.kill_child();
+
+        let inner = Arc::clone(&self.inner);
+        publish(
+            &app,
+            &inner,
+            snapshot("connecting", None),
+        );
+
+        thread::spawn(move || {
+            if let Err(error) = supervise(app.clone(), Arc::clone(&inner), generation) {
+                if is_current(&inner, generation) {
+                    publish(&app, &inner, snapshot("error", Some(&error)));
+                }
+            }
+            if is_current(&inner, generation) {
+                inner.stopping.store(true, Ordering::SeqCst);
+                clear_writer(&inner);
+                kill_child(&inner);
+            }
+        });
+    }
+
+    pub fn shutdown(&self) {
+        self.inner.generation.fetch_add(1, Ordering::SeqCst);
+        self.inner.stopping.store(true, Ordering::SeqCst);
+        self.clear_writer();
+        self.kill_child();
+    }
+
+    pub fn get_snapshot(&self) -> Result<Value, String> {
+        self.inner
+            .snapshot
+            .lock()
+            .map(|value| value.clone())
+            .map_err(|_| "Cassette could not read Soloist connection state.".to_string())
+    }
+
+    pub fn send(&self, operation: Value) -> Result<(), String> {
+        let object = operation
+            .as_object()
+            .ok_or_else(|| "A Soloist operation must be a JSON object.".to_string())?;
+        if object.get("type").and_then(Value::as_str) != Some("command") {
+            return Err("A Soloist operation must have type 'command'.".to_string());
+        }
+
+        let command = object
+            .get("command")
+            .and_then(Value::as_str)
+            .ok_or_else(|| "A Soloist operation must include a command name.".to_string())?;
+        const ALLOWED: &[&str] = &[
+            "get_auth_state",
+            "get_state",
+            "get_queue",
+            "play",
+            "pause",
+            "skip_next",
+            "skip_prev",
+            "seek",
+            "set_volume",
+            "set_shuffle",
+            "set_repeat_context",
+            "set_repeat_track",
+            "add_to_queue",
+            "activate",
+            "deactivate",
+        ];
+        if !ALLOWED.contains(&command) {
+            return Err(format!("Cassette does not allow the Soloist command '{command}'."));
+        }
+
+        let writer = self
+            .inner
+            .writer
+            .lock()
+            .map_err(|_| "Cassette could not access the Soloist connection.".to_string())?
+            .clone()
+            .ok_or_else(|| "Soloist is not connected.".to_string())?;
+
+        writer.send_text(&operation.to_string())
+    }
+
+    fn clear_writer(&self) {
+        clear_writer(&self.inner);
+    }
+
+    fn kill_child(&self) {
+        kill_child(&self.inner);
+    }
+}
+
+fn is_current(inner: &Inner, generation: u64) -> bool {
+    !inner.stopping.load(Ordering::SeqCst)
+        && inner.generation.load(Ordering::SeqCst) == generation
+}
+
+fn snapshot(connection: &str, message: Option<&str>) -> Value {
+    let mut value = json!({
+        "connection": connection,
+        "activeDevice": null,
+        "pending": false,
+        "playing": false,
+        "track": null,
+        "positionMs": 0,
+        "durationMs": 0,
+        "volume": 1.0,
+        "shuffle": false,
+        "repeat": "off"
+    });
+    if let Some(message) = message {
+        value["message"] = json!(message);
+    }
+    value
+}
+
+fn publish(app: &AppHandle, inner: &Inner, value: Value) {
+    if let Ok(mut current) = inner.snapshot.lock() {
+        *current = value.clone();
+    }
+    let _ = app.emit("soloist://state", value);
+}
+
+fn clear_writer(inner: &Inner) {
+    if let Ok(mut writer) = inner.writer.lock() {
+        *writer = None;
+    }
+}
+
+fn kill_child(inner: &Inner) {
+    let Ok(mut slot) = inner.child.lock() else {
+        return;
+    };
+    if let Some(mut child) = slot.take() {
+        if child.try_wait().ok().flatten().is_none() {
+            let _ = child.kill();
+        }
+        let _ = child.wait();
+    }
+}
+
+fn take_child_exit(inner: &Inner) -> Result<Option<Option<i32>>, String> {
+    let mut slot = inner
+        .child
+        .lock()
+        .map_err(|_| "Cassette could not inspect the Soloist process.".to_string())?;
+    let Some(child) = slot.as_mut() else {
+        return Ok(None);
+    };
+    match child
+        .try_wait()
+        .map_err(|error| format!("Cassette could not monitor Soloist: {error}"))?
+    {
+        Some(status) => {
+            let code = status.code();
+            slot.take();
+            Ok(Some(code))
+        }
+        None => Ok(None),
+    }
+}
+
+fn supervise(app: AppHandle, inner: Arc<Inner>, generation: u64) -> Result<(), String> {
+    let key = crate::secure::soloist_key_read(&app)?
+        .ok_or_else(|| "Soloist key not configured".to_string())?;
+    let app_data_dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|error| format!("Cassette could not locate its app data folder: {error}"))?;
+
+    let configured_path = crate::soloist::read_configured_executable_path(&app)?;
+    let executable = crate::soloist::resolve_executable(
+        configured_path.as_deref(),
+        &app_data_dir,
+    )?;
+
+    let mut restarts = 0;
+    loop {
+        if !is_current(&inner, generation) {
+            return Ok(());
+        }
+
+        publish(&app, &inner, snapshot("connecting", None));
+        let (mut reader, writer, auth_state) =
+            launch(&app_data_dir, &executable, &key, &inner, generation)?;
+
+        {
+            let mut current = inner
+                .writer
+                .lock()
+                .map_err(|_| "Cassette could not manage the Soloist connection.".to_string())?;
+            *current = Some(Arc::clone(&writer));
+        }
+
+        let mut current_snapshot = snapshot_from_auth(&auth_state);
+        publish(&app, &inner, current_snapshot.clone());
+
+        let disconnect_reason = loop {
+            if !is_current(&inner, generation) {
+                return Ok(());
+            }
+
+            match read_message(&mut reader, &writer) {
+                Ok(Some(message)) => {
+                    let event: Value = serde_json::from_str(&message).map_err(|_| {
+                        "Soloist sent a WebSocket message that was not valid JSON.".to_string()
+                    })?;
+                    if apply_event(&mut current_snapshot, &event) {
+                        publish(&app, &inner, current_snapshot.clone());
+                    }
+                }
+                Ok(None) => break "Soloist closed its WebSocket connection.".to_string(),
+                Err(error) => break format!("Soloist WebSocket disconnected: {error}"),
+            }
+        };
+
+        clear_writer(&inner);
+        if !is_current(&inner, generation) {
+            kill_child(&inner);
+            return Ok(());
+        }
+
+        let exit_code = take_child_exit(&inner)?.flatten();
+        kill_child(&inner);
+        if exit_code == Some(10) {
+            return Err(
+                "This Soloist build has expired. Download the current Windows x64 build from Spotify."
+                    .to_string(),
+            );
+        }
+
+        restarts += 1;
+        if restarts > RESTART_LIMIT {
+            return Err(format!(
+                "{disconnect_reason} Cassette tried to restart Soloist {RESTART_LIMIT} times."
+            ));
+        }
+
+        publish(
+            &app,
+            &inner,
+            snapshot(
+                "connecting",
+                Some("Soloist disconnected. Cassette is trying to restart it."),
+            ),
+        );
+        let delay = Duration::from_secs((restarts * 2) as u64);
+        let deadline = Instant::now() + delay;
+        while Instant::now() < deadline {
+            if !is_current(&inner, generation) {
+                return Ok(());
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+    }
+}
+
+fn launch(
+    app_data_dir: &Path,
+    executable: &Path,
+    key: &str,
+    inner: &Inner,
+    generation: u64,
+) -> Result<(TcpStream, Arc<WsWriter>, Value), String> {
+    let soloist_root = app_data_dir.join("soloist");
+    let data_dir = soloist_root.join("data");
+    let cache_dir = soloist_root.join("cache");
+    std::fs::create_dir_all(&data_dir)
+        .map_err(|error| format!("Cassette could not create Soloist's data folder: {error}"))?;
+    std::fs::create_dir_all(&cache_dir)
+        .map_err(|error| format!("Cassette could not create Soloist's cache folder: {error}"))?;
+
+    for name in ["ws.addr", "ws.port"] {
+        let path = data_dir.join(name);
+        match std::fs::remove_file(path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                return Err(format!(
+                    "Cassette could not clear Soloist's previous endpoint file: {error}"
+                ));
+            }
+        }
+    }
+
+    provision_api_key(executable, &data_dir, key)?;
+
+    if !is_current(inner, generation) {
+        return Err("Soloist startup was cancelled.".to_string());
+    }
+
+    let child = Command::new(executable)
+        .arg("--device-name")
+        .arg(DEVICE_NAME)
+        .arg("--data-dir")
+        .arg(&data_dir)
+        .arg("--cache-dir")
+        .arg(&cache_dir)
+        .arg("--ws")
+        .arg("127.0.0.1:0")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|error| format!("Cassette could not start Soloist: {error}"))?;
+
+    {
+        let mut slot = inner
+            .child
+            .lock()
+            .map_err(|_| "Cassette could not manage the Soloist process.".to_string())?;
+        *slot = Some(child);
+    }
+
+    let endpoint = wait_for_endpoint(&data_dir, inner, generation)?;
+    let (reader, writer, first_event) = connect_and_validate(endpoint)?;
+    validate_auth_state(&first_event)?;
+    Ok((reader, writer, first_event))
+}
+
+fn provision_api_key(executable: &Path, data_dir: &Path, key: &str) -> Result<(), String> {
+    let mut child = Command::new(executable)
+        .arg("setup-api-key")
+        .arg("--data-dir")
+        .arg(data_dir)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|error| format!("Cassette could not run Soloist key provisioning: {error}"))?;
+
+    let write_result = (|| {
+        let mut stdin = child
+            .stdin
+            .take()
+            .ok_or_else(|| "Cassette could not open Soloist's provisioning input.".to_string())?;
+        stdin
+            .write_all(key.as_bytes())
+            .and_then(|_| stdin.write_all(b"\n"))
+            .map_err(|error| format!("Cassette could not send the key to Soloist: {error}"))
+    })();
+
+    if let Err(error) = write_result {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(error);
+    }
+
+    let output = child
+        .wait_with_output()
+        .map_err(|error| format!("Cassette could not finish Soloist key provisioning: {error}"))?;
+    if !output.status.success() {
+        let details = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        let details = details.replace(key, "[redacted]");
+        let reason = if details.is_empty() {
+            format!("exit code {:?}", output.status.code())
+        } else {
+            details
+        };
+        return Err(format!("Soloist API-key provisioning failed: {reason}"));
+    }
+    Ok(())
+}
+
+fn wait_for_endpoint(
+    data_dir: &Path,
+    inner: &Inner,
+    generation: u64,
+) -> Result<SocketAddr, String> {
+    let address_file = data_dir.join("ws.addr");
+    let port_file = data_dir.join("ws.port");
+    let deadline = Instant::now() + STARTUP_TIMEOUT;
+
+    while Instant::now() < deadline {
+        if !is_current(inner, generation) {
+            return Err("Soloist startup was cancelled.".to_string());
+        }
+        if let Some(code) = take_child_exit(inner)?.flatten() {
+            return Err(if code == 10 {
+                "This Soloist build has expired. Download the current Windows x64 build from Spotify."
+                    .to_string()
+            } else {
+                format!("Soloist exited before its WebSocket API became available (exit code {code}).")
+            });
+        }
+
+        if address_file.is_file() && port_file.is_file() {
+            let address = std::fs::read_to_string(&address_file)
+                .map_err(|error| format!("Cassette could not read Soloist's ws.addr file: {error}"))?;
+            let port = std::fs::read_to_string(&port_file)
+                .map_err(|error| format!("Cassette could not read Soloist's ws.port file: {error}"))?;
+            let ip: IpAddr = address
+                .trim()
+                .parse()
+                .map_err(|_| "Soloist wrote an invalid WebSocket address.".to_string())?;
+            if !ip.is_loopback() {
+                return Err(format!(
+                    "Cassette rejected Soloist's WebSocket address because it is not loopback: {ip}."
+                ));
+            }
+            let port: u16 = port
+                .trim()
+                .parse()
+                .map_err(|_| "Soloist wrote an invalid WebSocket port.".to_string())?;
+            if port == 0 {
+                return Err("Soloist wrote port 0 instead of its assigned WebSocket port.".to_string());
+            }
+            return Ok(SocketAddr::new(ip, port));
+        }
+
+        thread::sleep(Duration::from_millis(100));
+    }
+
+    Err("Soloist did not publish ws.addr and ws.port before the startup timeout.".to_string())
+}
+
+fn connect_and_validate(
+    endpoint: SocketAddr,
+) -> Result<(TcpStream, Arc<WsWriter>, Value), String> {
+    if !endpoint.ip().is_loopback() {
+        return Err("Cassette refused a non-loopback Soloist endpoint.".to_string());
+    }
+
+    let mut stream = TcpStream::connect_timeout(&endpoint, Duration::from_secs(3))
+        .map_err(|error| format!("Cassette could not connect to Soloist's local WebSocket: {error}"))?;
+    stream
+        .set_nodelay(true)
+        .map_err(|error| format!("Cassette could not configure the Soloist socket: {error}"))?;
+
+    let mut nonce = [0u8; 16];
+    fill_random(&mut nonce)?;
+    let websocket_key = base64_encode(&nonce);
+    let expected_accept = base64_encode(&sha1(format!(
+        "{websocket_key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+    ).as_bytes()));
+
+    let request = format!(
+        "GET / HTTP/1.1\r\nHost: {endpoint}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {websocket_key}\r\nSec-WebSocket-Version: 13\r\n\r\n"
+    );
+    stream
+        .write_all(request.as_bytes())
+        .map_err(|error| format!("Cassette could not begin the Soloist WebSocket handshake: {error}"))?;
+
+    let response = read_http_headers(&mut stream)?;
+    let mut lines = response.split("\r\n");
+    let status = lines.next().unwrap_or_default();
+    if !status.contains(" 101 ") {
+        return Err(format!(
+            "The service at Soloist's discovered endpoint did not accept a WebSocket upgrade ({status})."
+        ));
+    }
+
+    let accept = lines.find_map(|line| {
+        let (name, value) = line.split_once(':')?;
+        if name.eq_ignore_ascii_case("sec-websocket-accept") {
+            Some(value.trim())
+        } else {
+            None
+        }
+    });
+    if accept != Some(expected_accept.as_str()) {
+        return Err(
+            "The service at Soloist's discovered endpoint returned an invalid WebSocket handshake."
+                .to_string(),
+        );
+    }
+
+    let writer_stream = stream
+        .try_clone()
+        .map_err(|error| format!("Cassette could not retain the Soloist WebSocket: {error}"))?;
+    let writer = Arc::new(WsWriter {
+        stream: Mutex::new(writer_stream),
+    });
+
+    let first_message = read_message(&mut stream, &writer)?
+        .ok_or_else(|| "Soloist closed the socket before sending auth_state.".to_string())?;
+    let first_event: Value = serde_json::from_str(&first_message)
+        .map_err(|_| "The service at Soloist's endpoint did not send valid JSON.".to_string())?;
+
+    Ok((stream, writer, first_event))
+}
+
+fn validate_auth_state(event: &Value) -> Result<(), String> {
+    if event.get("type").and_then(Value::as_str) != Some("auth_state")
+        || event.get("logged_in").and_then(Value::as_bool).is_none()
+        || event.get("is_active").and_then(Value::as_bool).is_none()
+        || event.get("device_name").and_then(Value::as_str).is_none()
+    {
+        return Err(
+            "The service at Soloist's endpoint did not identify itself with a valid auth_state event."
+                .to_string(),
+        );
+    }
+    Ok(())
+}
+
+fn read_http_headers(stream: &mut TcpStream) -> Result<String, String> {
+    let mut bytes = Vec::with_capacity(1024);
+    let mut tail = [0u8; 4];
+    loop {
+        let mut byte = [0u8; 1];
+        stream
+            .read_exact(&mut byte)
+            .map_err(|error| format!("Cassette could not complete the WebSocket handshake: {error}"))?;
+        bytes.push(byte[0]);
+        tail.rotate_left(1);
+        tail[3] = byte[0];
+        if tail == *b"\r\n\r\n" {
+            break;
+        }
+        if bytes.len() > 8192 {
+            return Err("Soloist's WebSocket handshake response was too large.".to_string());
+        }
+    }
+    String::from_utf8(bytes)
+        .map_err(|_| "Soloist's WebSocket handshake response was not valid text.".to_string())
+}
+
+impl WsWriter {
+    fn send_text(&self, text: &str) -> Result<(), String> {
+        let mut stream = self
+            .stream
+            .lock()
+            .map_err(|_| "Cassette could not write to the Soloist socket.".to_string())?;
+        write_client_frame(&mut stream, 0x1, text.as_bytes())
+            .map_err(|error| format!("Cassette could not send a Soloist command: {error}"))
+    }
+
+    fn send_control(&self, opcode: u8, payload: &[u8]) -> Result<(), String> {
+        let mut stream = self
+            .stream
+            .lock()
+            .map_err(|_| "Cassette could not write to the Soloist socket.".to_string())?;
+        write_client_frame(&mut stream, opcode, payload)
+            .map_err(|error| format!("Cassette could not respond to Soloist: {error}"))
+    }
+}
+
+fn write_client_frame(stream: &mut TcpStream, opcode: u8, payload: &[u8]) -> std::io::Result<()> {
+    let mut mask = [0u8; 4];
+    fill_random(&mut mask).map_err(std::io::Error::other)?;
+    let mut frame = Vec::with_capacity(payload.len() + 14);
+    frame.push(0x80 | (opcode & 0x0f));
+
+    match payload.len() {
+        length @ 0..=125 => frame.push(0x80 | length as u8),
+        length @ 126..=65535 => {
+            frame.push(0x80 | 126);
+            frame.extend_from_slice(&(length as u16).to_be_bytes());
+        }
+        length => {
+            frame.push(0x80 | 127);
+            frame.extend_from_slice(&(length as u64).to_be_bytes());
+        }
+    }
+
+    frame.extend_from_slice(&mask);
+    frame.extend(payload.iter().enumerate().map(|(index, byte)| byte ^ mask[index % 4]));
+    stream.write_all(&frame)
+}
+
+fn read_message(
+    stream: &mut TcpStream,
+    writer: &WsWriter,
+) -> Result<Option<String>, String> {
+    let mut message = Vec::new();
+    let mut message_started = false;
+
+    loop {
+        let mut header = [0u8; 2];
+        stream
+            .read_exact(&mut header)
+            .map_err(|error| format!("socket read failed: {error}"))?;
+
+        let fin = header[0] & 0x80 != 0;
+        let opcode = header[0] & 0x0f;
+        let masked = header[1] & 0x80 != 0;
+        let mut length = (header[1] & 0x7f) as u64;
+
+        if length == 126 {
+            let mut extended = [0u8; 2];
+            stream.read_exact(&mut extended).map_err(|error| error.to_string())?;
+            length = u16::from_be_bytes(extended) as u64;
+        } else if length == 127 {
+            let mut extended = [0u8; 8];
+            stream.read_exact(&mut extended).map_err(|error| error.to_string())?;
+            length = u64::from_be_bytes(extended);
+        }
+
+        if length > MAX_FRAME_SIZE as u64 {
+            return Err("Soloist sent a WebSocket frame larger than the allowed limit.".to_string());
+        }
+
+        let mut mask = [0u8; 4];
+        if masked {
+            stream.read_exact(&mut mask).map_err(|error| error.to_string())?;
+        }
+        let mut payload = vec![0u8; length as usize];
+        stream
+            .read_exact(&mut payload)
+            .map_err(|error| format!("socket payload read failed: {error}"))?;
+        if masked {
+            for (index, byte) in payload.iter_mut().enumerate() {
+                *byte ^= mask[index % 4];
+            }
+        }
+
+        match opcode {
+            0x8 => return Ok(None),
+            0x9 => {
+                writer.send_control(0xA, &payload)?;
+                continue;
+            }
+            0xA => continue,
+            0x1 if !message_started => {
+                message = payload;
+                message_started = true;
+            }
+            0x0 if message_started => message.extend_from_slice(&payload),
+            _ => return Err("Soloist sent an unsupported WebSocket frame.".to_string()),
+        }
+
+        if message.len() > MAX_FRAME_SIZE {
+            return Err("Soloist sent a WebSocket message larger than the allowed limit.".to_string());
+        }
+
+        if fin {
+            return String::from_utf8(message)
+                .map(Some)
+                .map_err(|_| "Soloist sent a non-UTF-8 WebSocket message.".to_string());
+        }
+    }
+}
+
+fn apply_event(snapshot: &mut Value, event: &Value) -> bool {
+    match event.get("type").and_then(Value::as_str) {
+        Some("auth_state") => {
+            let logged_in = event["logged_in"].as_bool().unwrap_or(false);
+            let active = event["is_active"].as_bool().unwrap_or(false);
+            let device_name = event["device_name"].as_str().unwrap_or(DEVICE_NAME);
+            snapshot["connection"] = json!(if logged_in { "ready" } else { "signed-out" });
+            snapshot["activeDevice"] = if active {
+                json!({ "name": device_name, "isLocal": true })
+            } else {
+                Value::Null
+            };
+            if !logged_in {
+                snapshot["track"] = Value::Null;
+                snapshot["playing"] = json!(false);
+                snapshot["positionMs"] = json!(0);
+                snapshot["durationMs"] = json!(0);
+            }
+            if let Some(object) = snapshot.as_object_mut() {
+                object.remove("message");
+            }
+            true
+        }
+        Some("playback_state") => {
+            apply_playback_state(snapshot, event);
+            true
+        }
+        Some("track_changed") => {
+            snapshot["track"] = track_from_entity(&event["item"]);
+            snapshot["durationMs"] = snapshot["track"]["durationMs"].clone();
+            true
+        }
+        Some("playback_changed") => {
+            let status = event["status"].as_str().unwrap_or("idle");
+            snapshot["playing"] = json!(status == "playing" || status == "buffering");
+            true
+        }
+        Some("position_sync") => {
+            if let Some(position) = event["position"]["position_ms"].as_u64() {
+                snapshot["positionMs"] = json!(position);
+                true
+            } else {
+                false
+            }
+        }
+        Some("volume_changed") => {
+            if let Some(volume) = event["volume"].as_f64() {
+                snapshot["volume"] = json!((volume / 100.0).clamp(0.0, 1.0));
+                true
+            } else {
+                false
+            }
+        }
+        Some("device_changed") => {
+            let active = event["is_active"].as_bool().unwrap_or(false);
+            let device_name = event["device_name"].as_str().unwrap_or(DEVICE_NAME);
+            snapshot["activeDevice"] = if active {
+                json!({ "name": device_name, "isLocal": true })
+            } else {
+                Value::Null
+            };
+            true
+        }
+        Some("options_changed") => {
+            apply_options(snapshot, &event["options"]);
+            true
+        }
+        Some("error") => {
+            if let Some(message) = event["message"].as_str() {
+                snapshot["message"] = json!(message);
+                true
+            } else {
+                false
+            }
+        }
+        _ => false,
+    }
+}
+
+fn apply_playback_state(snapshot: &mut Value, event: &Value) {
+    let status = event["status"].as_str().unwrap_or("idle");
+    snapshot["playing"] = json!(status == "playing" || status == "buffering");
+    if let Some(position) = event["position"]["position_ms"].as_u64() {
+        snapshot["positionMs"] = json!(position);
+    }
+    if let Some(volume) = event["volume"].as_f64() {
+        snapshot["volume"] = json!((volume / 100.0).clamp(0.0, 1.0));
+    }
+    if let Some(active) = event["is_active"].as_bool() {
+        if active {
+            let name = snapshot["activeDevice"]["name"]
+                .as_str()
+                .unwrap_or(DEVICE_NAME);
+            snapshot["activeDevice"] = json!({ "name": name, "isLocal": true });
+        } else {
+            snapshot["activeDevice"] = Value::Null;
+        }
+    }
+    snapshot["track"] = track_from_entity(&event["item"]);
+    snapshot["durationMs"] = snapshot["track"]["durationMs"].clone();
+    apply_options(snapshot, &event["options"]);
+}
+
+fn apply_options(snapshot: &mut Value, options: &Value) {
+    if let Some(shuffle) = options["shuffle"].as_bool() {
+        snapshot["shuffle"] = json!(shuffle);
+    }
+    match options["repeat"].as_str() {
+        Some("context") => snapshot["repeat"] = json!("all"),
+        Some("track") => snapshot["repeat"] = json!("one"),
+        Some("off") => snapshot["repeat"] = json!("off"),
+        _ => {}
+    }
+}
+
+fn snapshot_from_auth(event: &Value) -> Value {
+    let logged_in = event["logged_in"].as_bool().unwrap_or(false);
+    let mut value = snapshot(
+        if logged_in { "ready" } else { "signed-out" },
+        None,
+    );
+    if event["is_active"].as_bool().unwrap_or(false) {
+        let name = event["device_name"].as_str().unwrap_or(DEVICE_NAME);
+        value["activeDevice"] = json!({ "name": name, "isLocal": true });
+    }
+    value
+}
+
+fn track_from_entity(entity: &Value) -> Value {
+    if !entity.is_object() || entity.as_object().is_some_and(|map| map.is_empty()) {
+        return Value::Null;
+    }
+
+    let name = entity["decorations"]["identity"]["name"]
+        .as_str()
+        .unwrap_or("Unknown track");
+    let id = entity["uri"].as_str().unwrap_or_default();
+    let duration = entity["decorations"]["playback"]["duration_ms"]
+        .as_u64()
+        .unwrap_or(0);
+
+    let artist = entity["creators"]
+        .as_array()
+        .map(|creators| {
+            creators
+                .iter()
+                .filter_map(|creator| {
+                    creator["entity"]["decorations"]["identity"]["name"]
+                        .as_str()
+                        .map(str::to_string)
+                })
+                .collect::<Vec<_>>()
+                .join(", ")
+        })
+        .unwrap_or_default();
+
+    let album_entity = &entity["decorations"]["parent"]["entity"];
+    let album = album_entity["decorations"]["identity"]["name"]
+        .as_str()
+        .unwrap_or_default();
+    let album_id = album_entity["uri"].as_str();
+    let artwork = entity["decorations"]["visual_identity"]["cover"]
+        .as_array()
+        .and_then(|images| {
+            images
+                .iter()
+                .find(|image| {
+                    matches!(
+                        image["size"].as_str(),
+                        Some("large" | "xlarge")
+                    )
+                })
+                .or_else(|| images.first())
+        })
+        .and_then(|image| image["url"].as_str());
+
+    let mut track = json!({
+        "id": id,
+        "title": name,
+        "artist": artist,
+        "album": album,
+        "durationMs": duration
+    });
+    if let Some(album_id) = album_id {
+        track["albumId"] = json!(album_id);
+    }
+    if let Some(artwork) = artwork {
+        track["artworkUrl"] = json!(artwork);
+    }
+    track
+}
+
+fn fill_random(bytes: &mut [u8]) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use std::ffi::c_void;
+        #[link(name = "bcrypt")]
+        extern "system" {
+            fn BCryptGenRandom(
+                algorithm: *mut c_void,
+                buffer: *mut u8,
+                buffer_size: u32,
+                flags: u32,
+            ) -> i32;
+        }
+        const BCRYPT_USE_SYSTEM_PREFERRED_RNG: u32 = 0x00000002;
+        let result = unsafe {
+            BCryptGenRandom(
+                std::ptr::null_mut(),
+                bytes.as_mut_ptr(),
+                bytes.len() as u32,
+                BCRYPT_USE_SYSTEM_PREFERRED_RNG,
+            )
+        };
+        if result < 0 {
+            return Err("Windows could not generate WebSocket handshake randomness.".to_string());
+        }
+        Ok(())
+    }
+
+    #[cfg(not(windows))]
+    {
+        let mut source = std::fs::File::open("/dev/urandom")
+            .map_err(|error| format!("Could not open the system random source: {error}"))?;
+        source
+            .read_exact(bytes)
+            .map_err(|error| format!("Could not read system randomness: {error}"))
+    }
+}
+
+fn base64_encode(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] =
+        b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut output = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let a = chunk[0];
+        let b = *chunk.get(1).unwrap_or(&0);
+        let c = *chunk.get(2).unwrap_or(&0);
+        output.push(TABLE[(a >> 2) as usize] as char);
+        output.push(TABLE[(((a & 0x03) << 4) | (b >> 4)) as usize] as char);
+        output.push(if chunk.len() > 1 {
+            TABLE[(((b & 0x0f) << 2) | (c >> 6)) as usize] as char
+        } else {
+            '='
+        });
+        output.push(if chunk.len() > 2 {
+            TABLE[(c & 0x3f) as usize] as char
+        } else {
+            '='
+        });
+    }
+    output
+}
+
+fn sha1(input: &[u8]) -> [u8; 20] {
+    let mut message = input.to_vec();
+    let bit_len = (message.len() as u64).wrapping_mul(8);
+    message.push(0x80);
+    while message.len() % 64 != 56 {
+        message.push(0);
+    }
+    message.extend_from_slice(&bit_len.to_be_bytes());
+
+    let mut h0 = 0x67452301u32;
+    let mut h1 = 0xEFCDAB89u32;
+    let mut h2 = 0x98BADCFEu32;
+    let mut h3 = 0x10325476u32;
+    let mut h4 = 0xC3D2E1F0u32;
+
+    for chunk in message.chunks_exact(64) {
+        let mut words = [0u32; 80];
+        for (index, word) in chunk.chunks_exact(4).enumerate() {
+            words[index] = u32::from_be_bytes([word[0], word[1], word[2], word[3]]);
+        }
+        for index in 16..80 {
+            words[index] = (words[index - 3]
+                ^ words[index - 8]
+                ^ words[index - 14]
+                ^ words[index - 16])
+                .rotate_left(1);
+        }
+
+        let (mut a, mut b, mut c, mut d, mut e) = (h0, h1, h2, h3, h4);
+        for (index, word) in words.iter().enumerate() {
+            let (function, constant) = match index {
+                0..=19 => ((b & c) | ((!b) & d), 0x5A827999),
+                20..=39 => (b ^ c ^ d, 0x6ED9EBA1),
+                40..=59 => ((b & c) | (b & d) | (c & d), 0x8F1BBCDC),
+                _ => (b ^ c ^ d, 0xCA62C1D6),
+            };
+            let next = a
+                .rotate_left(5)
+                .wrapping_add(function)
+                .wrapping_add(e)
+                .wrapping_add(constant)
+                .wrapping_add(*word);
+            e = d;
+            d = c;
+            c = b.rotate_left(30);
+            b = a;
+            a = next;
+        }
+
+        h0 = h0.wrapping_add(a);
+        h1 = h1.wrapping_add(b);
+        h2 = h2.wrapping_add(c);
+        h3 = h3.wrapping_add(d);
+        h4 = h4.wrapping_add(e);
+    }
+
+    let mut digest = [0u8; 20];
+    for (index, word) in [h0, h1, h2, h3, h4].iter().enumerate() {
+        digest[index * 4..index * 4 + 4].copy_from_slice(&word.to_be_bytes());
+    }
+    digest
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sha1_matches_the_websocket_example_digest() {
+        assert_eq!(
+            base64_encode(&sha1(
+                b"dGhlIHNhbXBsZSBub25jZQ==258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+            )),
+            "s3pPLMBiTxaQ9kYGzzhZRbK+xOo="
+        );
+    }
+
+    #[test]
+    fn base64_encodes_partial_chunks() {
+        assert_eq!(base64_encode(b"f"), "Zg==");
+        assert_eq!(base64_encode(b"fo"), "Zm8=");
+        assert_eq!(base64_encode(b"foo"), "Zm9v");
+    }
+
+    #[test]
+    fn auth_state_requires_all_identity_fields() {
+        let valid = json!({
+            "type": "auth_state",
+            "logged_in": false,
+            "is_active": false,
+            "device_name": "Cassette"
+        });
+        assert!(validate_auth_state(&valid).is_ok());
+        assert!(validate_auth_state(&json!({ "type": "playback_state" })).is_err());
+    }
+}
