@@ -1,9 +1,16 @@
 import type { Track } from "./lib/playback";
+import type { Palette } from "./lib/palette";
+import { titleFontSize } from "./lib/label-fit";
 
 const HUB = 30;
 const FULL = 74;
 // Tape area is proportional to time, so the radius follows a square root.
 const radius = (share: number) => Math.sqrt(HUB * HUB + share * (FULL * FULL - HUB * HUB));
+
+// The cover sits on the label, where a real one does. One art source: the deck's bar
+// has no second copy of it.
+const COVER = { x: 42, y: 32, size: 144 };
+const COLUMN = 202;
 
 function Reel({ x, share, period }: { x: number; share: number; period: number }) {
   const r = radius(share);
@@ -34,14 +41,24 @@ function Screw({ x, y }: { x: number; y: number }) {
   );
 }
 
-export function Cassette({ track, progress, playing }: { track: Track | null; progress: number; playing: boolean }) {
+export function Cassette({
+  track,
+  progress,
+  playing,
+  palette,
+}: {
+  track: Track | null;
+  progress: number;
+  playing: boolean;
+  palette: Palette;
+}) {
   const title = track?.title ?? "Nothing playing";
   const artist = track?.artist ?? "Blank tape";
   return (
     <svg className={playing ? "cassette playing" : "cassette"} viewBox="0 0 600 382" role="img" aria-label={`Cassette label: ${title}, ${artist}`}>
       <defs>
         <linearGradient id="shell" x1="0" y1="0" x2=".25" y2="1">
-          <stop offset="0" stopColor="#41464d" />
+          <stop offset="0" stopColor={palette.shellTint} />
           <stop offset="1" stopColor="#1c1f23" />
         </linearGradient>
         <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
@@ -49,6 +66,7 @@ export function Cassette({ track, progress, playing }: { track: Track | null; pr
           <stop offset="1" stopColor="#7b828a" />
         </linearGradient>
         <clipPath id="window"><rect x="150" y="182" width="300" height="64" rx="32" /></clipPath>
+        <clipPath id="cover"><rect x={COVER.x} y={COVER.y} width={COVER.size} height={COVER.size} rx="3" /></clipPath>
       </defs>
 
       <rect x="4" y="8" width="592" height="368" rx="18" fill="#0e1012" />
@@ -56,15 +74,41 @@ export function Cassette({ track, progress, playing }: { track: Track | null; pr
       <rect x="10" y="10" width="580" height="354" rx="13" fill="none" stroke="#ffffff" strokeOpacity=".16" />
 
       <rect x="34" y="28" width="532" height="250" rx="8" fill="#f7f8f8" />
-      <path d="M34 156H566V170H34Z" fill="#c8321f" />
-      <path d="M34 174H566V178H34Z" fill="#1d49b8" />
-      <path d="M62 112H538M62 142H538" stroke="#c5c9cc" />
-      <text className="deck-print" x="62" y="50">A</text>
-      <text className="deck-print" x="538" y="50" textAnchor="end">C-90 · TYPE I</text>
 
-      <foreignObject x="62" y="56" width="476" height="92">
+      <g clipPath="url(#cover)">
+        {track?.artworkUrl ? (
+          <image
+            href={track.artworkUrl}
+            x={COVER.x}
+            y={COVER.y}
+            width={COVER.size}
+            height={COVER.size}
+            preserveAspectRatio="xMidYMid slice"
+          />
+        ) : (
+          <rect x={COVER.x} y={COVER.y} width={COVER.size} height={COVER.size} fill="#d3d7da" />
+        )}
+      </g>
+      <rect
+        x={COVER.x}
+        y={COVER.y}
+        width={COVER.size}
+        height={COVER.size}
+        rx="3"
+        fill="none"
+        stroke="#0e1012"
+        strokeOpacity=".35"
+      />
+
+      <path d={`M${COLUMN} 156H566V170H${COLUMN}Z`} fill={palette.accentDeep} />
+      <path d={`M${COLUMN} 174H566V178H${COLUMN}Z`} fill={palette.accent} />
+
+      <text className="deck-print" x={COLUMN} y="52">A</text>
+      <text className="deck-print" x="538" y="52" textAnchor="end">C-90 · TYPE I</text>
+
+      <foreignObject x={COLUMN} y="60" width="344" height="92">
         <div className="label-text" key={track?.id ?? "blank"}>
-          <strong title={title}>{title}</strong>
+          <strong style={{ fontSize: titleFontSize(title) }}>{title}</strong>
           <span>{artist}</span>
         </div>
       </foreignObject>

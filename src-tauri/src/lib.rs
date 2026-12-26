@@ -307,8 +307,16 @@ fn probe_result(app: tauri::AppHandle, payload: String) -> Result<(), String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .manage(Loopback::default())
+        .plugin(tauri_plugin_process::init());
+
+    // The updater exists only on desktop, and its key is the one thing that must never
+    // be lost: an app that cannot verify a signature can never be updated again.
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+
+    builder
         .invoke_handler(tauri::generate_handler![
             secure_get,
             secure_set,

@@ -4,8 +4,14 @@ import { Browse } from "./Browse";
 import { Search } from "./Search";
 import { Settings } from "./Settings";
 import { Setup } from "./Setup";
+import { VolumeKnob } from "./VolumeKnob";
 import { createSession } from "./lib/session";
 import { formatTime } from "./lib/format";
+import { isTauri } from "./lib/native";
+import { paletteFromArtwork } from "./lib/artwork-color";
+import { DEFAULT_PALETTE, type Palette } from "./lib/palette";
+import { throttle } from "./lib/throttle";
+import { createUpdater, tauriBackend, type UpdateState } from "./lib/update";
 import type { AuthState } from "./lib/session";
 import type { PlaybackSnapshot } from "./lib/playback";
 import { emptySnapshot } from "./lib/playback";
@@ -40,7 +46,14 @@ export default function App() {
   const [notice, setNotice] = useState<string>("");
   const [draft, setDraft] = useState<number | null>(null);
   const [started, setStarted] = useState(false);
+  const [palette, setPalette] = useState<Palette>(DEFAULT_PALETTE);
+  const [update, setUpdate] = useState<UpdateState>({ phase: "idle" });
   const trackAnnouncement = useRef("");
+
+  const updater = useMemo(
+    () => createUpdater(tauriBackend, { onState: setUpdate }),
+    [],
+  );
 
   useEffect(() => session.subscribe(setAuth), [session]);
 
@@ -70,6 +83,31 @@ export default function App() {
     void session.start();
   }, [session, started]);
 
+  // Look for an update on launch and every few hours after that. The check never
+  // installs anything, and nothing restarts the app without being asked.
+  useEffect(() => {
+    if (!isTauri()) return;
+    updater.start();
+    return () => updater.stop();
+  }, [updater]);
+
+  // The cover on the label chooses the shell's colour, so the deck changes with the
+  // track. One art source: there is no second copy of it anywhere else.
+  const artworkUrl = snapshot.track?.artworkUrl;
+  useEffect(() => {
+    if (!artworkUrl) {
+      setPalette(DEFAULT_PALETTE);
+      return;
+    }
+    let live = true;
+    void paletteFromArtwork(artworkUrl).then((next) => {
+      if (live) setPalette(next ?? DEFAULT_PALETTE);
+    });
+    return () => {
+      live = false;
+    };
+  }, [artworkUrl]);
+
   const provider = session.getProvider()?.provider ?? null;
   const catalog = session.getCatalog();
   const ready = snapshot.connection === "ready";
@@ -83,6 +121,17 @@ export default function App() {
       setNotice(error instanceof Error ? error.message : "That did not work. Try again.");
     }
   }, []);
+
+  // A knob reports every pointer move. One command per move would spend a request per
+  // step of the drag, so the sends are spaced and the last position always lands.
+  const volume = useMemo(
+    () =>
+      throttle<number>((value) => {
+        void run(provider?.setVolume(value));
+      }, 150),
+    [provider, run],
+  );
+  useEffect(() => () => volume.cancel(), [volume]);
 
   const go = useCallback((next: Route) => {
     setRoute((current) => {
@@ -114,7 +163,7 @@ export default function App() {
       const target = event.target;
       const busy =
         target instanceof HTMLElement &&
-        target.closest("input, textarea, select, button, [contenteditable='true']");
+        target.closest("input, textarea, select, button, [contenteditable='true'], [role='slider']");
       if (busy) return;
       if (event.code === "Space") {
         event.preventDefault();
@@ -157,11 +206,15 @@ export default function App() {
       <Settings
         auth={auth}
         snapshot={snapshot}
+        update={update}
         onSaveClientId={(value) => session.saveClientId(value)}
         onConnect={() => void run(session.connect())}
         onCancel={() => void session.cancel()}
         onDisconnect={() => void run(session.disconnect())}
         onReset={() => void run(session.reset())}
+        onCheckUpdate={() => void updater.check()}
+        onInstallUpdate={() => void updater.install()}
+        onRestart={() => void updater.restart()}
       />
     );
   } else if (route.name === "search") {
@@ -203,12 +256,23 @@ export default function App() {
     );
   } else {
     screen = (
-      <section className="deck" aria-label="Cassette deck">
+      <section
+        className="deck"
+        aria-label="Cassette deck"
+        style={
+          {
+            "--color-accent": palette.accent,
+            "--color-accent-hover": palette.accentDeep,
+            "--on-accent": palette.onAccent,
+          } as React.CSSProperties
+        }
+      >
         <div className="well">
           <Cassette
             track={track}
             progress={duration ? Math.min(position / duration, 1) : 0}
             playing={playing}
+            palette={palette}
           />
         </div>
 
@@ -286,22 +350,19 @@ export default function App() {
         </div>
 
         <div className="state">
-          {track?.artworkUrl && <img src={track.artworkUrl} alt="" />}
           <div>
             <p className="now-title">{track ? track.title : "Nothing playing"}</p>
             <p>{track ? `${track.artist} — ${track.album}` : "Put a tape in to start."}</p>
           </div>
-          <label className="volume">
-            <span>Volume</span>
-            <input
-              type="range"
-              min={0}
-              max={100}
-              value={Math.round(snapshot.volume * 100)}
+          <div className="volume">
+            <span className="volume-label">Volume</span>
+            <VolumeKnob
+              value={snapshot.volume}
               disabled={!ready}
-              onChange={(event) => void run(provider?.setVolume(Number(event.target.value) / 100))}
+              onChange={volume.push}
+              onCommit={volume.flush}
             />
-          </label>
+          </div>
         </div>
       </section>
     );

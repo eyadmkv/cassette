@@ -46,7 +46,22 @@ jobs:
         working-directory: src-tauri
         run: cargo test --all
 
+      # An unsigned bundle cannot be offered as an update, and an app that shipped
+      # without a signature could never be updated again. Stop before building rather
+      # than producing one that looks finished.
+      - name: Check the updater signing key is set
+        shell: pwsh
+        env:
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:KEY)) {
+            throw "TAURI_SIGNING_PRIVATE_KEY is not set, so the installer cannot be signed for the updater and nothing was built."
+          }
+
       - name: Build the installer
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npm run tauri build
 
       - name: List what was produced
@@ -105,6 +120,33 @@ jobs:
           "source commit: ${{ github.sha }}" | Out-File -Append -FilePath $env:GITHUB_STEP_SUMMARY
           "source tree:   $tree" | Out-File -Append -FilePath $env:GITHUB_STEP_SUMMARY
           $entries | ForEach-Object { "$($_.file) — $($_.bytes) bytes — sha256 $($_.sha256)" } | Out-File -Append -FilePath $env:GITHUB_STEP_SUMMARY
+
+      # The update manifest has to be published beside the installer it points at, and
+      # only once that installer exists: a manifest that arrives first offers a version
+      # nobody can download. Its signature is the .sig Tauri wrote next to the bundle.
+      - name: Write the update manifest
+        shell: pwsh
+        run: |
+          $conf = Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json
+          $version = $conf.version
+          $installer = Get-ChildItem -Recurse src-tauri/target/release/bundle/nsis -Filter *.exe | Select-Object -First 1
+          if (-not $installer) { throw "No NSIS installer was produced, so there is no update to point at." }
+          $sigPath = "$($installer.FullName).sig"
+          if (-not (Test-Path $sigPath)) { throw "No signature beside $($installer.Name); the updater key was not available to the build." }
+          Copy-Item $sigPath (Join-Path provenance (Split-Path $sigPath -Leaf))
+          $manifest = [pscustomobject]@{
+            version   = $version
+            notes     = "Cassette $version. See the release notes on this page for what changed."
+            pub_date  = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+            platforms = [pscustomobject]@{
+              "windows-x86_64" = [pscustomobject]@{
+                signature = ((Get-Content $sigPath -Raw) -replace "\s+$", "")
+                url       = "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/$($installer.Name)"
+              }
+            }
+          }
+          $manifest | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8NoBOM provenance/latest.json
+          Get-Content provenance/latest.json
 
       - name: Upload installers
         uses: actions/upload-artifact@v4
