@@ -318,12 +318,12 @@ export function createSession() {
       if (changed) {
         await teardown();
         await secureClear().catch(() => undefined);
-      }
-      if (changed) {
+        setAuth({ clientId, message: undefined, phase: "signed-out" });
         await build();
         await selectPlaybackEngine();
+        return true;
       }
-      setAuth({ clientId, message: undefined, phase: changed ? "signed-out" : auth.phase });
+      setAuth({ clientId, message: undefined, phase: auth.phase });
       return true;
     },
 
