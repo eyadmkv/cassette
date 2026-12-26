@@ -1,101 +1,196 @@
 # Spotify Integration
 
-**Status:** Research and compliance gate. Do not implement a production integration until the current Spotify terms and access tier have been checked.
+How Cassette talks to Spotify, what it asks for, what Spotify currently permits,
+and what has actually been verified. Everything here was checked against Spotify's
+own documentation on 2026-12-26 unless it says otherwise.
 
-**Implemented (development only, untested):** PKCE sign-in with a developer Client ID from `VITE_SPOTIFY_CLIENT_ID`, redirect `http://127.0.0.1:1420/`, token in memory only. It controls an open Spotify app through the Web API (Spotify Connect), not the Web Playback SDK. Packaged builds cannot connect. The compliance gates below still apply before release.
+## 1. Model: you bring your own Client ID
 
-## 1. Intended role
+Cassette ships no Spotify application. Each user creates their own app in the
+Spotify developer dashboard and pastes its **Client ID** into Cassette. This is
+structural, not a preference:
 
-Spotify is the initial music provider for Cassette. Cassette supplies the desktop experience; Spotify supplies the user's account, catalog, and playback capabilities.
+- No Client ID is compiled into the app, committed to the repository, or bundled
+  in an installer.
+- No Client Secret exists anywhere in the product. Cassette never asks for one.
+- The Client ID is public information and is stored in the app's local settings,
+  not in credential storage. It is not a token and grants nothing on its own.
 
-Cassette does not host, download, re-encode, or redistribute Spotify audio.
+The trade-off is a first-run step. `src/Setup.tsx` walks through it in the app and
+`README.md` walks through it in writing, because a user who has never created a
+Spotify app should not need to read source code.
 
-## 2. Playback approach to validate
+## 2. Redirect URI
 
-The Spotify Web Playback SDK is a client-side JavaScript library that creates a Spotify Connect device in a supported browser runtime. Spotify documents support for Microsoft Edge on desktop and requires Spotify Premium for its Web Playback SDK.
+```
+http://127.0.0.1:8899/callback
+```
 
-Potential implementation path:
-1. Complete a technical spike that loads the SDK inside the actual Tauri Windows WebView2 window.
-2. Confirm authorization and token handoff using Authorization Code with PKCE.
-3. Initialize the SDK only after authorization and verify that the app registers as a Connect device.
-4. Confirm track metadata and playback state events.
-5. Test device transfer, Premium gating, no active device, pause/resume, seeking, volume, and token refresh.
-6. Keep the integration behind `PlaybackProvider`.
+That exact string goes in the dashboard's **Redirect URIs** field. It is
+`127.0.0.1`, not `localhost`, because Spotify does not accept `localhost` for a
+loopback redirect.
 
-Do not assume that browser support automatically guarantees compatibility in every WebView2 configuration. Prove the runtime path before designing the rest of the application around it.
+Spotify accepts **any port** on a loopback address in a PKCE request as long as
+the path matches the registered URI. Cassette therefore binds 8899 and falls back
+to a free port if it is taken; only `/callback` has to match. This is why a busy
+port is not a sign-in failure.
 
-## 3. Authentication and credentials
+A custom scheme (`cassette://callback`) is also permitted for desktop apps, but it
+needs OS-level scheme registration and behaves less predictably on Windows, so
+loopback is what this app uses.
 
-- Treat Cassette as a public desktop client.
-- Do not ask for Spotify passwords.
-- Do not include a Client Secret in the application, installer, frontend bundle, repository, or user configuration.
-- Use Authorization Code with PKCE when supported and required for a public client.
-- Validate state and callback data.
-- Use short-lived access tokens and refresh according to Spotify's current flow.
-- Keep long-lived tokens in OS-backed secure storage through the Rust layer.
-- Never log authorization codes, access tokens, refresh tokens, or raw auth responses.
-- Request only the scopes required by implemented features.
-- Provide a real disconnect path that clears locally stored credentials.
+## 3. Authorisation
 
-## 4. User-provided Client ID proposal
+Authorization Code with **PKCE**, no secret:
 
-The original product idea considered asking each user to create a Spotify Developer app and paste their Client ID into Cassette.
+- A fresh 64-character verifier and a random `state` per attempt.
+- `state` is validated before the code is exchanged; a mismatch is rejected, not
+  reported as a failure.
+- The browser is opened by the native layer, which will only open Spotify's
+  authorise and dashboard pages.
+- The loopback listener answers with a small page telling the user to return to
+  the app, and gives up after five minutes.
 
-**This is not an approved implementation decision.** Spotify's current Developer Terms describe each Security Code as belonging to an SDA, require a separate Security Code for each SDA, and say an SDA may not use more than one Security Code. The current policy also includes rules around how these codes are embedded and protected.
+Scopes, each one tied to a feature that exists:
 
-Before implementing a BYO Client ID setting, obtain a clear interpretation from Spotify for this exact distribution model. Do not assume that asking every user for their own Client ID makes the distributed Cassette application compliant.
+| Scope | Used for |
+|---|---|
+| `streaming` | Web Playback SDK audio |
+| `user-read-playback-state` | what is playing, and the device list |
+| `user-modify-playback-state` | play, pause, skip, seek, volume, queue |
+| `user-read-recently-played` | Explore |
+| `user-top-read` | Explore |
+| `user-library-read` | saved albums and liked songs |
+| `user-follow-read` | followed artists |
+| `playlist-read-private` | private playlists |
+| `playlist-read-collaborative` | collaborative playlists |
 
-Until this question is resolved:
-- Do not add a Client ID field to the production onboarding flow.
-- Do not support arbitrary per-user client IDs in the provider.
-- Keep the OAuth configuration injectable for local development and test environments only.
-- Do not embed any Client Secret.
-- Record the final approved app-registration and distribution model in this document before shipping.
+`user-read-email` and `user-read-private` were requested by the previous version
+and never read; they are gone.
 
-## 5. Premium requirement
+## 4. Tokens
 
-Spotify's Web Playback SDK documentation states that Spotify Premium is required. If Cassette uses this SDK, communicate that requirement before connection and show a recoverable account-restriction state when the SDK reports that playback cannot be used.
+- The **access token** lives in memory only.
+- The **refresh token** is sealed with Windows DPAPI and written to the app config
+  directory, so the ciphertext is bound to the Windows account that created it.
+  On other platforms the value is stored unencrypted, which is documented rather
+  than disguised: only Windows is a supported target.
+- Refresh happens before expiry, once, shared by every caller. The SDK's
+  `getOAuthToken` callback asks the same token source, so the player cannot be
+  handed a stale token.
+- `invalid_grant` clears the stored session and asks for a new sign-in. A network
+  failure is reported as offline and keeps the stored session.
+- **Disconnect** unregisters the player, forgets the in-memory token and deletes
+  the stored refresh token. Spotify has no revocation endpoint for public clients,
+  so the way to remove Cassette's access entirely is the "Apps with access" list in
+  the user's Spotify account; the app says so.
 
-Do not assume Premium is required for every Spotify metadata endpoint or every possible future provider. Describe it specifically as a requirement of the chosen playback path.
+## 5. Playback device
 
-## 6. Capability model
+Cassette is a Spotify Connect device through the Web Playback SDK.
 
-The UI should not assume every operation is available. Represent provider capabilities explicitly, for example:
-- Can start/resume playback.
-- Can pause.
-- Can skip forward/backward.
-- Can seek.
-- Can set volume.
-- Can read current track.
-- Can browse library.
-- Can search catalog.
+- Authorisation, SDK initialisation, device readiness and playback are four
+  separate states. The interface shows which one it is in.
+- Every command carries Cassette's `device_id`. Nothing is sent to "whatever
+  device is active".
+- If Spotify answers that there is no active device, playback is transferred to
+  Cassette (`PUT /me/player` with `device_ids`, `play: false`) and the command is
+  retried once. Transferring does not start playback by surprise.
+- State comes from the SDK's `player_state_changed` event. A one-second local tick
+  keeps the counter and the reels smooth between events; a fifteen-second poll
+  exists only to notice another device taking over.
+- `not_ready` and player errors are surfaced as messages, and the player is never
+  reported as playing when it is not.
 
-A disabled control should explain why it is unavailable when that reason is useful to the user.
+## 6. Premium
 
-## 7. Error mapping
+Spotify requires Premium for the Web Playback SDK, and its current documentation
+also requires Premium on the account that owns the developer app. Both are stated
+in the setup screen, next to the Client ID field, and in Settings. On a Free
+account Cassette connects and then refuses to stream.
 
-| Provider condition | User-facing meaning | Recovery |
-|---|---|---|
-| Not authorized | Spotify is not connected | Connect Spotify |
-| Token revoked/expired | Connection needs renewal | Reconnect |
-| Premium restriction | Playback requires Premium for this player | Explain requirement |
-| No active device | Spotify has no available playback device | Retry device initialization or choose a supported device |
-| SDK not ready | Player is still starting | Keep loading state; allow retry |
-| Network failure | Spotify could not be reached | Retry when online |
-| Rate limit | Spotify temporarily limited requests | Respect retry guidance and back off |
-| Missing scope | Cassette lacks permission for this action | Reauthorize with the required scope |
-| Unsupported operation | Spotify does not allow this action in the current state | Explain and leave the rest of the UI usable |
+## 7. Current API constraints
 
-## 8. Official references
+From Spotify's February 2026 platform update, which is in force:
 
-Check these sources at implementation time. They can change:
+- `GET /search` caps `limit` at **10** (default 5). Cassette pages by `offset`.
+- Removed: `GET /artists/{id}/top-tracks`, `GET /browse/new-releases`,
+  `GET /albums` (several), `GET /artists` (several), `PUT /me/following`,
+  `PUT|DELETE /me/tracks`, and the `/playlists/{id}/tracks` family.
+- Added: `GET /playlists/{id}/items`, which is what Cassette reads.
+- Still available: all player endpoints including transfer, `/me/tracks` (read),
+  `/me/albums`, `/me/following` (read), `/artists/{id}/albums`, `/albums/{id}`.
 
-- Spotify Apps: https://developer.spotify.com/documentation/web-api/concepts/apps
-- Spotify Authorization: https://developer.spotify.com/documentation/web-api/concepts/authorization
-- Spotify Web Playback SDK: https://developer.spotify.com/documentation/web-playback-sdk
-- Spotify Web Playback SDK getting started: https://developer.spotify.com/documentation/web-playback-sdk/tutorials/getting-started
-- Spotify Developer Terms: https://developer.spotify.com/terms
-- Spotify Developer Policy: https://developer.spotify.com/policy
-- Spotify developer access update: https://developer.spotify.com/blog/2026-02-06-update-on-developer-access-and-platform-security
+An artist page is therefore built from the artist's albums, not from top tracks,
+because top tracks no longer exist as an endpoint.
 
-**Last reviewed:** 2026-12-26. Re-check the official terms, API access tier, quota, allowed use, and SDK requirements before release.
+## 8. Policy questions that are not resolved here
+
+Cassette's premise runs into two clauses of the Spotify Developer Policy. The text
+below is quoted from <https://developer.spotify.com/policy> as retrieved on
+2026-12-26; that version is dated "Effective as of 7 January, 2027". This is not
+legal advice, and neither question can be settled by an engineer reading the text.
+
+**Clause III.6**
+
+> Do not synchronize any sound recordings with any visual media, including any
+> advertising, film, television program, slideshow, video, or similar content.
+
+Cassette's reels turn while music plays and its label changes with the track. A
+reasonable person could read that as an interface reflecting playback state, or as
+exactly the synchronisation the clause forbids. The clause does not say which.
+
+**Clause III.11**
+
+> Do not build products or services that mimic, or replicate or attempt to replace
+> a core user experience of Spotify or its group companies without our prior
+> written permission.
+
+Cassette's stated purpose is that the user never needs to open the official
+Spotify client. That is a description of replacing a core experience. Clause
+III.11 also requires that the product "add independent value", which the cassette
+interface is meant to do, but the exception is Spotify's to grant, not ours to
+claim.
+
+Two further facts that belong with the above:
+
+- The SDK's own documentation says it "must not be used in commercial projects
+  without Spotify's prior written approval". MIT-licensed free distribution is not
+  commercial in the ordinary sense, but that is a reading, not an answer.
+- Clause III.6 and III.11 are both "written permission" clauses. Until Spotify
+  answers, a published release would be claiming a compliance nobody has confirmed.
+
+Consequence for this repository: the engineering is complete, the release workflow
+builds the installers, and a tag produces a **draft** release. Publishing is a human
+decision that depends on the answers above.
+
+## 9. What has been verified, and what has not
+
+Verified in this repository, by automated checks:
+
+- PKCE request construction, state validation, callback error handling.
+- Token refresh, single-flight behaviour, expiry margins, `invalid_grant` handling.
+- API retry behaviour on 401, 429 and 403, and the error kinds the interface shows.
+- Payload normalisation, including missing metadata.
+- Local sorting and paging arithmetic.
+- The Rust callback parser and the `open_external` allowlist.
+- The packaged app launches on a Windows runner and reports whether it can reach a
+  Widevine or PlayReady key system.
+
+Not verified, and not claimed:
+
+- That audio actually plays. This needs a Spotify Premium account signed in through
+  the SDK on a Windows machine.
+- That the packaged app completes a real OAuth round trip end to end.
+- Anything about Windows media keys, tray behaviour or install/uninstall behaviour
+  beyond the installer being produced.
+
+## 10. References
+
+- Redirect URIs: <https://developer.spotify.com/documentation/web-api/concepts/redirect_uri>
+- Authorization Code with PKCE: <https://developer.spotify.com/documentation/web-api/tutorials/code-pkce-flow>
+- Apps and the dashboard: <https://developer.spotify.com/documentation/web-api/concepts/apps>
+- Web Playback SDK: <https://developer.spotify.com/documentation/web-playback-sdk>
+- February 2026 API changelog: <https://developer.spotify.com/documentation/web-api/references/changes/february-2026>
+- Developer access update: <https://developer.spotify.com/blog/2026-02-06-update-on-developer-access-and-platform-security>
+- Developer Policy: <https://developer.spotify.com/policy>

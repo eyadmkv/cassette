@@ -55,57 +55,32 @@ Rust does not render the interface. Tauri uses a system WebView to render HTML/C
 
 The SDK may run in the WebView if the technical spike proves compatibility. Rust should not proxy or reimplement the SDK without a concrete reason.
 
-## 3. Frontend organization
+## 3. Frontend organisation
 
-Target structure as the prototype grows:
+The tree as it exists today, not as it was hoped to look:
 
 ```text
 src/
-  app/
-    App.tsx
-    routes.ts
-  components/
-    cassette/
-    controls/
-    layout/
-    feedback/
-  features/
-    onboarding/
-    now-playing/
-    library/
-    playlists/
-    search/
-    settings/
-  domain/
-    track.ts
-    playback.ts
-    library.ts
-  providers/
-    playback/
-      PlaybackProvider.ts
-      DemoPlaybackProvider.ts
-      SpotifyPlaybackProvider.ts
-  services/
-    spotify/
-    preferences/
-  hooks/
-  styles/
-    tokens.css
-    global.css
-  main.tsx
+  App.tsx              shell, navigation, Now Playing
+  Setup.tsx            first run: Client ID and dashboard instructions
+  Search.tsx           multi-type search, filters, sorting, paging
+  Browse.tsx           Explore, Library, album, artist, playlist views
+  Settings.tsx         connection, Client ID, disconnect, about
+  TrackList.tsx        shared track list
+  Cassette.tsx         the SVG deck
+  lib/
+    playback.ts        provider contract and connection states
+    session.ts         Client ID, OAuth, tokens, catalog, provider
+    sort.ts, format.ts pure helpers
+    native.ts          the only module that calls into Rust
+    spotify/           auth, api, catalog, player, provider, types
 src-tauri/
-  src/
-    lib.rs
-    main.rs
-    commands/
-    services/
-    security/
-  capabilities/
-  permissions/
-docs/
+  src/lib.rs           commands: credentials, loopback callback, DRM probe
+  src/secure.rs        DPAPI on Windows, plain file elsewhere
 ```
 
-This is a target organization, not a request to create empty folders preemptively. Introduce modules when there is real code to put in them.
+Folders are introduced when there is code for them. There is no `features/` tree
+and no state library, because neither is needed yet.
 
 ## 4. Domain boundaries
 

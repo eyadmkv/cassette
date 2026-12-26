@@ -65,3 +65,73 @@ Cassette is a distributed public desktop client. A secret embedded in a binary o
 **Status:** Accepted
 
 The first release does not need a Cassette-operated backend or a local relational database. Add persistent storage only for real user preferences or securely stored credentials, using fit-for-purpose mechanisms.
+
+## ADR-005: The user supplies the Spotify Client ID
+
+**Status:** Accepted (product owner decision, 2026-12-26)
+
+Cassette is distributed as an open source application, and each user creates their
+own Spotify app and pastes its Client ID into the first-run screen. No Client ID is
+committed, bundled or shipped, and no Client Secret exists anywhere.
+
+Consequences:
+- The first-run experience is product surface, not setup documentation. It has to
+  teach the dashboard steps, name the exact redirect URI, and refuse to present an
+  unconfigured app as working.
+- A Client ID is public. It is stored in local settings, which is why the rule
+  against tokens in local storage does not apply to it.
+- Changing the Client ID must start from a clean session: tokens issued to a
+  different Spotify app are not reused.
+
+## ADR-006: Loopback redirect with PKCE
+
+**Status:** Accepted
+
+The packaged app receives its OAuth redirect on `http://127.0.0.1:8899/callback`
+through a listener in Rust, and falls back to a free port when 8899 is taken.
+
+Spotify requires an exact redirect URI but accepts any port on a loopback address
+in a PKCE request as long as the path matches, which is what makes the fallback
+safe. A custom scheme was rejected: it needs OS-level registration and is less
+predictable on Windows.
+
+This replaces the previous hardcoded `http://127.0.0.1:1420/`, which only worked
+while the Vite dev server was running.
+
+## ADR-007: Credentials in DPAPI, not a bundled vault
+
+**Status:** Accepted
+
+The refresh token is sealed with `CryptProtectData` and stored in the app config
+directory. No key is held by the app, the ciphertext is bound to the Windows
+account, and there is no new dependency to audit: the call is a few lines of FFI.
+
+Rejected: a bundled secrets crate or plugin, which adds weight and a dependency we
+cannot verify here; and plain local storage, which is not credential storage.
+
+Outside Windows the same file is written unencrypted and documented as
+development-only. Pretending otherwise would be worse than saying it.
+
+## ADR-008: The SDK device is the only playback target
+
+**Status:** Accepted
+
+Every playback command carries Cassette's own `device_id`. When Spotify reports no
+active device, playback is transferred to Cassette (`play: false`) and the command
+retried once. No command is ever sent to "the active device", because that is how
+an app ends up controlling the phone in someone's pocket.
+
+State comes from `player_state_changed`, with a local one-second tick for smooth
+progress and a slow poll only to notice another device. Polling every three
+seconds, as the previous version did, showed whichever device was active rather
+than Cassette.
+
+## ADR-009: Sorting happens locally
+
+**Status:** Accepted
+
+Spotify's search has no sort parameter and now caps `limit` at 10. Sorting is
+therefore a pure function over the results already fetched, which keeps the source
+array untouched, offers only the options the content type supports, and sorts a
+missing value last rather than treating it as zero. Changing a sort or a filter
+does not spend another request.
