@@ -1331,7 +1331,10 @@ mod tests {
         assert_eq!(state["track"]["artist"], "The Paper Lanterns");
         assert_eq!(state["track"]["album"], "Night Buses");
         assert_eq!(state["track"]["albumId"], "spotify:album:1");
-        assert_eq!(state["track"]["artworkUrl"], "https://example.com/cover.jpg");
+        assert_eq!(
+            state["track"]["artworkUrl"],
+            "https://example.com/cover.jpg"
+        );
     }
 
     #[test]
