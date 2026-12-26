@@ -160,7 +160,7 @@ export function createApi(options: {
     if (init.body) headers.set("Content-Type", "application/json");
     try {
       return await doFetch(baseUrl + path, { ...init, headers, signal });
-    } catch (error) {
+    } catch {
       if (signal?.aborted) throw signal.reason ?? abortError();
       throw new SpotifyApiError(
         "Cassette could not reach Spotify. Check your connection.",
