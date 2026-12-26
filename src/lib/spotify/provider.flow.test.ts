@@ -1,0 +1,321 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Api } from "./api";
+import { SpotifyApiError } from "./api";
+import type { TokenSource } from "./auth";
+import type { SdkState } from "./player";
+
+/**
+ * These drive the real provider with the SDK and the network stubbed. The bugs they
+ * cover are all sequencing bugs, so they are about what is sent, in what order, and
+ * how long the app is willing to wait between two of those sends.
+ */
+
+const player = vi.hoisted(() => ({
+  handlers: null as null | {
+    onReady: (deviceId: string) => void;
+    onNotReady: () => void;
+    onState: (state: SdkState | null) => void;
+    onError: (kind: string, detail: string) => void;
+  },
+  handles: [] as { disconnect: () => void }[],
+  startCalls: 0,
+  gate: null as Promise<void> | null,
+}));
+
+vi.mock("./player", () => ({
+  startSdkPlayer: vi.fn(async (handlers: unknown) => {
+    player.startCalls += 1;
+    player.handlers = handlers as typeof player.handlers;
+    const handle = { connect: async () => {}, disconnect: vi.fn(), activate: async () => {}, currentState: async () => null };
+    player.handles.push(handle);
+    if (player.gate) await player.gate;
+    return handle;
+  }),
+}));
+
+type Call = { method: string; path: string; body?: unknown };
+type Step =
+  | { value?: unknown }
+  | { error: unknown }
+  | { run: (signal?: AbortSignal) => Promise<unknown> };
+
+function createFakeApi() {
+  const calls: Call[] = [];
+  const steps: Record<string, Step[]> = {};
+  const plan = (key: string, ...items: Step[]) => {
+    steps[key] = [...(steps[key] ?? []), ...items];
+  };
+  const run = (method: string) => async (path: string, body?: unknown, signal?: AbortSignal) => {
+    calls.push({ method, path, body });
+    const step = steps[`${method} ${path.split("?")[0]}`]?.shift() ?? { value: null };
+    if ("error" in step) throw step.error;
+    if ("run" in step) return step.run(signal);
+    return step.value ?? null;
+  };
+  return {
+    api: {
+      get: run("GET"),
+      put: run("PUT"),
+      post: run("POST"),
+      delete: run("DELETE"),
+      limitedForMs: () => 0,
+    } as unknown as Api,
+    calls,
+    plan,
+  };
+}
+
+const tokens = {
+  get: async () => "token",
+  restore: async () => true,
+  forget: async () => undefined,
+} as unknown as TokenSource;
+
+const deviceError = () =>
+  new SpotifyApiError("Spotify has not made Cassette the active device yet.", "device", 404);
+
+const playing = (uri: string, name: string): SdkState => ({
+  paused: false,
+  position: 1000,
+  duration: 200_000,
+  track_window: { current_track: { uri, name, duration_ms: 200_000 } },
+});
+
+const pausedOn = (uri: string, name: string): SdkState => ({
+  ...playing(uri, name),
+  paused: true,
+  position: 0,
+});
+
+const realSetTimeout = globalThis.setTimeout;
+
+beforeEach(() => {
+  player.handlers = null;
+  player.handles = [];
+  player.startCalls = 0;
+  player.gate = null;
+  vi.stubGlobal("window", {
+    setInterval: () => 0,
+    clearInterval: () => undefined,
+    setTimeout: (fn: () => void, ms: number) => realSetTimeout(fn, ms),
+    clearTimeout: (id: number) => globalThis.clearTimeout(id),
+  });
+});
+
+async function ready(commandTimeoutMs = 15_000) {
+  const { createSpotifyProvider } = await import("./provider");
+  const fake = createFakeApi();
+  const built = createSpotifyProvider({
+    tokens,
+    api: fake.api,
+    timings: {
+      readyTimeoutMs: 500,
+      transferTries: 2,
+      transferDelayMs: 1,
+      skipWatchMs: 2_500,
+      commandTimeoutMs,
+    },
+  });
+  await built.provider.connect();
+  player.handlers?.onReady("dev-1");
+  return { built, ...fake };
+}
+
+describe("the playback command coordinator", () => {
+  it("runs overlapping commands in FIFO order and keeps pending true while queued", async () => {
+    const { built, calls, plan } = await ready();
+    let release: (() => void) | undefined;
+    plan("PUT /me/player/play", {
+      run: () =>
+        new Promise((resolve) => {
+          release = () => resolve(null);
+        }),
+    });
+
+    const first = built.provider.play();
+    const second = built.provider.pause();
+    await new Promise((resolve) => realSetTimeout(resolve, 0));
+
+    expect(calls.filter((call) => call.method === "PUT").map((call) => call.path)).toEqual([
+      "/me/player/play?device_id=dev-1",
+    ]);
+    expect(built.snapshot().pending).toBe(true);
+
+    release?.();
+    await Promise.all([first, second]);
+
+    expect(calls.filter((call) => call.method === "PUT").map((call) => call.path)).toEqual([
+      "/me/player/play?device_id=dev-1",
+      "/me/player/pause?device_id=dev-1",
+    ]);
+    expect(built.snapshot().pending).toBe(false);
+  });
+
+  it("aborts an active transport request when the session disconnects", async () => {
+    const { built, plan } = await ready();
+    plan("PUT /me/player/play", {
+      run: (signal) =>
+        new Promise<unknown>((_resolve, reject) => {
+          signal?.addEventListener(
+            "abort",
+            () => reject(new Error("aborted")),
+            { once: true },
+          );
+        }),
+    });
+
+    const command = built.provider.play();
+    await new Promise((resolve) => realSetTimeout(resolve, 0));
+    await built.provider.disconnect();
+
+    await expect(command).rejects.toThrow(/disconnected/);
+    expect(built.snapshot().connection).toBe("signed-out");
+    expect(built.snapshot().pending).toBe(false);
+  });
+
+  it("aborts a command at its deadline and allows the next command to run", async () => {
+    const { built, plan } = await ready(5);
+    plan("PUT /me/player/play", {
+      run: (signal) =>
+        new Promise<unknown>((_resolve, reject) => {
+          signal?.addEventListener(
+            "abort",
+            () => {
+              const error = new Error("aborted");
+              error.name = "AbortError";
+              reject(error);
+            },
+            { once: true },
+          );
+        }),
+    });
+
+    await expect(built.provider.play()).rejects.toThrow(/timed out/);
+    expect(built.snapshot().pending).toBe(false);
+    await expect(built.provider.pause()).resolves.toBeUndefined();
+  });
+});
+
+describe("a command pressed before the device exists", () => {
+  it("waits for the device instead of reporting that the player is still starting", async () => {
+    const { createSpotifyProvider } = await import("./provider");
+    const fake = createFakeApi();
+    const built = createSpotifyProvider({ tokens, api: fake.api, timings: { readyTimeoutMs: 500 } });
+    await built.provider.connect();
+
+    const pressed = built.provider.play();
+    player.handlers?.onReady("dev-1");
+    await expect(pressed).resolves.toBeUndefined();
+    expect(fake.calls.map((call) => `${call.method} ${call.path}`)).toContain(
+      "PUT /me/player/play?device_id=dev-1",
+    );
+  });
+
+  it("says what to check when no device ever arrives", async () => {
+    const { createSpotifyProvider } = await import("./provider");
+    const fake = createFakeApi();
+    const built = createSpotifyProvider({ tokens, api: fake.api, timings: { readyTimeoutMs: 5 } });
+    await built.provider.connect();
+    await expect(built.provider.play()).rejects.toThrow(/has not registered with Spotify/);
+  });
+});
+
+describe("a skip while something is playing", () => {
+  it("transfers with the playing intent instead of landing the device paused", async () => {
+    const { built, calls, plan } = await ready();
+    player.handlers?.onState(playing("spotify:track:1", "One"));
+
+    plan("POST /me/player/next", { error: deviceError() }, { value: null });
+    await built.provider.next();
+
+    const transfer = calls.find((call) => call.method === "PUT" && call.path === "/me/player");
+    expect(transfer?.body).toEqual({ device_ids: ["dev-1"], play: true });
+    expect(calls.filter((call) => call.path.startsWith("/me/player/next"))).toHaveLength(2);
+  });
+
+  it("resumes once when the skip is reported back paused on the new track", async () => {
+    const { built, calls, plan } = await ready();
+    player.handlers?.onState(playing("spotify:track:1", "One"));
+    plan("POST /me/player/next", { value: null });
+    await built.provider.next();
+
+    player.handlers?.onState(pausedOn("spotify:track:2", "Two"));
+    for (let i = 0; i < 4; i += 1) await Promise.resolve();
+
+    const resumes = calls.filter(
+      (call) => call.method === "PUT" && call.path.startsWith("/me/player/play"),
+    );
+    expect(resumes).toHaveLength(1);
+    expect(resumes[0].path).toBe("/me/player/play?device_id=dev-1");
+  });
+
+  it("does not resume when a skip leaves the same track paused", async () => {
+    const { built, calls, plan } = await ready();
+    player.handlers?.onState(playing("spotify:track:1", "One"));
+    plan("POST /me/player/next", { value: null });
+    await built.provider.next();
+
+    player.handlers?.onState(pausedOn("spotify:track:1", "One"));
+    for (let i = 0; i < 4; i += 1) await Promise.resolve();
+    expect(calls.filter((call) => call.path.startsWith("/me/player/play"))).toHaveLength(0);
+  });
+
+  it("does not resume when nothing was playing", async () => {
+    const { built, calls, plan } = await ready();
+    player.handlers?.onState({ ...playing("spotify:track:1", "One"), paused: true });
+    plan("POST /me/player/next", { value: null });
+    await built.provider.next();
+    player.handlers?.onState(pausedOn("spotify:track:2", "Two"));
+    for (let i = 0; i < 4; i += 1) await Promise.resolve();
+    expect(calls.filter((call) => call.path.startsWith("/me/player/play"))).toHaveLength(0);
+  });
+});
+
+describe("a transfer that never lands", () => {
+  it("transfers a bounded number of times, then says what to check", async () => {
+    const { built, calls, plan } = await ready();
+    player.handlers?.onState(playing("spotify:track:1", "One"));
+    plan("POST /me/player/next", { error: deviceError() }, { error: deviceError() }, { error: deviceError() });
+
+    await expect(built.provider.next()).rejects.toThrow(/Premium/);
+    expect(calls.filter((call) => call.method === "PUT" && call.path === "/me/player")).toHaveLength(2);
+    expect(calls.filter((call) => call.path.startsWith("/me/player/next"))).toHaveLength(3);
+    expect(built.snapshot().pending).toBe(false);
+  });
+
+  it("never shows the old give-it-a-moment wording", async () => {
+    const { built, plan } = await ready();
+    plan("POST /me/player/next", { error: deviceError() }, { error: deviceError() }, { error: deviceError() });
+    const error = await built.provider.next().catch((cause: Error) => cause);
+    expect(String(error)).not.toMatch(/Give it a moment/);
+  });
+});
+
+describe("the SDK handle", () => {
+  it("is started once when two starts overlap", async () => {
+    const { createSpotifyProvider } = await import("./provider");
+    const fake = createFakeApi();
+    const built = createSpotifyProvider({ tokens, api: fake.api });
+    player.gate = new Promise<void>((resolve) => globalThis.setTimeout(resolve, 5));
+    const first = built.provider.connect();
+    const second = built.provider.connect();
+    await Promise.all([first, second]);
+    expect(player.startCalls).toBe(1);
+  });
+
+  it("is disconnected when it arrives after a teardown", async () => {
+    const { createSpotifyProvider } = await import("./provider");
+    const fake = createFakeApi();
+    const built = createSpotifyProvider({ tokens, api: fake.api });
+    let release = () => {};
+    player.gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const started = built.provider.connect();
+    built.dispose();
+    release();
+    await started;
+    expect(player.handles).toHaveLength(1);
+    expect(player.handles[0].disconnect).toHaveBeenCalledTimes(1);
+  });
+});

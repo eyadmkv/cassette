@@ -27,7 +27,6 @@ import {
   oauthCancel,
   oauthStart,
   onOauthCallback,
-  onOauthCancelled,
   onOauthError,
   openExternal,
   secureClear,
@@ -64,6 +63,7 @@ export function createSession() {
   // unless the redirect matches the one it sent the code to.
   let pendingRedirect: string | null = null;
   let unlisten: (() => void)[] = [];
+  let listenerGeneration = 0;
 
   const emit = () => listeners.forEach((listener) => listener(auth));
 
@@ -72,9 +72,27 @@ export function createSession() {
     emit();
   };
 
-  const teardown = () => {
+  const clearAttempt = () => {
+    verifier = null;
+    expectedState = null;
+    pendingRedirect = null;
+  };
+
+  const stopListeners = () => {
+    listenerGeneration += 1;
     unlisten.forEach((stop) => stop());
     unlisten = [];
+  };
+
+  const detachListeners = () => {
+    unlisten.forEach((stop) => stop());
+    unlisten = [];
+  };
+
+  const teardown = () => {
+    stopListeners();
+    clearAttempt();
+    tokens?.cancelPending();
     provider?.dispose();
     provider = null;
     catalog = null;
@@ -84,6 +102,7 @@ export function createSession() {
   const build = () => {
     // A provider that is already running owns an SDK handle and a device; a new
     // one must not be created on top of it.
+    tokens?.cancelPending();
     provider?.dispose();
     provider = null;
     catalog = null;
@@ -99,23 +118,23 @@ export function createSession() {
     return { tokens, catalog, provider };
   };
 
-  const listenForCallback = () => {
-    const stops: (() => void)[] = [];
-    const collect = async (promise: Promise<() => void>) => {
-      stops.push(await promise);
-    };
-
-    void collect(
+  const listenForCallback = async () => {
+    const generation = ++listenerGeneration;
+    const stops = await Promise.all([
       onOauthCallback(async (rawQuery) => {
+        if (generation !== listenerGeneration) return;
         const state = expectedState;
         const codeVerifier = verifier;
         const redirect = pendingRedirect;
-        verifier = null;
-        expectedState = null;
-        pendingRedirect = null;
         if (!state || !codeVerifier) return;
+
         try {
           const result = parseCallback(rawQuery, state);
+          if (result.kind === "ignored") return;
+
+          clearAttempt();
+          detachListeners();
+
           if (result.kind === "error") {
             setAuth({
               phase: "error",
@@ -126,33 +145,39 @@ export function createSession() {
             });
             return;
           }
-          if (result.kind !== "code") return;
           if (!tokens) return;
+
           await tokens.exchangeCode(result.code, codeVerifier, redirect ?? undefined);
+          if (generation !== listenerGeneration) return;
           await provider?.signedIn();
+          if (generation !== listenerGeneration) return;
           setAuth({ phase: "ready", message: undefined });
         } catch (error) {
+          if (generation !== listenerGeneration) return;
+          clearAttempt();
+          detachListeners();
           setAuth({
             phase: "error",
             message:
-              error instanceof Error ? error.message : "Cassette could not finish signing in.",
+              error instanceof Error
+                ? error.message
+                : "Cassette could not finish signing in.",
           });
         }
       }),
-    );
-
-    void collect(
       onOauthError((message) => {
+        if (generation !== listenerGeneration) return;
+        clearAttempt();
+        detachListeners();
         setAuth({ phase: "error", message });
       }),
-    );
+    ]);
 
-    void collect(
-      onOauthCancelled(() => {
-        setAuth({ phase: "signed-out", message: undefined });
-      }),
-    );
-
+    if (generation !== listenerGeneration) {
+      stops.forEach((stop) => stop());
+      return;
+    }
+    detachListeners();
     unlisten = stops;
   };
 
@@ -211,30 +236,38 @@ export function createSession() {
 
     /** Full sign-in: loopback listener first, then the browser. */
     async connect() {
+      stopListeners();
+      clearAttempt();
+      tokens?.cancelPending();
+      await oauthCancel().catch(() => undefined);
       const parts = build();
       if (!parts) {
         setAuth({ phase: "unconfigured", message: "Add your Spotify Client ID first." });
         return;
       }
       setAuth({ phase: "authorizing", message: undefined });
-      verifier = randomString(64);
-      expectedState = randomString(24);
+      const codeVerifier = randomString(64);
+      const state = randomString(24);
+      verifier = codeVerifier;
+      expectedState = state;
       try {
-        const challenge = await challengeFor(verifier);
+        const challenge = await challengeFor(codeVerifier);
         const port = await oauthStart(REDIRECT_PORT);
-        pendingRedirect = redirectUri(port);
-        listenForCallback();
+        const redirect = redirectUri(port);
+        pendingRedirect = redirect;
+        await listenForCallback();
         const url = buildAuthorizeUrl({
           clientId: auth.clientId.trim(),
-          state: expectedState,
+          state,
           challenge,
-          redirect: pendingRedirect,
+          redirect,
         });
         await openExternal(url);
       } catch (error) {
-        verifier = null;
-        expectedState = null;
-        pendingRedirect = null;
+        stopListeners();
+        clearAttempt();
+        tokens?.cancelPending();
+        await oauthCancel().catch(() => undefined);
         setAuth({
           phase: "error",
           message:
@@ -248,12 +281,10 @@ export function createSession() {
     },
 
     async cancel() {
-      verifier = null;
-      expectedState = null;
-      pendingRedirect = null;
+      stopListeners();
+      clearAttempt();
+      tokens?.cancelPending();
       await oauthCancel().catch(() => undefined);
-      unlisten.forEach((stop) => stop());
-      unlisten = [];
       setAuth({ phase: "signed-out", message: undefined });
     },
 

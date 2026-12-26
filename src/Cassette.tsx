@@ -1,12 +1,20 @@
 import type { Track } from "./lib/playback";
+import type { Palette } from "./lib/palette";
+import { titleFontSize } from "./lib/label-fit";
 
 const HUB = 30;
 const FULL = 74;
 // Tape area is proportional to time, so the radius follows a square root.
 const radius = (share: number) => Math.sqrt(HUB * HUB + share * (FULL * FULL - HUB * HUB));
 
+// The cover sits on the label, where a real one does. One art source: the deck's bar
+// has no second copy of it.
+const COVER = { x: 42, y: 32, size: 144 };
+const COLUMN = 202;
+
 function Reel({ x, share, period }: { x: number; share: number; period: number }) {
   const r = radius(share);
+
   return (
     <g transform={`translate(${x} 214)`}>
       <circle r={r} fill="#4a362b" />
@@ -24,6 +32,7 @@ function Reel({ x, share, period }: { x: number; share: number; period: number }
   );
 }
 
+
 function Screw({ x, y }: { x: number; y: number }) {
   return (
     <g transform={`translate(${x} ${y})`}>
@@ -34,21 +43,36 @@ function Screw({ x, y }: { x: number; y: number }) {
   );
 }
 
-export function Cassette({ track, progress, playing }: { track: Track | null; progress: number; playing: boolean }) {
+export function Cassette({
+  track,
+  progress,
+  playing,
+  palette,
+
+  volume,
+}: {
+  track: Track | null;
+  progress: number;
+  playing: boolean;
+  palette: Palette;
+  volume?: React.ReactNode;
+}) {
   const title = track?.title ?? "Nothing playing";
   const artist = track?.artist ?? "Blank tape";
   return (
     <svg className={playing ? "cassette playing" : "cassette"} viewBox="0 0 600 382" role="img" aria-label={`Cassette label: ${title}, ${artist}`}>
       <defs>
         <linearGradient id="shell" x1="0" y1="0" x2=".25" y2="1">
-          <stop offset="0" stopColor="#41464d" />
-          <stop offset="1" stopColor="#1c1f23" />
+          <stop offset="0" stopColor={palette.shellTint} />
+          <stop offset="1" style={{ stopColor: `color-mix(in srgb, ${palette.shellTint} 55%, #000)` }} />
+
         </linearGradient>
         <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="#f1f3f4" />
           <stop offset="1" stopColor="#7b828a" />
         </linearGradient>
         <clipPath id="window"><rect x="150" y="182" width="300" height="64" rx="32" /></clipPath>
+        <clipPath id="cover"><rect x={COVER.x} y={COVER.y} width={COVER.size} height={COVER.size} rx="3" /></clipPath>
       </defs>
 
       <rect x="4" y="8" width="592" height="368" rx="18" fill="#0e1012" />
@@ -56,20 +80,50 @@ export function Cassette({ track, progress, playing }: { track: Track | null; pr
       <rect x="10" y="10" width="580" height="354" rx="13" fill="none" stroke="#ffffff" strokeOpacity=".16" />
 
       <rect x="34" y="28" width="532" height="250" rx="8" fill="#f7f8f8" />
-      <path d="M34 156H566V170H34Z" fill="#c8321f" />
-      <path d="M34 174H566V178H34Z" fill="#1d49b8" />
-      <path d="M62 112H538M62 142H538" stroke="#c5c9cc" />
-      <text className="deck-print" x="62" y="50">A</text>
-      <text className="deck-print" x="538" y="50" textAnchor="end">C-90 · TYPE I</text>
 
-      <foreignObject x="62" y="56" width="476" height="92">
+      <g clipPath="url(#cover)">
+
+        {track?.artworkUrl ? (
+          <image
+            href={track.artworkUrl}
+            x={COVER.x}
+            y={COVER.y}
+            width={COVER.size}
+            height={COVER.size}
+            preserveAspectRatio="xMidYMid slice"
+          />
+        ) : (
+          <rect x={COVER.x} y={COVER.y} width={COVER.size} height={COVER.size} fill="#d3d7da" />
+        )}
+      </g>
+      <rect
+        x={COVER.x}
+        y={COVER.y}
+
+        width={COVER.size}
+        height={COVER.size}
+        rx="3"
+        fill="none"
+        stroke="#0e1012"
+        strokeOpacity=".35"
+      />
+
+      <text className="deck-print" x={COLUMN} y="52">A</text>
+      <text className="deck-print" x="538" y="52" textAnchor="end">C-90 · TYPE I</text>
+
+      <foreignObject x={COLUMN} y="58" width="344" height="113">
         <div className="label-text" key={track?.id ?? "blank"}>
-          <strong title={title}>{title}</strong>
+          <strong style={{ fontSize: titleFontSize(title) }}>{title}</strong>
           <span>{artist}</span>
+          {track?.album && track.album !== title && <em>{track.album}</em>}
+
         </div>
       </foreignObject>
 
-      <rect x="146" y="178" width="308" height="72" rx="36" fill="#d5d8da" />
+      {/* The window is cut into a printed band that runs the width of the label. */}
+      <rect x="34" y="184" width="532" height="60" fill={palette.accentDeep} />
+      <rect x="34" y="252" width="532" height="5" fill={palette.accent} />
+      <rect x="145" y="177" width="310" height="74" rx="37" fill={palette.accentDeep} stroke="#f7f8f8" strokeWidth="3" />
       <g clipPath="url(#window)">
         <rect x="150" y="182" width="300" height="64" fill="#292c29" />
         <Reel x={200} share={1 - progress} period={2.9 - progress * 1.2} />
@@ -79,11 +133,16 @@ export function Cassette({ track, progress, playing }: { track: Track | null; pr
       </g>
       <rect x="150" y="182" width="300" height="64" rx="32" fill="none" stroke="#171917" strokeWidth="3" />
 
-      <path d="M128 370L150 298Q153 290 162 290H438Q447 290 450 298L472 370Z" fill="#2b2f35" stroke="#0e1012" />
+
+      <path d="M128 370L150 298Q153 290 162 290H438Q447 290 450 298L472 370Z" style={{ fill: `color-mix(in srgb, ${palette.shellTint} 45%, #1c1f23)` }} stroke="#0e1012" />
       <path d="M166 344H434" stroke="#4a362b" strokeWidth="3" />
-      {[[186, 9], [226, 6], [374, 6], [414, 9]].map(([x, r]) => <circle key={x} cx={x} cy="332" r={r} fill="#0e1012" stroke="#737a82" />)}
+      {[[186, 9], [226, 6], [374, 6]].map(([x, r]) => <circle key={x} cx={x} cy="332" r={r} fill="#0e1012" stroke="#737a82" />)}
       <rect x="264" y="342" width="72" height="26" rx="3" fill="#292c29" />
       <rect x="283" y="347" width="34" height="14" rx="2" fill="url(#metal)" />
+
+      {/* The volume wheel sits on the control strip as one of its round controls. */}
+      <g transform="translate(394 312)">{volume}</g>
+      <text className="deck-print-light" x="414" y="359" textAnchor="middle">VOL</text>
 
       <Screw x={21} y={21} /><Screw x={579} y={21} /><Screw x={21} y={353} /><Screw x={579} y={353} /><Screw x={300} y={308} />
     </svg>

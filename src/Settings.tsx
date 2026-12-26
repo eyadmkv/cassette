@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { AuthState } from "./lib/session";
 import type { PlaybackSnapshot } from "./lib/playback";
+import type { UpdateState } from "./lib/update";
 import { clientIdPattern, redirectUri } from "./lib/spotify/auth";
 import { openExternal } from "./lib/native";
 
@@ -14,6 +15,10 @@ export function Settings({
   onCancel,
   onDisconnect,
   onReset,
+  update,
+  onCheckUpdate,
+  onInstallUpdate,
+  onRestart,
 }: {
   auth: AuthState;
   snapshot: PlaybackSnapshot;
@@ -22,6 +27,10 @@ export function Settings({
   onCancel: () => void;
   onDisconnect: () => void;
   onReset: () => void;
+  update: UpdateState;
+  onCheckUpdate: () => void;
+  onInstallUpdate: () => void;
+  onRestart: () => void;
 }) {
   const [id, setId] = useState(auth.clientId);
   const [note, setNote] = useState("");
@@ -69,6 +78,7 @@ export function Settings({
             spellCheck={false}
             autoComplete="off"
             aria-describedby="client-help"
+            aria-invalid={id.length > 0 && !valid}
             onChange={(event) => {
               setId(event.target.value);
               setNote("");
@@ -125,8 +135,13 @@ export function Settings({
         </div>
 
         {confirming === "disconnect" && (
-          <div className="confirm" role="alertdialog" aria-label="Confirm disconnect">
-            <p>
+          <div
+            className="confirm"
+            role="alertdialog"
+            aria-label="Confirm disconnect"
+            aria-describedby="disconnect-description"
+          >
+            <p id="disconnect-description">
               Disconnecting removes the saved Spotify session from this computer and unregisters
               Cassette's player. Your Client ID stays. You can connect again at any time.
             </p>
@@ -158,8 +173,13 @@ export function Settings({
           Forget this Client ID and session
         </button>
         {confirming === "reset" && (
-          <div className="confirm" role="alertdialog" aria-label="Confirm reset">
-            <p>
+          <div
+            className="confirm"
+            role="alertdialog"
+            aria-label="Confirm reset"
+            aria-describedby="reset-description"
+          >
+            <p id="reset-description">
               This removes the Client ID and the saved session. Cassette returns to its setup screen.
             </p>
             <div className="row">
@@ -177,6 +197,53 @@ export function Settings({
               </button>
             </div>
           </div>
+        )}
+      </div>
+
+      <div className="panel">
+        <h2>Updates</h2>
+        {update.phase === "idle" && (
+          <p>Cassette checks for a new version when it starts and every few hours after that.</p>
+        )}
+        {update.phase === "checking" && <p role="status">Looking for a new version…</p>}
+        {update.phase === "current" && (
+          <p role="status">
+            This is the newest version{update.version ? ` (${update.version})` : ""}.
+          </p>
+        )}
+        {update.phase === "available" && (
+          <div className="update">
+            <p role="status">
+              Version {update.version} is available. Nothing is downloaded until you ask.
+            </p>
+            {update.notes && <p className="caveat">{update.notes}</p>}
+            <button className="key primary" onClick={onInstallUpdate}>
+              Download and install {update.version}
+            </button>
+          </div>
+        )}
+        {update.phase === "downloading" && (
+          <p role="status">
+            Downloading version {update.version}
+            {typeof update.progress === "number" ? `, ${update.progress}%` : ""}…
+          </p>
+        )}
+        {update.phase === "ready" && (
+          <div className="update">
+            <p role="status">
+              Version {update.version} is installed. Restart Cassette to use it. Restarting stops the
+              music that is playing now, so choose when.
+            </p>
+            <button className="key primary" onClick={onRestart}>
+              Restart Cassette
+            </button>
+          </div>
+        )}
+        {update.phase === "error" && <p role="alert">{update.message ?? "The update did not work."}</p>}
+        {update.phase !== "downloading" && (
+          <button className="text" onClick={onCheckUpdate} disabled={update.phase === "checking"}>
+            Check for updates now
+          </button>
         )}
       </div>
 

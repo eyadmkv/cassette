@@ -25,7 +25,7 @@ On the branch today:
 - SVG cassette player with live track label, reel animation, and progress.
 - First-run setup for a user-supplied Spotify Client ID.
 - Authorization Code with PKCE, loopback callback, token refresh, and Windows DPAPI refresh-token storage.
-- Web Playback SDK player registered as Cassette's own Spotify Connect device.
+- Legacy Web Playback SDK player registered as Cassette's own Spotify Connect device; Spotify Soloist is the selected replacement, but is not integrated yet (ADR-010).
 - Playback controls for play, pause, previous, next, seek, volume, shuffle, repeat, and queue insertion.
 - Search for tracks, artists, albums, and playlists, with filters, local sorting, and pagination.
 - Explore and Library views, plus album, artist, and playlist detail pages.
@@ -42,7 +42,7 @@ These decide the architecture and whether a public release is possible at all. P
 
 ### 0.1 Choose the playback engine
 
-Evaluate two possible paths and record the decision in docs/TECHNICAL_DECISIONS.md.
+The decision is recorded in [ADR-010](TECHNICAL_DECISIONS.md#adr-010-spotify-soloist-is-the-playback-engine): Option B, Spotify Soloist, is selected. The existing code still runs the legacy Web Playback SDK. This item remains open until the Soloist integration spike is implemented and verified. Keep Option A as the comparison baseline in the decision record.
 
 **Option A: Keep the Web Playback SDK**
 
@@ -52,7 +52,7 @@ Validate the current implementation in a packaged Windows build, including real 
 
 Spotify now provides Soloist, an official headless Spotify client for Windows x64. It can act as a Spotify Connect device and exposes a local WebSocket API for playback events, controls, and queue access.
 
-Run a small integration spike before deciding:
+Run the integration spike before closing this item:
 
 - Confirm that Cassette can start, stop, monitor, and recover a Soloist process.
 - Test the WebSocket protocol for playback state, metadata, controls, and queue access.

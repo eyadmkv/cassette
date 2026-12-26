@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createApi, SpotifyApiError } from "./api";
+import { createApi, isPlayerPath, readRetryAfter, SpotifyApiError } from "./api";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -8,6 +8,21 @@ const json = (body: unknown, status = 200) =>
   });
 
 describe("api client", () => {
+  it("passes an AbortSignal through to the network request", async () => {
+    const controller = new AbortController();
+    let receivedSignal: AbortSignal | null | undefined;
+    const fetchImpl = vi.fn(async (_url: string, init?: RequestInit) => {
+      receivedSignal = init?.signal;
+      return json({ ok: true });
+    });
+    const api = createApi({ getToken: async () => "t", fetchImpl });
+
+    await api.put("/me/player/pause", undefined, controller.signal);
+
+    expect(receivedSignal).toBe(controller.signal);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
   it("sends the bearer token", async () => {
     const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
       expect(url).toBe("https://api.spotify.com/v1/me");
@@ -38,10 +53,33 @@ describe("api client", () => {
     await expect(api.get("/me")).rejects.toMatchObject({ kind: "auth" });
   });
 
-  it("explains a 403 as a Premium or permission problem", async () => {
+  it("maps an explicit Premium error to a Premium message", async () => {
+    const fetchImpl = vi.fn(async () => json({ error: { message: "Premium required" } }, 403));
+    const api = createApi({ getToken: async () => "t", fetchImpl });
+    await expect(api.put("/me/player/play")).rejects.toMatchObject({
+      kind: "premium",
+      message: expect.stringContaining("Spotify Premium is required"),
+    });
+  });
+
+  it("maps an insufficient-scope error to an actionable permission message", async () => {
+    const fetchImpl = vi.fn(
+      async () => json({ error: { message: "Insufficient client scope" } }, 403),
+    );
+    const api = createApi({ getToken: async () => "t", fetchImpl });
+    await expect(api.get("/me/albums")).rejects.toMatchObject({
+      kind: "permission",
+      message: expect.stringContaining("Reconnect in Settings"),
+    });
+  });
+
+  it("does not describe an unexplained 403 as a Premium requirement", async () => {
     const fetchImpl = vi.fn(async () => new Response(null, { status: 403 }));
     const api = createApi({ getToken: async () => "t", fetchImpl });
-    await expect(api.put("/me/player/play")).rejects.toMatchObject({ kind: "premium" });
+    await expect(api.get("/me/albums")).rejects.toMatchObject({
+      kind: "forbidden",
+      message: expect.stringContaining("Spotify access tier"),
+    });
   });
 
   it("treats a 404 from a player endpoint as the device not being ready", async () => {
@@ -54,6 +92,14 @@ describe("api client", () => {
     const fetchImpl = vi.fn(async () => new Response(null, { status: 404 }));
     const api = createApi({ getToken: async () => "t", fetchImpl });
     await expect(api.get("/albums/nope")).rejects.toMatchObject({ kind: "not-found" });
+  });
+
+  it("does not blame the device for a 404 on a read that only shares the prefix", async () => {
+    const fetchImpl = vi.fn(async () => new Response(null, { status: 404 }));
+    const api = createApi({ getToken: async () => "t", fetchImpl });
+    await expect(api.get("/me/player/recently-played?limit=20")).rejects.toMatchObject({
+      kind: "not-found",
+    });
   });
 
   it("retries a short rate limit and reports a long one", async () => {
@@ -72,6 +118,28 @@ describe("api client", () => {
     expect(longLimit).toHaveBeenCalledTimes(1);
   });
 
+  it("asks for five seconds when Spotify sends no Retry-After", async () => {
+    const fetchImpl = vi.fn(async () => new Response(null, { status: 429 }));
+    const api = createApi({ getToken: async () => "t", fetchImpl });
+    const error = (await api.get("/me").catch((cause: unknown) => cause)) as SpotifyApiError;
+    expect(error.kind).toBe("rate-limit");
+    expect(error.retryAfterMs).toBe(5_000);
+    expect(error.message).toBe("Spotify is limiting requests. Try again in 5 seconds.");
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends nothing while a rate-limit cooldown is running", async () => {
+    const fetchImpl = vi.fn(
+      async () => new Response(null, { status: 429, headers: { "Retry-After": "30" } }),
+    );
+    const api = createApi({ getToken: async () => "t", fetchImpl });
+    await expect(api.get("/me")).rejects.toMatchObject({ kind: "rate-limit" });
+    expect(api.limitedForMs()).toBeGreaterThan(0);
+
+    await expect(api.put("/me/player/play")).rejects.toMatchObject({ kind: "rate-limit" });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
   it("reports an unreachable Spotify as a network error, not a crash", async () => {
     const fetchImpl = vi.fn(async () => {
       throw new TypeError("Failed to fetch");
@@ -86,5 +154,58 @@ describe("api client", () => {
     const fetchImpl = vi.fn(async () => new Response(null, { status: 204 }));
     const api = createApi({ getToken: async () => "t", fetchImpl });
     await expect(api.put("/me/player/pause")).resolves.toBeNull();
+  });
+});
+
+describe("which paths belong to the player", () => {
+  it("counts the commands and the transfer", () => {
+    for (const path of [
+      "/me/player",
+      "/me/player/play?device_id=x",
+      "/me/player/pause",
+      "/me/player/next?device_id=x",
+      "/me/player/previous",
+      "/me/player/seek?position_ms=1",
+      "/me/player/volume?volume_percent=50",
+      "/me/player/queue?uri=spotify:track:1",
+      "/me/player/shuffle?state=true",
+      "/me/player/repeat?state=off",
+    ]) {
+      expect(isPlayerPath(path)).toBe(true);
+    }
+  });
+
+  it("leaves reads and look-alikes alone", () => {
+    for (const path of [
+      "/me/player/recently-played?limit=20",
+      "/me/player/playback",
+      "/me/albums",
+      "/albums/abc",
+    ]) {
+      expect(isPlayerPath(path)).toBe(false);
+    }
+  });
+});
+
+describe("Retry-After", () => {
+  it("reads seconds", () => {
+    expect(readRetryAfter("2")).toBe(2);
+    expect(readRetryAfter(" 1.5 ")).toBe(1.5);
+  });
+
+  it("falls back to five seconds rather than one", () => {
+    expect(readRetryAfter(null)).toBe(5);
+    expect(readRetryAfter("")).toBe(5);
+    expect(readRetryAfter("soon")).toBe(5);
+  });
+
+  it("understands an HTTP date", () => {
+    const now = Date.parse("2026-12-26T14:00:00Z");
+    expect(readRetryAfter("Sat, 26 Dec 2026 14:00:12 GMT", now)).toBe(12);
+    expect(readRetryAfter("Sat, 26 Dec 2026 13:00:00 GMT", now)).toBe(5);
+  });
+
+  it("caps a nonsense wait", () => {
+    expect(readRetryAfter("999999")).toBe(300);
   });
 });

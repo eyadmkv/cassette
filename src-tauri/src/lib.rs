@@ -17,7 +17,7 @@ mod secure;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use tauri::Emitter;
@@ -32,7 +32,7 @@ const CALLBACK_PATH: &str = "/callback";
 
 #[derive(Default)]
 struct Loopback {
-    cancel: Arc<AtomicBool>,
+    cancel: Mutex<Option<Arc<AtomicBool>>>,
 }
 
 // ---------------------------------------------------------------------------
@@ -154,11 +154,23 @@ fn query_of(request_line: &str) -> Option<String> {
     if method != "GET" {
         return None;
     }
-    let (path, query) = match target.split_once('?') {
-        Some((path, query)) => (path, query),
-        None => (target, ""),
-    };
+    let (path, query) = target.split_once('?')?;
     if path != CALLBACK_PATH {
+        return None;
+    }
+
+    // A callback without a state or without either a code or an OAuth error is
+    // not a completed authorization response. Keep the listener alive so a stray
+    // browser request cannot consume the one-use callback.
+    let has_state = query.split('&').any(|part| {
+        part.split_once('=')
+            .is_some_and(|(key, value)| key == "state" && !value.is_empty())
+    });
+    let has_response = query.split('&').any(|part| {
+        part.split_once('=')
+            .is_some_and(|(key, _)| key == "code" || key == "error")
+    });
+    if !has_state || !has_response {
         return None;
     }
     Some(query.to_string())
@@ -190,7 +202,6 @@ fn serve(listener: TcpListener, cancel: Arc<AtomicBool>, app: tauri::AppHandle) 
 
     while Instant::now() < deadline {
         if cancel.load(Ordering::SeqCst) {
-            let _ = app.emit("oauth://cancelled", ());
             return;
         }
         match listener.accept() {
@@ -259,12 +270,23 @@ fn oauth_start(
     app: tauri::AppHandle,
     port_hint: u16,
 ) -> Result<u16, String> {
-    let cancel = Arc::clone(&state.cancel);
-    cancel.store(false, Ordering::SeqCst);
-
     let listener = TcpListener::bind(("127.0.0.1", port_hint))
         .or_else(|_| TcpListener::bind(("127.0.0.1", 0)))
         .map_err(|e| format!("Cassette could not open a local port for sign-in: {e}"))?;
+
+    // Each listener owns its own cancellation flag. Re-starting sign-in must not
+    // reset a flag while an older listener is still polling it.
+    let cancel = Arc::new(AtomicBool::new(false));
+    {
+        let mut active = state
+            .cancel
+            .lock()
+            .map_err(|_| "Cassette could not manage the sign-in listener.".to_string())?;
+        if let Some(previous) = active.as_ref() {
+            previous.store(true, Ordering::SeqCst);
+        }
+        *active = Some(Arc::clone(&cancel));
+    }
     let port = listener
         .local_addr()
         .map_err(|e| format!("Cassette could not read the local port: {e}"))?
@@ -276,7 +298,11 @@ fn oauth_start(
 
 #[tauri::command]
 fn oauth_cancel(state: tauri::State<'_, Loopback>) {
-    state.cancel.store(true, Ordering::SeqCst);
+    if let Ok(active) = state.cancel.lock() {
+        if let Some(cancel) = active.as_ref() {
+            cancel.store(true, Ordering::SeqCst);
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -307,8 +333,16 @@ fn probe_result(app: tauri::AppHandle, payload: String) -> Result<(), String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .manage(Loopback::default())
+        .plugin(tauri_plugin_process::init());
+
+    // The updater exists only on desktop, and its key is the one thing that must never
+    // be lost: an app that cannot verify a signature can never be updated again.
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+
+    builder
         .invoke_handler(tauri::generate_handler![
             secure_get,
             secure_set,
@@ -341,8 +375,23 @@ mod tests {
     }
 
     #[test]
-    fn accepts_a_callback_without_a_query() {
-        assert_eq!(query_of("GET /callback HTTP/1.1").as_deref(), Some(""));
+    fn ignores_a_callback_without_a_query_or_state() {
+        assert_eq!(query_of("GET /callback HTTP/1.1"), None);
+        assert_eq!(query_of("GET /callback?code=abc HTTP/1.1"), None);
+        assert_eq!(query_of("GET /callback?error=access_denied HTTP/1.1"), None);
+        assert_eq!(query_of("GET /callback?state=xyz HTTP/1.1"), None);
+    }
+
+    #[test]
+    fn accepts_code_and_denial_callbacks_only_with_state() {
+        assert_eq!(
+            query_of("GET /callback?code=abc&state=xyz HTTP/1.1").as_deref(),
+            Some("code=abc&state=xyz")
+        );
+        assert_eq!(
+            query_of("GET /callback?error=access_denied&state=xyz HTTP/1.1").as_deref(),
+            Some("error=access_denied&state=xyz")
+        );
     }
 
     #[test]
