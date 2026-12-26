@@ -16,14 +16,15 @@ export function TrackList({
 }) {
   if (!tracks.length) return <p>{empty}</p>;
   return (
-    <ol className="tracklist">
+    <ol className="tracklist" aria-label="Tracks">
       {tracks.map((track, index) => {
         const current = track.id === currentUri;
         return (
           <li key={`${track.id}-${index}`}>
             <button
               className="track"
-              aria-current={current || undefined}
+              aria-current={current ? "true" : undefined}
+              aria-label={`Play ${track.title} by ${track.artist}`}
               onClick={() => onPlay(tracks, track.id)}
             >
               <span className="track-index">{current ? "▶" : index + 1}</span>
