@@ -14,6 +14,7 @@ export type Palette = {
   /** A wash of the same hue for the shell, so the case belongs to the cover. */
   shellTint: string;
   /** What reads on top of the accent: white on a dark one, ink on a light one. */
+
   onAccent: string;
   /** The same hue, moved until it reads on the deck's dark control strip. */
   onDark: string;
@@ -29,6 +30,7 @@ export const DEFAULT_PALETTE: Palette = {
 
 const INK = "#15171a";
 const PAPER = "#ffffff";
+
 
 /** The label paper the accent is printed on, and the floor it has to clear there. */
 export const LABEL_PAPER = "#f7f8f8";
@@ -46,6 +48,7 @@ export function hexToRgb(hex: string): Rgb {
 
 export type Rgb = [number, number, number];
 
+
 /** Hue in degrees, saturation and lightness in 0..1. */
 export function rgbToHsl([r, g, b]: Rgb): [number, number, number] {
   const red = r / 255;
@@ -62,6 +65,7 @@ export function rgbToHsl([r, g, b]: Rgb): [number, number, number] {
   if (max === red) hue = ((green - blue) / spread) % 6;
   else if (max === green) hue = (blue - red) / spread + 2;
   else hue = (red - green) / spread + 4;
+
   hue *= 60;
   if (hue < 0) hue += 360;
   return [hue, saturation, lightness];
@@ -78,6 +82,7 @@ export function hslToHex(hue: number, saturation: number, lightness: number): st
     h < 60
       ? [chroma, second, 0]
       : h < 120
+
         ? [second, chroma, 0]
         : h < 180
           ? [0, chroma, second]
@@ -94,6 +99,7 @@ export function hslToHex(hue: number, saturation: number, lightness: number): st
 }
 
 /** Relative luminance, the way WCAG means it. */
+
 export function luminance(hex: string): number {
   const value = hex.replace("#", "");
   const channel = (index: number) => {
@@ -110,6 +116,7 @@ export function contrast(a: string, b: string): number {
   const lighter = Math.max(first, second);
   const darker = Math.min(first, second);
   return (lighter + 0.05) / (darker + 0.05);
+
 }
 
 /**
@@ -126,6 +133,7 @@ export function inkOn(background: string): string {
  * on, so a pale sleeve gives a deep accent instead of an invisible one.
  */
 export function accentOn(
+
   hex: string,
   background: string,
   floor = ACCENT_MIN_CONTRAST,
@@ -142,6 +150,7 @@ export function accentOn(
     const next = lightness + step;
     if (next <= 0.06 || next >= 0.98) break;
     lightness = next;
+
     candidate = hslToHex(hue, saturation, lightness);
   }
   return candidate;
@@ -158,6 +167,7 @@ const isColour = (saturation: number, lightness: number): boolean =>
  */
 export function dominantHue(samples: Rgb[]): { hue: number; saturation: number } | null {
   const buckets = new Map<number, { weight: number; x: number; y: number; saturation: number }>();
+
   let total = 0;
   for (const sample of samples) {
     const [hue, saturation, lightness] = rgbToHsl(sample);
@@ -174,6 +184,7 @@ export function dominantHue(samples: Rgb[]): { hue: number; saturation: number }
     buckets.set(bucket, entry);
     total += weight;
   }
+
   if (total <= 0) return null;
   let winner: { weight: number; x: number; y: number; saturation: number } | null = null;
   for (const entry of buckets.values()) {
@@ -190,17 +201,18 @@ export function dominantHue(samples: Rgb[]): { hue: number; saturation: number }
 /**
  * The accent keeps enough saturation to read as a colour on the dark shell, and the
  * deep tone is dark enough to sit under the cream label without competing with it.
+
  */
 export function paletteFromSamples(samples: Rgb[]): Palette {
   const dominant = dominantHue(samples);
   if (!dominant) return DEFAULT_PALETTE;
-  const saturation = Math.min(0.85, Math.max(0.42, dominant.saturation));
+  const saturation = Math.max(0.42, dominant.saturation);
   const base = hslToHex(dominant.hue, saturation, 0.54);
   const accent = accentOn(base, LABEL_PAPER);
   return {
     accent,
-    accentDeep: hslToHex(dominant.hue, saturation * 0.8, 0.3),
-    shellTint: hslToHex(dominant.hue, Math.min(0.16, saturation * 0.2), 0.27),
+    accentDeep: hslToHex(dominant.hue, saturation, 0.3),
+    shellTint: hslToHex(dominant.hue, saturation * 0.85, 0.27),
     onAccent: inkOn(accent),
     onDark: accentOn(base, DECK_STRIP, ACCENT_MIN_CONTRAST, 0),
   };

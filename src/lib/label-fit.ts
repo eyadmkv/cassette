@@ -6,7 +6,7 @@
  * (three lines of title plus two of artist) still fits the space between the small print
  * and the stripe.
  */
-export const LABEL_TITLE_SIZES = [21, 18, 16] as const;
+export const LABEL_TITLE_SIZES = [28, 21, 17] as const;
 
 export function titleFontSize(title: string): number {
   if (title.length <= 34) return LABEL_TITLE_SIZES[0];

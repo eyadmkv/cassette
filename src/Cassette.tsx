@@ -14,6 +14,7 @@ const COLUMN = 202;
 
 function Reel({ x, share, period }: { x: number; share: number; period: number }) {
   const r = radius(share);
+
   return (
     <g transform={`translate(${x} 214)`}>
       <circle r={r} fill="#4a362b" />
@@ -31,6 +32,7 @@ function Reel({ x, share, period }: { x: number; share: number; period: number }
   );
 }
 
+
 function Screw({ x, y }: { x: number; y: number }) {
   return (
     <g transform={`translate(${x} ${y})`}>
@@ -46,6 +48,7 @@ export function Cassette({
   progress,
   playing,
   palette,
+
   volume,
 }: {
   track: Track | null;
@@ -61,7 +64,8 @@ export function Cassette({
       <defs>
         <linearGradient id="shell" x1="0" y1="0" x2=".25" y2="1">
           <stop offset="0" stopColor={palette.shellTint} />
-          <stop offset="1" stopColor="#1c1f23" />
+          <stop offset="1" style={{ stopColor: `color-mix(in srgb, ${palette.shellTint} 55%, #000)` }} />
+
         </linearGradient>
         <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="#f1f3f4" />
@@ -78,6 +82,7 @@ export function Cassette({
       <rect x="34" y="28" width="532" height="250" rx="8" fill="#f7f8f8" />
 
       <g clipPath="url(#cover)">
+
         {track?.artworkUrl ? (
           <image
             href={track.artworkUrl}
@@ -94,6 +99,7 @@ export function Cassette({
       <rect
         x={COVER.x}
         y={COVER.y}
+
         width={COVER.size}
         height={COVER.size}
         rx="3"
@@ -102,20 +108,22 @@ export function Cassette({
         strokeOpacity=".35"
       />
 
-      <path d={`M${COLUMN} 156H566V170H${COLUMN}Z`} fill={palette.accentDeep} />
-      <path d={`M${COLUMN} 174H566V178H${COLUMN}Z`} fill={palette.accent} />
-
       <text className="deck-print" x={COLUMN} y="52">A</text>
       <text className="deck-print" x="538" y="52" textAnchor="end">C-90 · TYPE I</text>
 
-      <foreignObject x={COLUMN} y="60" width="344" height="92">
+      <foreignObject x={COLUMN} y="58" width="344" height="113">
         <div className="label-text" key={track?.id ?? "blank"}>
           <strong style={{ fontSize: titleFontSize(title) }}>{title}</strong>
           <span>{artist}</span>
+          {track?.album && track.album !== title && <em>{track.album}</em>}
+
         </div>
       </foreignObject>
 
-      <rect x="146" y="178" width="308" height="72" rx="36" fill="#d5d8da" />
+      {/* The window is cut into a printed band that runs the width of the label. */}
+      <rect x="34" y="184" width="532" height="60" fill={palette.accentDeep} />
+      <rect x="34" y="252" width="532" height="5" fill={palette.accent} />
+      <rect x="145" y="177" width="310" height="74" rx="37" fill={palette.accentDeep} stroke="#f7f8f8" strokeWidth="3" />
       <g clipPath="url(#window)">
         <rect x="150" y="182" width="300" height="64" fill="#292c29" />
         <Reel x={200} share={1 - progress} period={2.9 - progress * 1.2} />
@@ -125,7 +133,8 @@ export function Cassette({
       </g>
       <rect x="150" y="182" width="300" height="64" rx="32" fill="none" stroke="#171917" strokeWidth="3" />
 
-      <path d="M128 370L150 298Q153 290 162 290H438Q447 290 450 298L472 370Z" fill="#2b2f35" stroke="#0e1012" />
+
+      <path d="M128 370L150 298Q153 290 162 290H438Q447 290 450 298L472 370Z" style={{ fill: `color-mix(in srgb, ${palette.shellTint} 45%, #1c1f23)` }} stroke="#0e1012" />
       <path d="M166 344H434" stroke="#4a362b" strokeWidth="3" />
       {[[186, 9], [226, 6], [374, 6]].map(([x, r]) => <circle key={x} cx={x} cy="332" r={r} fill="#0e1012" stroke="#737a82" />)}
       <rect x="264" y="342" width="72" height="26" rx="3" fill="#292c29" />

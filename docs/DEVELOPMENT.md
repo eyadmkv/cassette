@@ -14,6 +14,7 @@ The [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) page keeps 
 All of these run from the repository root.
 
 | Command | What it does |
+
 |---|---|
 | npm install | Installs the JavaScript dependencies |
 | npm run tauri dev | Runs Cassette with its native layer |
@@ -30,6 +31,7 @@ The Rust checks run from the native project:
 ```powershell
 Set-Location src-tauri
 cargo fmt --all -- --check
+
 cargo clippy --all-targets -- -D warnings
 cargo test --all
 ```
@@ -46,6 +48,7 @@ These still need a person on a Windows machine with a Premium account:
 
 - Finishing the OAuth sign-in in the packaged app.
 - Seeing Spotify register Cassette as a Connect device.
+
 - Pressing play and hearing audio.
 - Checking pause, seek, volume, shuffle, repeat and track changes against a real session.
 
@@ -62,6 +65,7 @@ src/
   Search.tsx
   Browse.tsx
   Settings.tsx
+
   TrackList.tsx
   Cassette.tsx
   lib/
@@ -78,6 +82,7 @@ src/
       provider.ts
       types.ts
 
+
 src-tauri/
   src/
     lib.rs
@@ -90,7 +95,10 @@ React owns rendering and interaction. Everything that talks to Spotify sits unde
 
 The Checks workflow builds Windows installers on every push and uploads them with a manifest that records the source commit, the source tree, the run, the installer sizes and their SHA-256 hashes.
 
+Pushing a `v*` tag does not rebuild. The release workflow downloads the artifact from the successful Checks push run of the tagged commit (or a merge parent with the same tree), verifies commit, tree, sizes and SHA-256 with `scripts/verify-provenance.mjs`, signs the NSIS installer for the updater and drafts the release. Artifacts expire after 30 days; after that, rerun Checks on the commit and test the new installer before tagging.
+
 Record what was tested before merging:
+
 
 ```powershell
 git rev-parse HEAD
@@ -105,5 +113,3 @@ git rev-parse v0.1.0^{tree}
 ```
 
 Both must equal the tree that produced the installer. A different tree means the artifact came from different source and must not be used. Check the tag as well as main, because a tag can point at a commit that main does not contain.
-
-The release workflow still rebuilds the installers when a version tag is pushed. It does not promote the artifact from the tested branch run, so the tagged files are new binaries with new hashes. The draft release says so, and so should anyone describing the release: they are the same source, not the same bytes. Promoting the tested artifact is the change that would make an exact-artifact release possible, and it is not in the workflow yet.
