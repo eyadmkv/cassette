@@ -93,10 +93,11 @@ fn soloist_get_state(
 /// Send one validated Soloist WebSocket operation through the native connection.
 #[tauri::command]
 fn soloist_send(
+    app: tauri::AppHandle,
     supervisor: tauri::State<'_, soloist_runtime::Supervisor>,
     operation: serde_json::Value,
 ) -> Result<(), String> {
-    supervisor.send(operation)
+    supervisor.send(&app, operation)
 }
 
 #[tauri::command]
