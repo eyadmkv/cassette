@@ -189,8 +189,8 @@ export function createSpotifyEngine(options: SpotifyProviderOptions) {
     if (ticker !== undefined) return;
     ticker = window.setInterval(() => {
       if (!snapshot.playing || !snapshot.durationMs) return;
-      const next = Math.min(snapshot.progressMs + 1000, snapshot.durationMs);
-      if (next !== snapshot.progressMs) update({ progressMs: next });
+      const next = Math.min(snapshot.positionMs + 1000, snapshot.durationMs);
+      if (next !== snapshot.positionMs) update({ positionMs: next });
     }, 1000);
   };
 
