@@ -65,6 +65,14 @@ export function createSession() {
   let pendingRedirect: string | null = null;
   let unlisten: (() => void)[] = [];
   let listenerGeneration = 0;
+  let startupPromise: Promise<void> | null = null;
+  let lifecycleQueue: Promise<void> = Promise.resolve();
+
+  const serializeLifecycle = <T>(work: () => Promise<T>): Promise<T> => {
+    const task = lifecycleQueue.then(work, work);
+    lifecycleQueue = task.then(() => undefined, () => undefined);
+    return task;
+  };
 
   const emit = () => listeners.forEach((listener) => listener(auth));
 
@@ -90,34 +98,38 @@ export function createSession() {
     unlisten = [];
   };
 
-  const teardown = () => {
-    stopListeners();
-    clearAttempt();
-    tokens?.cancelPending();
-    spotify?.dispose();
-    spotify = null;
-    catalog = null;
-    tokens = null;
-  };
+  const teardown = () =>
+    serializeLifecycle(async () => {
+      stopListeners();
+      clearAttempt();
+      tokens?.cancelPending();
+      const previous = spotify;
+      spotify = null;
+      catalog = null;
+      tokens = null;
+      await previous?.dispose();
+    });
 
-  const build = () => {
-    // A provider that is already running owns an SDK handle and a device; a new
-    // one must not be created on top of it.
-    tokens?.cancelPending();
-    spotify?.dispose();
-    spotify = null;
-    catalog = null;
-    const clientId = auth.clientId.trim();
-    if (!clientIdPattern.test(clientId)) {
-      setAuth({ phase: "unconfigured", message: undefined });
-      return null;
-    }
-    tokens = createTokenSource({ clientId, storage });
-    const api = createApi({ getToken: (force) => tokens!.get(force) });
-    catalog = createCatalog(api);
-    spotify = createSpotifyEngine({ tokens, api });
-    return { tokens, catalog, spotify };
-  };
+  const build = () =>
+    serializeLifecycle(async () => {
+      // Wait for a previous SDK start to disconnect before creating a new one.
+      tokens?.cancelPending();
+      const previous = spotify;
+      spotify = null;
+      catalog = null;
+      tokens = null;
+      await previous?.dispose();
+      const clientId = auth.clientId.trim();
+      if (!clientIdPattern.test(clientId)) {
+        setAuth({ phase: "unconfigured", message: undefined });
+        return null;
+      }
+      tokens = createTokenSource({ clientId, storage });
+      const api = createApi({ getToken: (force) => tokens!.get(force) });
+      catalog = createCatalog(api);
+      spotify = createSpotifyEngine({ tokens, api });
+      return { tokens, catalog, spotify };
+    });
 
   const listenForCallback = async () => {
     const generation = ++listenerGeneration;
@@ -213,26 +225,30 @@ export function createSession() {
       const changed = clientId !== auth.clientId;
       persistClientId(clientId);
       if (changed) {
-        teardown();
+        await teardown();
         await secureClear().catch(() => undefined);
       }
       setAuth({ clientId, message: undefined, phase: changed ? "signed-out" : auth.phase });
-      if (changed) build();
+      if (changed) await build();
       return true;
     },
 
-    /** Startup: restore a stored session if there is one. */
-    async start() {
-      if (!clientIdPattern.test(auth.clientId.trim())) {
-        setAuth({ phase: "unconfigured" });
-        return;
-      }
-      const parts = build();
-      if (!parts) return;
-      setAuth({ phase: "signed-out", message: undefined });
-      const restored = await parts.spotify.restore();
-      if (restored) setAuth({ phase: "ready" });
-      else setAuth({ phase: "signed-out" });
+    /** Startup: restore a stored session once, even if React replays its effect. */
+    start() {
+      if (startupPromise) return startupPromise;
+      startupPromise = (async () => {
+        if (!clientIdPattern.test(auth.clientId.trim())) {
+          setAuth({ phase: "unconfigured" });
+          return;
+        }
+        const parts = await build();
+        if (!parts) return;
+        setAuth({ phase: "signed-out", message: undefined });
+        const restored = await parts.spotify.restore();
+        if (restored) setAuth({ phase: "ready" });
+        else setAuth({ phase: "signed-out" });
+      })();
+      return startupPromise;
     },
 
     /** Full sign-in: loopback listener first, then the browser. */
@@ -241,7 +257,7 @@ export function createSession() {
       clearAttempt();
       tokens?.cancelPending();
       await oauthCancel().catch(() => undefined);
-      const parts = build();
+      const parts = await build();
       if (!parts) {
         setAuth({ phase: "unconfigured", message: "Add your Spotify Client ID first." });
         return;
@@ -292,16 +308,16 @@ export function createSession() {
     /** Disconnect: clear the device, the tokens and the stored refresh token. */
     async disconnect() {
       const currentTokens = tokens;
-      teardown();
+      await teardown();
       await currentTokens?.forget().catch(() => undefined);
       setAuth({ phase: "signed-out", message: undefined });
-      build();
+      await build();
     },
 
     /** Forget everything, including the Client ID. */
     async reset() {
       const currentTokens = tokens;
-      teardown();
+      await teardown();
       await currentTokens?.forget().catch(() => undefined);
       await secureClear().catch(() => undefined);
       clearClientId();

@@ -3,6 +3,7 @@ import type { Api } from "./api";
 import { SpotifyApiError } from "./api";
 import type { TokenSource } from "./auth";
 import type { SdkState } from "./player";
+import { shouldOfferPlayHere } from "../playback";
 
 /**
  * These drive the real provider with the SDK and the network stubbed. The bugs they
@@ -118,10 +119,51 @@ async function ready(commandTimeoutMs = 15_000) {
   });
   await built.engine.start();
   player.handlers?.onReady("dev-1");
+  await built.refreshNow();
   return { built, ...fake };
 }
 
 describe("the playback command coordinator", () => {
+  it("targets Spotify's active Cassette ID when it differs from the SDK ID", async () => {
+    const { built, calls, plan } = await ready();
+    plan("GET /me/player", {
+      value: { device: { id: "api-cassette-id", name: "Cassette" }, is_playing: true },
+    });
+
+    await built.engine.pause();
+
+    expect(
+      calls.find((call) => call.method === "PUT" && call.path.startsWith("/me/player/pause"))?.path,
+    ).toBe("/me/player/pause?device_id=api-cassette-id");
+    expect(await built.engine.getSnapshot()).toMatchObject({
+      activeDevice: { name: "Cassette", isLocal: true },
+    });
+  });
+
+  it("does not fall back to the SDK ID while another device is active", async () => {
+    const { built, calls, plan } = await ready();
+    plan("GET /me/player", {
+      value: { device: { id: "phone-api-id", name: "Phone" }, is_playing: true },
+    });
+
+    await built.engine.pause();
+
+    expect(
+      calls.find((call) => call.method === "PUT" && call.path.startsWith("/me/player/pause"))?.path,
+    ).toBe("/me/player/pause?device_id=phone-api-id");
+    expect(await built.engine.getSnapshot()).toMatchObject({
+      activeDevice: { name: "Phone", isLocal: false },
+    });
+  });
+
+  it("does not fall back to the SDK ID when Spotify reports a device without an ID", async () => {
+    const { built, calls, plan } = await ready();
+    plan("GET /me/player", { value: { device: { id: null, name: "Phone" } } });
+
+    await expect(built.engine.pause()).rejects.toThrow(/did not provide its device ID/);
+    expect(calls.some((call) => call.path.startsWith("/me/player/pause"))).toBe(false);
+  });
+
   it("runs overlapping commands in FIFO order and keeps pending true while queued", async () => {
     const { built, calls, plan } = await ready();
     let release: (() => void) | undefined;
@@ -240,7 +282,7 @@ describe("a skip while something is playing", () => {
     await built.engine.next();
 
     player.handlers?.onState(pausedOn("spotify:track:2", "Two"));
-    for (let i = 0; i < 4; i += 1) await Promise.resolve();
+    for (let i = 0; i < 10; i += 1) await Promise.resolve();
 
     const resumes = calls.filter(
       (call) => call.method === "PUT" && call.path.startsWith("/me/player/play"),
@@ -292,12 +334,12 @@ describe("a transfer that never lands", () => {
 });
 
 describe("the engine snapshot", () => {
-  it("reports a normalized active device and position", async () => {
+  it("reports SDK playback state without inventing an active Spotify device ID", async () => {
     const { built } = await ready();
     player.handlers?.onState(playing("spotify:track:1", "One"));
 
     expect(await built.engine.getSnapshot()).toMatchObject({
-      activeDevice: { name: "Cassette", isLocal: true },
+      activeDevice: null,
       positionMs: 1000,
     });
   });
@@ -316,6 +358,33 @@ describe("the engine snapshot", () => {
     expect(await built.engine.getSnapshot()).toMatchObject({
       activeDevice: { name: "Phone", isLocal: false },
       positionMs: 4200,
+    });
+  });
+});
+
+describe("active-device controls", () => {
+  it("offers Play here only for a known non-Cassette active device", () => {
+    expect(shouldOfferPlayHere({ name: "Cassette", isLocal: true })).toBe(false);
+    expect(shouldOfferPlayHere({ name: "Phone", isLocal: false })).toBe(true);
+    expect(shouldOfferPlayHere(null)).toBe(false);
+  });
+
+  it("transfers Play here to the SDK device and waits for Spotify's reported Cassette ID", async () => {
+    const { built, calls, plan } = await ready();
+    plan(
+      "GET /me/player",
+      { value: { device: { id: "phone-1", name: "Phone" }, is_playing: true } },
+      { value: { device: { id: "api-cassette-id", name: "Cassette" }, is_playing: true } },
+    );
+
+    await built.engine.playHere();
+
+    expect(calls.find((call) => call.method === "PUT" && call.path === "/me/player")?.body).toEqual({
+      device_ids: ["dev-1"],
+      play: true,
+    });
+    expect(await built.engine.getSnapshot()).toMatchObject({
+      activeDevice: { name: "Cassette", isLocal: true },
     });
   });
 });

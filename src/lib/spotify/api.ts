@@ -30,6 +30,9 @@ export class SpotifyApiError extends Error {
     readonly kind: ApiErrorKind,
     readonly status?: number,
     readonly retryAfterMs?: number,
+    readonly method?: string,
+    readonly path?: string,
+    readonly responseBody?: string,
   ) {
     super(message);
     this.name = "SpotifyApiError";
@@ -180,7 +183,13 @@ export function createApi(options: {
     }
   };
 
-  const failure = (response: Response, path: string, payload: unknown): SpotifyApiError => {
+  const failure = (
+    response: Response,
+    method: string,
+    path: string,
+    payload: unknown,
+    responseBody: string,
+  ): SpotifyApiError => {
     if (response.status === 401) {
       return new SpotifyApiError(
         "Your Spotify session has expired. Connect again in Settings.",
@@ -231,10 +240,16 @@ export function createApi(options: {
       const seconds = readRetryAfter(response.headers.get("Retry-After"), now());
       return new SpotifyApiError(rateLimitMessage(seconds), "rate-limit", 429, seconds * 1000);
     }
+    const endpoint = `${method} ${path}`;
+    const details = responseBody.trim() || "(empty response body)";
     return new SpotifyApiError(
-      `Spotify returned an unexpected error (${response.status}).`,
+      `Spotify returned an unexpected error (${response.status}) at ${endpoint}: ${details}`,
       "unknown",
       response.status,
+      undefined,
+      method,
+      path,
+      responseBody,
     );
   };
 
@@ -263,7 +278,7 @@ export function createApi(options: {
         errorPayload = null;
       }
     }
-    const error = failure(response, path, errorPayload);
+    const error = failure(response, init.method ?? "GET", path, errorPayload, errorText);
     if (response.status === 401 && attempt === 0) {
       return request(path, init, 1, true, true, signal);
     }

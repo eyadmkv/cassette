@@ -42,7 +42,7 @@ export default function App() {
   const [history, setHistory] = useState<Route[]>([]);
   const [notice, setNotice] = useState<string>("");
   const [draft, setDraft] = useState<number | null>(null);
-  const [started, setStarted] = useState(false);
+  const startupStarted = useRef(false);
   const [update, setUpdate] = useState<UpdateState>({ phase: "idle" });
   const trackAnnouncement = useRef("");
 
@@ -76,10 +76,10 @@ export default function App() {
   }, [session, auth.phase]);
 
   useEffect(() => {
-    if (started) return;
-    setStarted(true);
+    if (startupStarted.current) return;
+    startupStarted.current = true;
     void session.start();
-  }, [session, started]);
+  }, [session]);
 
   // Look for an update on launch and every few hours after that. The check never
 

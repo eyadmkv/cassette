@@ -15,9 +15,12 @@ export type Repeat = "off" | "all" | "one";
 
 export type PlaybackDevice = {
   name: string;
-  /** True when this is the device owned by the current playback engine. */
+  /** True when Spotify identifies this active device as Cassette. */
   isLocal: boolean;
 };
+
+export const shouldOfferPlayHere = (activeDevice: PlaybackDevice | null): boolean =>
+  activeDevice !== null && !activeDevice.isLocal;
 
 export type Connection =
   | "unconfigured"
@@ -65,6 +68,8 @@ export interface PlaybackEngine {
   getSnapshot(): Promise<PlaybackSnapshot>;
   subscribe(listener: (snapshot: PlaybackSnapshot) => void): () => void;
   play(): Promise<void>;
+  /** Move playback from another active Spotify device to Cassette. */
+  playHere(): Promise<void>;
   pause(): Promise<void>;
   next(): Promise<void>;
   previous(): Promise<void>;

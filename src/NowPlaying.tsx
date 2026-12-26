@@ -5,7 +5,7 @@ import { formatTime } from "./lib/format";
 import { paletteFromArtwork } from "./lib/artwork-color";
 import { DEFAULT_PALETTE, type Palette } from "./lib/palette";
 import { throttle } from "./lib/throttle";
-import type { PlaybackEngine, PlaybackSnapshot, Track } from "./lib/playback";
+import { shouldOfferPlayHere, type PlaybackEngine, type PlaybackSnapshot, type Track } from "./lib/playback";
 
 /** The deck. It reads its own palette from the cover on the label. */
 export function NowPlaying({
@@ -87,10 +87,10 @@ export function NowPlaying({
           {track ? `Now playing ${track.title} by ${track.artist}` : "Nothing is playing."}
         </p>
 
-        {snapshot.activeDevice && !snapshot.activeDevice.isLocal && (
+        {shouldOfferPlayHere(snapshot.activeDevice) && (
           <p className="notice" role="status">
-            Spotify is playing on {snapshot.activeDevice.name}.{" "}
-            <button className="text" onClick={() => void run(engine?.play())}>
+            Spotify is playing on {snapshot.activeDevice?.name}.{" "}
+            <button className="text" onClick={() => void run(engine?.playHere())}>
               Play here instead
             </button>
           </p>

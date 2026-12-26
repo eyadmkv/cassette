@@ -62,6 +62,26 @@ describe("api client", () => {
     });
   });
 
+  it("keeps endpoint, status and Spotify body on generic failures", async () => {
+    const responseBody = JSON.stringify({ error: { status: 400, message: "Invalid device id" } });
+    const fetchImpl = vi.fn(async () => new Response(responseBody, { status: 400 }));
+    const api = createApi({ getToken: async () => "t", fetchImpl });
+
+    const error = (await api.put("/me/player/pause?device_id=bad").catch(
+      (cause: unknown) => cause,
+    )) as SpotifyApiError;
+
+    expect(error).toMatchObject({
+      kind: "unknown",
+      status: 400,
+      method: "PUT",
+      path: "/me/player/pause?device_id=bad",
+      responseBody,
+    });
+    expect(error.message).toContain("PUT /me/player/pause?device_id=bad");
+    expect(error.message).toContain(responseBody);
+  });
+
   it("maps an insufficient-scope error to an actionable permission message", async () => {
     const fetchImpl = vi.fn(
       async () => json({ error: { message: "Insufficient client scope" } }, 403),
