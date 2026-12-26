@@ -61,8 +61,8 @@ describe("duplicate page request protection", () => {
   });
 
   it("marks a shrinking Spotify total as the end of the result list", () => {
-    const loaded = mergePage(emptyPageState<Item>(), { items: items("a", "b", "c"), total: 20 });
-    const final = mergePage(loaded, { items: items("d"), total: 3 });
+    const loaded = mergePage(emptyPageState<Item>(), { items: ["a", "b", "c"].map(item), total: 20 });
+    const final = mergePage(loaded, { items: ["d"].map(item), total: 3 });
 
     expect(final.items.map((entry) => entry.id)).toEqual(["a", "b", "c", "d"]);
     expect(final.done).toBe(true);
