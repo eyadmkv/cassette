@@ -108,14 +108,10 @@ fn soloist_start(
 }
 
 #[tauri::command]
-fn soloist_stop(
-    app: tauri::AppHandle,
-    supervisor: tauri::State<'_, soloist_runtime::Supervisor>,
-) {
+fn soloist_stop(app: tauri::AppHandle, supervisor: tauri::State<'_, soloist_runtime::Supervisor>) {
     supervisor.shutdown();
     supervisor.set_stopped_state(&app);
 }
-
 
 /// Send one validated Soloist WebSocket operation through the native connection.
 #[tauri::command]
