@@ -14,6 +14,7 @@ const native = {
   started: 8899,
   opened: [] as string[],
   callbacks: [] as Handler[],
+  soloistConfigured: false,
 };
 
 vi.mock("./native", () => ({
@@ -21,6 +22,7 @@ vi.mock("./native", () => ({
   secureGet: async () => null,
   secureSet: async () => undefined,
   secureClear: async () => undefined,
+  soloistIsConfigured: async () => native.soloistConfigured,
   openExternal: async (url: string) => {
     native.opened.push(url);
   },
@@ -44,14 +46,51 @@ const playbackRuntime = vi.hoisted(() => ({
   restoreStarted: null as (() => void) | null,
 }));
 
+const soloistRuntime = vi.hoisted(() => ({
+  instances: 0,
+  starts: 0,
+  stops: 0,
+  failStart: false,
+  lastEngine: null as unknown,
+}));
+
 vi.mock("./spotify/provider", () => ({
   createSpotifyEngine: () => {
     playbackRuntime.instances += 1;
+    const sdkSnapshot = {
+      connection: "signed-out",
+      activeDevice: null,
+      pending: false,
+      playing: false,
+      track: null,
+      positionMs: 0,
+      durationMs: 0,
+      volume: 1,
+      shuffle: false,
+      repeat: "off",
+    };
     const engine = {
       start: async () => {
         playbackRuntime.starts += 1;
       },
       stop: async () => undefined,
+      getSnapshot: async () => sdkSnapshot,
+      subscribe: (listener: (snapshot: typeof sdkSnapshot) => void) => {
+        listener(sdkSnapshot);
+        return () => undefined;
+      },
+      play: async () => undefined,
+      playHere: async () => undefined,
+      pause: async () => undefined,
+      next: async () => undefined,
+      previous: async () => undefined,
+      seek: async () => undefined,
+      setVolume: async () => undefined,
+      playTracks: async () => undefined,
+      playContext: async () => undefined,
+      enqueue: async () => undefined,
+      setShuffle: async () => undefined,
+      setRepeat: async () => undefined,
     };
     return {
       engine,
@@ -69,6 +108,55 @@ vi.mock("./spotify/provider", () => ({
   },
 }));
 
+vi.mock("./soloist/provider", () => ({
+  createSoloistEngine: () => {
+    soloistRuntime.instances += 1;
+    const engine = {
+      start: async () => {
+        soloistRuntime.starts += 1;
+        if (soloistRuntime.failStart) {
+          throw new Error("Soloist endpoint validation failed.");
+        }
+      },
+      stop: async () => {
+        soloistRuntime.stops += 1;
+      },
+      getSnapshot: async () => ({
+        connection: "signed-out",
+        activeDevice: null,
+        pending: false,
+        playing: false,
+        track: null,
+        positionMs: 0,
+        durationMs: 0,
+        volume: 1,
+        shuffle: false,
+        repeat: "off",
+      }),
+      subscribe: () => () => undefined,
+      play: async () => undefined,
+      playHere: async () => undefined,
+      pause: async () => undefined,
+      next: async () => undefined,
+      previous: async () => undefined,
+      seek: async () => undefined,
+      setVolume: async () => undefined,
+      playTracks: async () => undefined,
+      playContext: async () => undefined,
+      enqueue: async () => undefined,
+      setShuffle: async () => undefined,
+      setRepeat: async () => undefined,
+    };
+    soloistRuntime.lastEngine = engine;
+    return {
+      engine,
+      dispose: async () => {
+        await engine.stop();
+      },
+    };
+  },
+}));
+
 const CLIENT_ID = "a".repeat(32);
 
 async function signInWith(listenerPort: number) {
@@ -76,6 +164,7 @@ async function signInWith(listenerPort: number) {
   native.started = listenerPort;
   native.opened = [];
   native.callbacks = [];
+  native.soloistConfigured = false;
 
   const bodies: URLSearchParams[] = [];
   vi.stubGlobal(
@@ -137,6 +226,56 @@ describe("startup", () => {
 
     expect(playbackRuntime.restores).toBe(1);
     expect(playbackRuntime.starts).toBe(1);
+  });
+});
+
+describe("playback engine selection", () => {
+  it("selects Soloist when a key is configured and endpoint validation succeeds", async () => {
+    const { createSession } = await import("./session");
+    native.soloistConfigured = true;
+    soloistRuntime.instances = 0;
+    soloistRuntime.starts = 0;
+    soloistRuntime.stops = 0;
+    soloistRuntime.failStart = false;
+
+    const session = createSession();
+    await session.saveClientId(CLIENT_ID);
+    await session.start();
+
+    expect(soloistRuntime.starts).toBe(1);
+    expect(session.getPlaybackEngine()).toBe(soloistRuntime.lastEngine);
+    expect(playbackRuntime.starts).toBe(0);
+  });
+
+  it("falls back to the SDK and exposes the Soloist connection failure", async () => {
+    const { createSession } = await import("./session");
+    native.soloistConfigured = true;
+    soloistRuntime.failStart = true;
+
+    const session = createSession();
+    await session.saveClientId(CLIENT_ID);
+    await session.start();
+
+    const engine = session.getPlaybackEngine();
+    expect(engine).not.toBeNull();
+    expect(engine).not.toBe(soloistRuntime.lastEngine);
+    expect((await engine?.getSnapshot())?.message).toContain(
+      "Soloist endpoint validation failed.",
+    );
+    expect(playbackRuntime.restores).toBeGreaterThan(0);
+  });
+
+  it("always retains the SDK engine when configured Soloist fails", async () => {
+    const { createSession } = await import("./session");
+    native.soloistConfigured = true;
+    soloistRuntime.failStart = true;
+
+    const session = createSession();
+    await session.saveClientId(CLIENT_ID);
+    await session.start();
+
+    expect(session.getPlaybackEngine()).not.toBeNull();
+    expect((await session.getPlaybackEngine()?.getSnapshot())?.connection).toBe("signed-out");
   });
 });
 
