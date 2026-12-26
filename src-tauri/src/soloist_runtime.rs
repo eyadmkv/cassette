@@ -33,6 +33,27 @@ struct WsWriter {
     stream: Mutex<TcpStream>,
 }
 
+#[derive(Debug)]
+enum SocketReadError {
+    Io(std::io::Error),
+    Protocol(String),
+}
+
+impl From<std::io::Error> for SocketReadError {
+    fn from(error: std::io::Error) -> Self {
+        Self::Io(error)
+    }
+}
+
+impl std::fmt::Display for SocketReadError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Io(error) => write!(formatter, "{error}"),
+            Self::Protocol(message) => formatter.write_str(message),
+        }
+    }
+}
+
 impl Supervisor {
     pub fn start(&self, app: AppHandle) {
         let generation = self.inner.generation.fetch_add(1, Ordering::SeqCst) + 1;
@@ -279,6 +300,7 @@ fn supervise(app: AppHandle, inner: Arc<Inner>, generation: u64) -> Result<(), S
         let mut current_snapshot = snapshot_from_auth(&auth_state);
         publish(&app, &inner, current_snapshot.clone());
 
+        let mut monitored_exit: Option<Option<i32>> = None;
         let disconnect_reason = loop {
             if !is_current(&inner, generation) {
                 return Ok(());
@@ -294,6 +316,21 @@ fn supervise(app: AppHandle, inner: Arc<Inner>, generation: u64) -> Result<(), S
                     }
                 }
                 Ok(None) => break "Soloist closed its WebSocket connection.".to_string(),
+                Err(SocketReadError::Io(error))
+                    if matches!(
+                        error.kind(),
+                        std::io::ErrorKind::TimedOut | std::io::ErrorKind::WouldBlock
+                    ) =>
+                {
+                    match take_child_exit(&inner, generation) {
+                        Ok(Some(code)) => {
+                            monitored_exit = Some(code);
+                            break "Soloist process exited while the WebSocket was open.".to_string();
+                        }
+                        Ok(None) => continue,
+                        Err(error) => break error,
+                    }
+                }
                 Err(error) => break format!("Soloist WebSocket disconnected: {error}"),
             }
         };
@@ -304,7 +341,10 @@ fn supervise(app: AppHandle, inner: Arc<Inner>, generation: u64) -> Result<(), S
             return Ok(());
         }
 
-        let exit_code = take_child_exit(&inner, generation)?.flatten();
+        let exit_code = match monitored_exit {
+            Some(code) => code,
+            None => take_child_exit(&inner, generation)?.flatten(),
+        };
         kill_child_for(&inner, generation);
         if exit_code == Some(10) {
             return Err(
@@ -571,13 +611,14 @@ fn connect_and_validate(endpoint: SocketAddr) -> Result<(TcpStream, Arc<WsWriter
         stream: Mutex::new(writer_stream),
     });
 
-    let first_message = read_message(&mut stream, &writer)?
+    let first_message = read_message(&mut stream, &writer)
+        .map_err(|error| error.to_string())?
         .ok_or_else(|| "Soloist closed the socket before sending auth_state.".to_string())?;
     let first_event: Value = serde_json::from_str(&first_message)
         .map_err(|_| "The service at Soloist's endpoint did not send valid JSON.".to_string())?;
     stream
-        .set_read_timeout(None)
-        .map_err(|error| format!("Cassette could not clear the Soloist socket timeout: {error}"))?;
+        .set_read_timeout(Some(Duration::from_secs(1)))
+        .map_err(|error| format!("Cassette could not configure Soloist monitoring: {error}"))?;
 
     Ok((stream, writer, first_event))
 }
@@ -667,14 +708,15 @@ fn write_client_frame(stream: &mut TcpStream, opcode: u8, payload: &[u8]) -> std
     stream.write_all(&frame)
 }
 
-fn read_message(stream: &mut TcpStream, writer: &WsWriter) -> Result<Option<String>, String> {
+fn read_message(
+    stream: &mut TcpStream,
+    writer: &WsWriter,
+) -> Result<Option<String>, SocketReadError> {
     let mut message: Option<Vec<u8>> = None;
 
     loop {
         let mut header = [0u8; 2];
-        stream
-            .read_exact(&mut header)
-            .map_err(|error| format!("socket read failed: {error}"))?;
+        stream.read_exact(&mut header)?;
 
         let fin = header[0] & 0x80 != 0;
         let opcode = header[0] & 0x0f;
@@ -683,34 +725,26 @@ fn read_message(stream: &mut TcpStream, writer: &WsWriter) -> Result<Option<Stri
 
         if length == 126 {
             let mut extended = [0u8; 2];
-            stream
-                .read_exact(&mut extended)
-                .map_err(|error| error.to_string())?;
+            stream.read_exact(&mut extended)?;
             length = u16::from_be_bytes(extended) as u64;
         } else if length == 127 {
             let mut extended = [0u8; 8];
-            stream
-                .read_exact(&mut extended)
-                .map_err(|error| error.to_string())?;
+            stream.read_exact(&mut extended)?;
             length = u64::from_be_bytes(extended);
         }
 
         if length > MAX_FRAME_SIZE as u64 {
-            return Err(
+            return Err(SocketReadError::Protocol(
                 "Soloist sent a WebSocket frame larger than the allowed limit.".to_string(),
-            );
+            ));
         }
 
         let mut mask = [0u8; 4];
         if masked {
-            stream
-                .read_exact(&mut mask)
-                .map_err(|error| error.to_string())?;
+            stream.read_exact(&mut mask)?;
         }
         let mut payload = vec![0u8; length as usize];
-        stream
-            .read_exact(&mut payload)
-            .map_err(|error| format!("socket payload read failed: {error}"))?;
+        stream.read_exact(&mut payload)?;
         if masked {
             for (index, byte) in payload.iter_mut().enumerate() {
                 *byte ^= mask[index % 4];
@@ -720,27 +754,33 @@ fn read_message(stream: &mut TcpStream, writer: &WsWriter) -> Result<Option<Stri
         match opcode {
             0x8 => return Ok(None),
             0x9 => {
-                writer.send_control(0xA, &payload)?;
+                writer.send_control(0xA, &payload).map_err(SocketReadError::Protocol)?;
                 continue;
             }
             0xA => continue,
             0x1 if message.is_none() => message = Some(payload),
             0x0 => {
                 let Some(current) = message.as_mut() else {
-                    return Err("Soloist sent an unexpected continuation frame.".to_string());
+                    return Err(SocketReadError::Protocol(
+                        "Soloist sent an unexpected continuation frame.".to_string(),
+                    ));
                 };
                 current.extend_from_slice(&payload);
             }
-            _ => return Err("Soloist sent an unsupported WebSocket frame.".to_string()),
+            _ => {
+                return Err(SocketReadError::Protocol(
+                    "Soloist sent an unsupported WebSocket frame.".to_string(),
+                ));
+            }
         }
 
         if message
             .as_ref()
             .is_some_and(|value| value.len() > MAX_FRAME_SIZE)
         {
-            return Err(
+            return Err(SocketReadError::Protocol(
                 "Soloist sent a WebSocket message larger than the allowed limit.".to_string(),
-            );
+            ));
         }
 
         if fin {
@@ -749,7 +789,11 @@ fn read_message(stream: &mut TcpStream, writer: &WsWriter) -> Result<Option<Stri
                 .ok_or_else(|| "Soloist sent an empty WebSocket message.".to_string())?;
             return String::from_utf8(bytes)
                 .map(Some)
-                .map_err(|_| "Soloist sent a non-UTF-8 WebSocket message.".to_string());
+                .map_err(|_| {
+                    SocketReadError::Protocol(
+                        "Soloist sent a non-UTF-8 WebSocket message.".to_string(),
+                    )
+                });
         }
     }
 }
