@@ -14,6 +14,7 @@ const native = {
   started: 8899,
   opened: [] as string[],
   callbacks: [] as Handler[],
+
   soloistConfigured: false,
 };
 
@@ -30,6 +31,7 @@ vi.mock("./native", () => ({
   oauthCancel: async () => undefined,
   onOauthCallback: async (handler: Handler) => {
     native.callbacks.push(handler);
+
     return () => undefined;
   },
   onOauthError: async () => () => undefined,
@@ -45,6 +47,7 @@ const playbackRuntime = vi.hoisted(() => ({
   restoreGate: null as Promise<void> | null,
   restoreStarted: null as (() => void) | null,
 }));
+
 
 const soloistRuntime = vi.hoisted(() => ({
   instances: 0,
@@ -62,6 +65,7 @@ vi.mock("./spotify/provider", () => ({
       activeDevice: null,
       pending: false,
       playing: false,
+
       track: null,
       positionMs: 0,
       durationMs: 0,
@@ -78,6 +82,7 @@ vi.mock("./spotify/provider", () => ({
       subscribe: (listener: (snapshot: typeof sdkSnapshot) => void) => {
         listener(sdkSnapshot);
         return () => undefined;
+
       },
       play: async () => undefined,
       playHere: async () => undefined,
@@ -94,6 +99,7 @@ vi.mock("./spotify/provider", () => ({
     };
     return {
       engine,
+
       restore: async () => {
         playbackRuntime.restores += 1;
         playbackRuntime.restoreStarted?.();
@@ -110,6 +116,7 @@ vi.mock("./spotify/provider", () => ({
 
 vi.mock("./soloist/provider", () => ({
   createSoloistEngine: () => {
+
     soloistRuntime.instances += 1;
     const engine = {
       start: async () => {
@@ -126,6 +133,7 @@ vi.mock("./soloist/provider", () => ({
         activeDevice: null,
         pending: false,
         playing: false,
+
         track: null,
         positionMs: 0,
         durationMs: 0,
@@ -142,6 +150,7 @@ vi.mock("./soloist/provider", () => ({
       seek: async () => undefined,
       setVolume: async () => undefined,
       playTracks: async () => undefined,
+
       playContext: async () => undefined,
       enqueue: async () => undefined,
       setShuffle: async () => undefined,
@@ -159,6 +168,7 @@ vi.mock("./soloist/provider", () => ({
 
 const CLIENT_ID = "a".repeat(32);
 
+
 async function signInWith(listenerPort: number) {
   const { createSession } = await import("./session");
   native.started = listenerPort;
@@ -174,6 +184,7 @@ async function signInWith(listenerPort: number) {
       return {
         ok: true,
         json: async () => ({ access_token: "at", refresh_token: "rt", expires_in: 3600 }),
+
       };
     }),
   );
@@ -191,6 +202,7 @@ async function signInWith(listenerPort: number) {
   // let the async callback handler finish
   for (let i = 0; i < 5; i += 1) await Promise.resolve();
 
+
   return { session, bodies, redirect };
 }
 
@@ -206,6 +218,7 @@ describe("startup", () => {
     let release!: () => void;
     let notifyRestore!: () => void;
     const restoreStarted = new Promise<void>((resolve) => {
+
       notifyRestore = resolve;
     });
     playbackRuntime.restoreGate = new Promise<void>((resolve) => {
@@ -222,6 +235,7 @@ describe("startup", () => {
     }
     await Promise.all([first, second]);
     playbackRuntime.restoreGate = null;
+
     playbackRuntime.restoreStarted = null;
 
     expect(playbackRuntime.restores).toBe(1);
@@ -239,17 +253,23 @@ describe("playback engine selection", () => {
     soloistRuntime.stops = 0;
     soloistRuntime.failStart = false;
 
+
     const session = createSession();
     await session.saveClientId(CLIENT_ID);
     await session.start();
 
     expect(soloistRuntime.starts).toBe(1);
-    expect(session.getPlaybackEngine()).toBe(soloistRuntime.lastEngine);
+    // The session hands out the coordinated wrapper, so check where commands go.
+    const soloistEngine = soloistRuntime.lastEngine as { pause: () => Promise<void> };
+    const pause = vi.spyOn(soloistEngine, "pause");
+    await session.getPlaybackEngine()?.pause();
+    expect(pause).toHaveBeenCalledTimes(1);
     expect(playbackRuntime.starts).toBe(0);
   });
 
   it("falls back to the SDK and exposes the Soloist connection failure", async () => {
     const { createSession } = await import("./session");
+
     native.soloistConfigured = true;
     soloistRuntime.failStart = true;
 
@@ -265,6 +285,7 @@ describe("playback engine selection", () => {
     );
     expect(playbackRuntime.restores).toBeGreaterThan(0);
   });
+
 
   it("always retains the SDK engine when configured Soloist fails", async () => {
     const { createSession } = await import("./session");
@@ -282,6 +303,7 @@ describe("playback engine selection", () => {
 
 describe("reconnect", () => {
   it("replaces the playback engine when reconnecting", async () => {
+
     const { session } = await signInWith(8899);
     const first = session.getPlaybackEngine();
     expect(first).not.toBeNull();
@@ -298,6 +320,7 @@ describe("sign-in redirect", () => {
     expect(bodies).toHaveLength(1);
     expect(bodies[0].get("redirect_uri")).toBe(redirect);
   });
+
 
   it("follows the listener to a fallback port instead of insisting on 8899", async () => {
     const { bodies, redirect } = await signInWith(54321);

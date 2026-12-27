@@ -14,6 +14,7 @@ import {
   createTokenSource,
   getClientId as readClientId,
   parseCallback,
+
   randomString,
   redirectUri,
   REDIRECT_PORT,
@@ -25,16 +26,19 @@ import { createCatalog, type Catalog } from "./spotify/catalog";
 import { createSpotifyEngine, type SpotifyEngineRuntime } from "./spotify/provider";
 import type { PlaybackEngine } from "./playback";
 import { createSoloistEngine, type SoloistEngineRuntime } from "./soloist/provider";
+import { coordinateEngine } from "./command-coordinator";
 import {
   oauthCancel,
   oauthStart,
   onOauthCallback,
+
   onOauthError,
   openExternal,
   secureClear,
   secureGet,
   secureSet,
   soloistIsConfigured,
+  soloistSend,
 } from "./native";
 
 export type AuthPhase = "unconfigured" | "signed-out" | "authorizing" | "ready" | "error";
@@ -44,6 +48,7 @@ export type AuthState = {
   message?: string;
   clientId: string;
 };
+
 
 type Listener = (state: AuthState) => void;
 
@@ -60,6 +65,7 @@ export function createSession() {
   let soloist: SoloistEngineRuntime | null = null;
   let playback: PlaybackEngine | null = null;
   let connectionNotice: string | undefined;
+
   let playbackSelectionComplete = false;
   let catalog: Catalog | null = null;
   let tokens: TokenSource | null = null;
@@ -76,6 +82,7 @@ export function createSession() {
 
   const serializeLifecycle = <T>(work: () => Promise<T>): Promise<T> => {
     const task = lifecycleQueue.then(work, work);
+
     lifecycleQueue = task.then(() => undefined, () => undefined);
     return task;
   };
@@ -93,6 +100,7 @@ export function createSession() {
     pendingRedirect = null;
   };
 
+
   const stopListeners = () => {
     listenerGeneration += 1;
     unlisten.forEach((stop) => stop());
@@ -108,6 +116,7 @@ export function createSession() {
     serializeLifecycle(async () => {
       stopListeners();
       clearAttempt();
+
       tokens?.cancelPending();
       const previousSoloist = soloist;
       soloist = null;
@@ -124,6 +133,7 @@ export function createSession() {
   const build = () =>
     serializeLifecycle(async () => {
       tokens?.cancelPending();
+
       const previousSoloist = soloist;
       soloist = null;
       playback = null;
@@ -140,6 +150,7 @@ export function createSession() {
       }
       tokens = createTokenSource({ clientId, storage });
       const api = createApi({ getToken: (force) => tokens!.get(force) });
+
       catalog = createCatalog(api);
       spotify = createSpotifyEngine({ tokens, api });
       playback = spotify.engine;
@@ -156,6 +167,7 @@ export function createSession() {
     stop: () => engine.stop(),
     getSnapshot: async () => ({ ...(await engine.getSnapshot()), message }),
     subscribe: (listener) =>
+
       engine.subscribe((snapshot) => listener({ ...snapshot, message })),
     play: () => engine.play(),
     playHere: () => engine.playHere(),
@@ -172,6 +184,7 @@ export function createSession() {
   });
 
   const selectPlaybackEngine = async (): Promise<boolean> => {
+
     const sdk = spotify?.engine;
     if (!sdk) {
       playback = null;
@@ -188,6 +201,7 @@ export function createSession() {
       configured = await soloistIsConfigured();
     } catch (error) {
       const detail = error instanceof Error ? error.message : "";
+
       connectionNotice = (
         "Cassette could not check Soloist configuration. Using Spotify's SDK player instead. " +
         detail
@@ -204,9 +218,13 @@ export function createSession() {
 
     const candidate = createSoloistEngine();
     try {
+
       await candidate.engine.start();
       soloist = candidate;
-      playback = candidate.engine;
+      playback = coordinateEngine(candidate.engine, {
+        // Soloist pushes its own state; this asks it to push a fresh one.
+        reconcile: () => soloistSend({ type: "command", command: "get_state" }),
+      });
       playbackSelectionComplete = true;
       return true;
     } catch (error) {
@@ -217,6 +235,7 @@ export function createSession() {
         "Soloist could not start: " + detail + " Using Spotify's SDK player instead."
       );
       playback = withConnectionNotice(sdk, connectionNotice);
+
       playbackSelectionComplete = true;
       return false;
     }
@@ -233,6 +252,7 @@ export function createSession() {
         if (!state || !codeVerifier) return;
 
         try {
+
           const result = parseCallback(rawQuery, state);
           if (result.kind === "ignored") return;
 
@@ -249,6 +269,7 @@ export function createSession() {
             });
             return;
           }
+
           if (!tokens) return;
 
           await tokens.exchangeCode(result.code, codeVerifier, redirect ?? undefined);
@@ -265,6 +286,7 @@ export function createSession() {
             message:
               error instanceof Error
                 ? error.message
+
                 : "Cassette could not finish signing in.",
           });
         }
@@ -281,6 +303,7 @@ export function createSession() {
       stops.forEach((stop) => stop());
       return;
     }
+
     detachListeners();
     unlisten = stops;
   };
@@ -298,6 +321,7 @@ export function createSession() {
       return auth;
     },
 
+
     getPlaybackEngine(): PlaybackEngine | null {
       return playback ?? spotify?.engine ?? null;
     },
@@ -313,6 +337,7 @@ export function createSession() {
         setAuth({ message: "A Client ID is 32 letters and numbers." });
         return false;
       }
+
       const changed = clientId !== auth.clientId;
       persistClientId(clientId);
       if (changed) {
@@ -329,6 +354,7 @@ export function createSession() {
 
     /** Startup: restore a stored session once, even if React replays its effect. */
     start() {
+
       if (startupPromise) return startupPromise;
       startupPromise = (async () => {
         if (!clientIdPattern.test(auth.clientId.trim())) {
@@ -345,6 +371,7 @@ export function createSession() {
           : await selectPlaybackEngine();
         if (usingSoloist) {
           const restored = await parts.tokens.restore().catch(() => false);
+
           setAuth({ phase: restored ? "ready" : "signed-out", message: undefined });
           return;
         }
@@ -361,6 +388,7 @@ export function createSession() {
       stopListeners();
       clearAttempt();
       tokens?.cancelPending();
+
       await oauthCancel().catch(() => undefined);
       const parts = await build();
       if (!parts) {
@@ -377,6 +405,7 @@ export function createSession() {
         const challenge = await challengeFor(codeVerifier);
         const port = await oauthStart(REDIRECT_PORT);
         const redirect = redirectUri(port);
+
         pendingRedirect = redirect;
         await listenForCallback();
         const url = buildAuthorizeUrl({
@@ -393,6 +422,7 @@ export function createSession() {
         await oauthCancel().catch(() => undefined);
         setAuth({
           phase: "error",
+
           message:
             error instanceof AuthError
               ? error.message
@@ -409,6 +439,7 @@ export function createSession() {
       tokens?.cancelPending();
       await oauthCancel().catch(() => undefined);
       setAuth({ phase: "signed-out", message: undefined });
+
     },
 
     /** Disconnect: clear the device, the tokens and the stored refresh token. */
@@ -425,6 +456,7 @@ export function createSession() {
       const currentTokens = tokens;
       await teardown();
       await currentTokens?.forget().catch(() => undefined);
+
       await secureClear().catch(() => undefined);
       clearClientId();
       setAuth({ phase: "unconfigured", clientId: "", message: undefined });
