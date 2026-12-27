@@ -693,6 +693,17 @@ fn resolve_or_install(
         Err(error) if crate::soloist_fetch::download_declined(app_data_dir) => Err(format!(
             "{error} The Soloist download was turned down at install time. You can download it from Settings."
         )),
+        // Nothing is downloaded until somebody has said yes. A silent install
+        // and an MSI install record no answer, so this is where they land, and
+        // the interface has to ask instead of the app fetching on its own.
+        Err(error)
+            if crate::soloist_fetch::download_consent(app_data_dir)
+                == crate::soloist_fetch::DownloadConsent::NotAsked =>
+        {
+            Err(format!(
+                "{error} Cassette has not been asked whether it may download Spotify Soloist, so it has not downloaded it. Use Download Soloist in Settings to fetch it."
+            ))
+        }
         Err(error) => {
             // The first download can take minutes. Say so, so the interface
             // holds the decision open instead of timing out and dropping to the

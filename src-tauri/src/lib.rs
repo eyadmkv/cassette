@@ -647,8 +647,10 @@ pub fn install_soloist_headless() -> i32 {
         Some(directory) => directory,
         None => return 1,
     };
-    // A yes after an earlier no has to be recorded before the attempt.
-    soloist_fetch::clear_choice(&directory);
+    // Record the yes before the attempt: a download that fails here is retried
+    // on the next start without asking again. A failure to record it is no
+    // reason to skip a download the person just agreed to.
+    let _ = soloist_fetch::record_choice(&directory, true);
     match soloist_fetch::ensure_installed(&directory, false) {
         Ok(_) => 0,
         Err(error) => {
@@ -682,6 +684,24 @@ pub fn run_key_change_probe() -> i32 {
         Ok(()) if marker.is_file() => 0,
         Ok(()) => 2,
         Err(_) => 3,
+    }
+}
+
+/// Say what Cassette would do about downloading Soloist, without a window and
+/// without touching the network. The proof job reads the exit code.
+///
+/// 0 the engine is already there, 10 a recorded yes allows a download,
+/// 20 a recorded no refuses one, 30 nobody has been asked so nothing may be
+/// downloaded.
+pub fn run_consent_probe() -> i32 {
+    let Some(directory) = app_data_directory() else {
+        return 1;
+    };
+    match soloist_fetch::download_decision(&directory) {
+        soloist_fetch::DownloadDecision::Present => 0,
+        soloist_fetch::DownloadDecision::Allowed => 10,
+        soloist_fetch::DownloadDecision::Declined => 20,
+        soloist_fetch::DownloadDecision::NotAsked => 30,
     }
 }
 

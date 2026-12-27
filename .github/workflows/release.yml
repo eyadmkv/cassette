@@ -198,13 +198,28 @@ jobs:
             Write-Host "no cassette.exe anywhere under: $($roots -join ', ')"
             throw "The app is not installed where the installer puts it."
           }
+          # The app is built as a Windows-subsystem binary, so running it with
+          # & returns at once and leaves $LASTEXITCODE stale. Every flag run has
+          # to be started and waited on, or the assertions read the wrong thing.
+          function Run-Flag {
+            param([string] $Flag)
+            $process = Start-Process -FilePath $appExe -ArgumentList $Flag -Wait -PassThru
+            Write-Host "$Flag exited $($process.ExitCode)"
+            return $process.ExitCode
+          }
+          function Write-Choice {
+            param([string] $Value)
+            New-Item -ItemType Directory -Force -Path $appData | Out-Null
+            Set-Content -Path $choice -Value $Value -NoNewline
+          }
 
           Remove-Item -Recurse -Force $appData -ErrorAction SilentlyContinue
           $proved = New-Object System.Collections.Generic.List[string]
           $notProved = New-Object System.Collections.Generic.List[string]
 
-          # 1. A fresh silent install. Silent mode answers the hook's dialog with
-          #    its /SD default, which is Yes, so the hook fetches Soloist.
+          # 1. A fresh silent install. Nobody is at the dialog, and silence is
+          #    not a yes: nothing may be downloaded and nothing may be recorded.
+          #    This is the case the finding names: /SD IDYES used to download.
           Install-App
           $appExe = Find-App
           $proved.Add("The app installed: $appExe")
@@ -222,17 +237,35 @@ jobs:
           }
           Write-Host "app-data tree:"
           Get-ChildItem $appData -Recurse -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  $($_.FullName) $($_.Length)" }
-          if (-not (Test-Path $engine)) {
-            throw "The hook left no engine at $engine. The app-data tree above is what the hook actually produced; this is a finding, not a flake."
-          }
+          if (Test-Path $engine) { throw "A silent install downloaded Soloist without anybody agreeing to it: $engine exists." }
+          $proved.Add("A silent install downloaded nothing: no engine at $engine.")
+          if (Test-Path $choice) { throw "A silent install recorded an answer at $choice; nobody answered." }
+          $proved.Add("A silent install recorded no answer, so nothing counts as agreed.")
+
+          # 2. With no answer on record the app must refuse to download on its
+          #    own. 30 is the probe's code for "nobody has been asked".
+          $code = Run-Flag '--consent-probe'
+          if ($code -ne 30) { throw "--consent-probe exited $code with no answer recorded; expected 30 (not asked)." }
+          if (Test-Path $engine) { throw "With no answer recorded, something downloaded an engine anyway: $engine." }
+          $proved.Add("With no answer recorded, Cassette downloads nothing: the probe reports 30 (not asked) and no engine appeared.")
+          $notProved.Add("The refusal was read from the same function the supervisor uses, not by watching the interface stay on the SDK player, because the runner has no display.")
+
+          # 3. A recorded yes allows the download, and the hook's Yes path is
+          #    the same command: --install-soloist records the yes and fetches.
+          Write-Choice 'accepted'
+          $code = Run-Flag '--consent-probe'
+          if ($code -ne 10) { throw "--consent-probe exited $code with a recorded yes; expected 10 (allowed)." }
+          $code = Run-Flag '--install-soloist'
+          if ($code -ne 0) { throw "--install-soloist exited $code with a recorded yes." }
+          if (-not (Test-Path $engine)) { throw "A recorded yes did not fetch an engine; nothing is at $engine." }
           if ((Get-Item $engine).Length -lt 1MB) { throw "The engine at $engine is only $((Get-Item $engine).Length) bytes." }
-          $proved.Add("The hook fetched Soloist: $engine is $((Get-Item $engine).Length) bytes.")
+          $proved.Add("A recorded yes allows the download: the probe reports 10 and --install-soloist fetches $engine ($((Get-Item $engine).Length) bytes).")
+          if ((Get-Content $choice -Raw).Trim() -ne 'accepted') { throw "The accepted download did not leave a recorded yes." }
+          $proved.Add("The accepted download leaves a recorded yes, so a retry does not have to ask again.")
           if (-not (Test-Path $tag)) { throw "The fetch wrote no archive tag at $tag." }
           $tagValue = (Get-Content $tag -Raw).Trim()
           if ([string]::IsNullOrWhiteSpace($tagValue)) { throw "The archive tag file is empty." }
           $proved.Add("The fetch recorded the archive tag: $tagValue")
-          if (Test-Path $choice) { throw "An accepted download left the choice file behind at $choice." }
-          $proved.Add("An accepted download cleared the declined marker.")
           $versionOut = Join-Path $env:TEMP "soloist-version.txt"
           $versionRun = Start-Process -FilePath $engine -ArgumentList '--version' -Wait -PassThru `
             -RedirectStandardOutput $versionOut
@@ -241,26 +274,23 @@ jobs:
           if ([string]::IsNullOrWhiteSpace($versionOutput)) { throw "The fetched engine printed nothing for --version." }
           $proved.Add("The fetched engine answers --version: $($versionOutput.Trim())")
 
-          # The app is built as a Windows-subsystem binary, so running it with
-          # & returns at once and leaves $LASTEXITCODE stale. Every flag run has
-          # to be started and waited on, or the assertions read the wrong thing.
-          function Run-Flag {
-            param([string] $Flag)
-            $process = Start-Process -FilePath $appExe -ArgumentList $Flag -Wait -PassThru
-            Write-Host "$Flag exited $($process.ExitCode)"
-            return $process.ExitCode
-          }
-
-          # 2. The hidden flag on its own, with Soloist already present: it must
-          #    return zero without downloading again.
+          # 4. A second run of the same flag with the engine already there must
+          #    not download again.
           $before = (Get-Item $engine).LastWriteTimeUtc
           $code = Run-Flag '--install-soloist'
           if ($code -ne 0) { throw "--install-soloist exited $code with Soloist already installed." }
           if ((Get-Item $engine).LastWriteTimeUtc -ne $before) { throw "--install-soloist rewrote an engine that was already there." }
           $proved.Add("--install-soloist returns 0 and does nothing when Soloist is already installed.")
 
-          # 3. The command the hook's No branch runs. A silent installer cannot
-          #    answer No, so this is the command itself, not the dialog.
+          # 5. A recorded no refuses the download even with no engine present.
+          Remove-Item -Recurse -Force $appData -ErrorAction SilentlyContinue
+          Write-Choice 'declined'
+          $code = Run-Flag '--consent-probe'
+          if ($code -ne 20) { throw "--consent-probe exited $code with a recorded no; expected 20 (declined)." }
+          if (Test-Path $engine) { throw "A recorded no still produced an engine at $engine." }
+          $proved.Add("A recorded no refuses the download: the probe reports 20 and no engine appeared.")
+
+          # 6. The command the hook's No branch runs.
           Remove-Item -Recurse -Force $appData -ErrorAction SilentlyContinue
           $code = Run-Flag '--decline-soloist'
           if ($code -ne 0) { throw "--decline-soloist exited $code." }
@@ -268,9 +298,9 @@ jobs:
           if ((Get-Content $choice -Raw).Trim() -ne 'declined') { throw "The choice file does not say declined." }
           if (Test-Path $engine) { throw "Declining left an engine behind." }
           $proved.Add("--decline-soloist records the refusal, leaves no engine, and returns 0.")
-          $notProved.Add("The hook's No branch itself was not clicked: a silent installer answers its dialog with the /SD default. What ran is the exact command that branch runs.")
+          $notProved.Add("The hook's No branch itself was not clicked: the runner has nobody to click it. What ran is the exact command that branch runs, and the branch now also writes the record itself when that command fails.")
 
-          # 4. An update is what the updater starts, and it is the only thing
+          # 7. An update is what the updater starts, and it is the only thing
           #    that sets $UpdateMode. A person running the installer again is
           #    not an update, so the flag has to be passed the way the updater
           #    passes it, or this tests the wrong path.
@@ -280,7 +310,7 @@ jobs:
           if ((Get-Content $choice -Raw).Trim() -ne 'declined') { throw "The update run changed the recorded refusal." }
           $proved.Add("A second install behaves as an update: the hook is skipped, nothing is fetched, and the refusal survives.")
 
-          # 5. The installer has to survive the app running. This is the case
+          # 8. The installer has to survive the app running. This is the case
           #    that failed in the field: the template asks the Restart Manager to
           #    close the app and aborts when it will not, telling the person to
           #    close something they believe is closed.
@@ -295,10 +325,11 @@ jobs:
             $proved.Add("An install over a running copy completes instead of aborting on the running-app check.")
             if (-not $running.HasExited) { $running.Kill() }
           }
-          $proved.Add("The app is installed at $appExe and still registered after both runs.")
-          $notProved.Add("An interactive install with a person at the dialog was not run: the runner has no one to click it. The dialog text and its /SD default are the same code the silent run exercised.")
+          if (Test-Path $engine) { throw "Something downloaded Soloist during this step; the only yes on record was written by the step itself." }
+          $proved.Add("No run in this step downloaded Soloist without a recorded yes.")
+          $notProved.Add("An interactive install with a person at the dialog was not run: the runner has no one to click it. The dialog text and both branches are the same code this step drives with flags, and the dialog no longer has a default answer.")
 
-          $lines = @("### Installer hook, proved and not proved", "", "Proved on windows-latest by a silent install of the installer this run built:", "")
+          $lines = @("### Installer consent and the installer hook, proved and not proved", "", "Proved on windows-latest by silent and flag-driven runs of the installer and app this run built:", "")
           $lines += $proved | ForEach-Object { "- $_" }
           $lines += @("", "Not proved:", "")
           $lines += $notProved | ForEach-Object { "- $_" }

@@ -16,6 +16,11 @@ fn main() {
     if std::env::args().any(|argument| argument == "--key-change-probe") {
         std::process::exit(cassette_lib::run_key_change_probe());
     }
+    // The Windows proof job needs to see what Cassette would do about the
+    // Soloist download when nobody has been asked.
+    if std::env::args().any(|argument| argument == "--consent-probe") {
+        std::process::exit(cassette_lib::run_consent_probe());
+    }
 
     cassette_lib::run();
 }

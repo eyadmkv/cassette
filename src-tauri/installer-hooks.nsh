@@ -32,8 +32,14 @@
   ; of every passive update, including for people who already said no.
   StrCmp $UpdateMode "1" cassettesoloist_done
 
-  ClearErrors
-  MessageBox MB_YESNO|MB_ICONQUESTION "Download Spotify Soloist now?$\r$\n$\r$\nSoloist is Spotify's own playback engine for Windows. Cassette uses it so the app plays on its own instead of through Spotify's browser player. Cassette downloads it from Spotify and installs nothing else." /SD IDYES IDYES cassettesoloist_yes IDNO cassettesoloist_no
+  ; A silent install has nobody at the dialog, and silence is not a yes. Nothing
+  ; is downloaded and nothing is recorded, so the app asks in Settings later
+  ; instead of fetching behind anybody's back.
+  IfSilent cassettesoloist_done
+
+  ; No /SD: a default answer here is how a download once happened without
+  ; anybody agreeing to it.
+  MessageBox MB_YESNO|MB_ICONQUESTION "Download Spotify Soloist now?$\r$\n$\r$\nSoloist is Spotify's own playback engine for Windows. Cassette uses it so the app plays on its own instead of through Spotify's browser player. Cassette downloads it from Spotify and installs nothing else." IDYES cassettesoloist_yes IDNO cassettesoloist_no
 
   cassettesoloist_yes:
     ClearErrors
@@ -47,7 +53,20 @@
     Goto cassettesoloist_done
 
   cassettesoloist_no:
-    ExecWait '"$INSTDIR\cassette.exe" --decline-soloist'
+    ; The app records the refusal. If it cannot, write the record here, so a
+    ; helper that failed to start cannot turn a refusal into a download later.
+    ClearErrors
+    ExecWait '"$INSTDIR\cassette.exe" --decline-soloist' $0
+    IfErrors cassettesoloist_no_write
+    IntCmp $0 0 cassettesoloist_done cassettesoloist_no_write cassettesoloist_no_write
+
+  cassettesoloist_no_write:
+    CreateDirectory "$APPDATA\com.eyadmkv.cassette"
+    ClearErrors
+    FileOpen $9 "$APPDATA\com.eyadmkv.cassette\soloist-download-choice.txt" w
+    IfErrors cassettesoloist_done
+    FileWrite $9 "declined"
+    FileClose $9
 
   cassettesoloist_done:
 !macroend

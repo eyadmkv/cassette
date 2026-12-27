@@ -593,6 +593,12 @@ export function Settings({
             Use the build Cassette downloaded
           </button>
         </div>
+        {soloistPath === "" && (
+          <p className="hint">
+            Soloist is not installed. Download Soloist fetches Spotify&apos;s own build, and Cassette
+            will not download it until you ask.
+          </p>
+        )}
         <p role="status">{soloistNote || buildLine}</p>
       </div>
 
