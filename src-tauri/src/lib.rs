@@ -21,6 +21,7 @@ mod soloist_runtime;
 mod spines;
 
 use std::io::{Read, Write};
+use std::path::PathBuf;
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -453,6 +454,36 @@ fn probe_result(app: tauri::AppHandle, payload: String) -> Result<(), String> {
 }
 
 // ---------------------------------------------------------------------------
+
+/// Cassette's app-data folder name, which is the bundle identifier from
+/// tauri.conf.json. The installer needs it before the interface has started.
+const APP_DATA_FOLDER: &str = "com.eyadmkv.cassette";
+
+/// Fetch Soloist without starting the interface, for the installer step.
+/// Returns a process exit code: zero when Soloist is ready to run.
+pub fn install_soloist_headless() -> i32 {
+    let directory = match app_data_directory() {
+        Some(directory) => directory,
+        None => return 1,
+    };
+    match soloist_fetch::ensure_installed(&directory) {
+        Ok(_) => 0,
+        Err(_) => 1,
+    }
+}
+
+fn app_data_directory() -> Option<PathBuf> {
+    if cfg!(windows) {
+        let base = std::env::var_os("APPDATA")?;
+        return Some(PathBuf::from(base).join(APP_DATA_FOLDER));
+    }
+    if let Some(base) = std::env::var_os("XDG_DATA_HOME") {
+        return Some(PathBuf::from(base).join(APP_DATA_FOLDER));
+    }
+    let home = std::env::var_os("HOME")?;
+    let share = PathBuf::from(home).join(".local").join("share");
+    Some(share.join(APP_DATA_FOLDER))
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
