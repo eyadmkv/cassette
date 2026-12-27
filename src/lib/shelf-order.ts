@@ -5,6 +5,12 @@ import type { ShelfOrder } from "./shelf-settings";
 const compareText = (left: string, right: string): number =>
   left.localeCompare(right, undefined, { sensitivity: "base", numeric: true });
 
+/** Undefined when there is no readable date, so that none is made up. */
+function addedTime(album: Album): number | undefined {
+  const time = Date.parse(album.addedAt ?? "");
+  return Number.isNaN(time) ? undefined : time;
+}
+
 function albumIdFromUri(uri?: string): string | undefined {
   if (!uri) return undefined;
   const parts = uri.split(":");
@@ -35,6 +41,15 @@ export function sortShelfAlbums(
         compareText(left.name, right.name) ||
         compareText(left.id, right.id)
       );
+    }
+    if (order === "added") {
+      const leftAdded = addedTime(left);
+      const rightAdded = addedTime(right);
+      if (leftAdded !== undefined || rightAdded !== undefined) {
+        if (leftAdded === undefined) return 1;
+        if (rightAdded === undefined) return -1;
+        if (leftAdded !== rightAdded) return rightAdded - leftAdded;
+      }
     }
     const leftPlayed = playedOrder.get(left.id);
     const rightPlayed = playedOrder.get(right.id);

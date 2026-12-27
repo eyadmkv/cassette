@@ -38,8 +38,10 @@ describe("shelf settings persistence", () => {
     expect(storage.getItem("cassette-shelf-focus:Saved albums")).toBeNull();
     storage.setItem("cassette.shelfSettings", JSON.stringify({ labelIntensity: "loud", shelfOrder: "added", playOnPull: "yes" }));
     expect(readShelfSettings(storage)).toEqual({
-      labelIntensity: "medium", shelfOrder: "recently-played", playOnPull: true, rememberPosition: true,
+      labelIntensity: "medium", shelfOrder: "added", playOnPull: true, rememberPosition: true,
     });
+    storage.setItem("cassette.shelfSettings", JSON.stringify({ shelfOrder: "oldest" }));
+    expect(readShelfSettings(storage).shelfOrder).toBe("recently-played");
   });
 });
 

@@ -26,4 +26,29 @@ describe("saved album shelf order", () => {
     );
     expect(sorted.map(({ id }) => id)).toEqual(["b", "c", "a", "z", "a"]);
   });
+
+  const added = (id: string, addedAt?: string): Album => ({ ...album(id, id, "Artist"), addedAt });
+  const addedIds = (list: Album[]) => sortShelfAlbums(list, "added").map(({ id }) => id);
+
+  it("orders by the date added, newest first", () => {
+    expect(addedIds([
+      added("old", "2024-05-01T10:00:00Z"),
+      added("new", "2026-02-01T10:00:00Z"),
+      added("middle", "2025-03-01T10:00:00Z"),
+    ])).toEqual(["new", "middle", "old"]);
+  });
+
+  it("puts albums without a readable date last, in saved order", () => {
+    expect(addedIds([
+      added("none"),
+      added("old", "2024-05-01T10:00:00Z"),
+      added("unreadable", "not a date"),
+      added("new", "2026-02-01T10:00:00Z"),
+    ])).toEqual(["new", "old", "none", "unreadable"]);
+  });
+
+  it("keeps saved order for equal dates", () => {
+    const date = "2025-03-01T10:00:00Z";
+    expect(addedIds([added("z", date), added("a", date), added("m", date)])).toEqual(["z", "a", "m"]);
+  });
 });

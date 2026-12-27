@@ -1,5 +1,5 @@
 export type LabelIntensity = "low" | "medium" | "high";
-export type ShelfOrder = "recently-played" | "artist-a-z";
+export type ShelfOrder = "recently-played" | "artist-a-z" | "added";
 
 export type ShelfSettings = {
   labelIntensity: LabelIntensity;
@@ -37,7 +37,7 @@ export function readShelfSettings(storage = safeStorage()): ShelfSettings {
           ? saved.labelIntensity
           : DEFAULT_SHELF_SETTINGS.labelIntensity,
       shelfOrder:
-        saved.shelfOrder === "artist-a-z" || saved.shelfOrder === "recently-played"
+        saved.shelfOrder === "artist-a-z" || saved.shelfOrder === "recently-played" || saved.shelfOrder === "added"
           ? saved.shelfOrder
           : DEFAULT_SHELF_SETTINGS.shelfOrder,
       playOnPull: typeof saved.playOnPull === "boolean" ? saved.playOnPull : DEFAULT_SHELF_SETTINGS.playOnPull,

@@ -16,6 +16,8 @@ export type Album = {
   totalTracks?: number;
   image?: string;
   spineImage?: string;
+  /** When the album was saved, as Spotify sent it. Only saved albums have one. */
+  addedAt?: string;
 };
 
 export type Artist = {
@@ -146,6 +148,13 @@ export function toAlbum(raw: unknown): Album | null {
     image: bestImage(raw.images),
     spineImage: spineImage(raw.images),
   };
+}
+
+/** `/me/albums` wraps each album with the date it was saved. */
+export function toSavedAlbum(raw: unknown): Album | null {
+  if (!isRecord(raw)) return null;
+  const album = toAlbum("album" in raw ? raw.album : raw);
+  return album && { ...album, addedAt: text(raw.added_at) };
 }
 
 export function toArtist(raw: unknown): Artist | null {

@@ -9,6 +9,7 @@ import {
   toAlbum,
   toArtist,
   toPlaylist,
+  toSavedAlbum,
   toTrack,
   unwrapEntry,
   type Album,
@@ -118,12 +119,7 @@ export function createCatalog(api: Api) {
       collection(
 
         await api.get(`/me/albums${query({ limit: PAGE_SIZE, offset })}`, signal),
-        (entry) =>
-          toAlbum(
-            entry && typeof entry === "object" && "album" in entry
-              ? (entry as { album: unknown }).album
-              : entry,
-          ),
+        toSavedAlbum,
         offset,
       ),
 
