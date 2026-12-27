@@ -140,7 +140,10 @@ fn unpack_into(archive: &[u8], staging: &Path) -> Result<PathBuf, String> {
         }
         // Only the file name is used, so an archive cannot steer the write out
         // of the staging folder with a path of its own.
-        let name = entry.name().to_string();
+        let name = match entry.name() {
+            Ok(name) => name.to_string(),
+            Err(error) => return Err(format!("{UNPACK_FAILED} {error}")),
+        };
         let file_name = name.rsplit('/').next().unwrap_or("").to_string();
         if !file_name.eq_ignore_ascii_case(EXECUTABLE_NAME) {
             continue;
