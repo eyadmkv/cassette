@@ -30,6 +30,7 @@ describe("callback handling", () => {
     expect(result).toMatchObject({ kind: "error", error: "access_denied" });
   });
 
+
   it("ignores an error callback that has no state", () => {
     expect(parseCallback("error=access_denied", STATE)).toEqual({ kind: "ignored" });
   });
@@ -62,6 +63,7 @@ describe("authorize url", () => {
 });
 
 describe("token responses", () => {
+
   it("keeps the previous refresh token when Spotify omits a new one", () => {
     const tokens = readTokenResponse({ access_token: "a", expires_in: 3600 }, "stored-refresh");
     expect(tokens.refreshToken).toBe("stored-refresh");
@@ -93,6 +95,7 @@ function memoryStorage(initial: string | null = null) {
     },
   };
 }
+
 
 describe("token source", () => {
   it("refreshes once for concurrent callers", async () => {
@@ -126,6 +129,7 @@ describe("token source", () => {
 
   it("clears the stored session when Spotify says the refresh token is dead", async () => {
     const storage = memoryStorage("dead");
+
     const request = vi.fn(async () => ({ error: "invalid_grant" }));
     const source = createTokenSource({ clientId: "c", storage, request });
 
@@ -158,6 +162,7 @@ describe("token source", () => {
     expect(finish).toBeTypeOf("function");
 
     await source.forget();
+
     finish?.({ access_token: "late", refresh_token: "late-refresh", expires_in: 3600 });
 
     await expect(restoring).resolves.toBe(false);
@@ -182,5 +187,49 @@ describe("token source", () => {
     await expect(exchange).rejects.toMatchObject({ kind: "unknown" });
     expect(storage.current).toBeNull();
     expect(source.current()).toBeNull();
+  });
+});
+
+describe("a token service that is limiting or down", () => {
+  const failing = (status: number, headers?: Record<string, string>) => {
+    const fetchImpl = vi.fn(async () => new Response("{}", { status, headers }));
+    vi.stubGlobal("fetch", fetchImpl);
+    return fetchImpl;
+
+  };
+
+  it.each([429, 500, 503])("treats %i as an outage and keeps the saved session", async (status) => {
+    failing(status, { "Retry-After": "20" });
+    const storage = memoryStorage("saved");
+    const source = createTokenSource({ clientId: "c", storage });
+
+    await expect(source.restore()).rejects.toMatchObject({
+      kind: "network",
+      retryAfterMs: 20_000,
+      message: expect.stringContaining("saved session is kept"),
+    });
+    expect(storage.current).toBe("saved");
+    vi.unstubAllGlobals();
+  });
+
+  it("sends nothing more until Retry-After has passed", async () => {
+    let time = 0;
+    const request = vi.fn(async () => {
+      throw new AuthError("busy", "network", 20_000);
+    });
+    const restored = createTokenSource({
+      clientId: "c",
+      storage: memoryStorage("saved"),
+      request,
+      now: () => time,
+    });
+    await expect(restored.restore()).rejects.toThrow("busy");
+    await expect(restored.restore()).rejects.toThrow("busy");
+    expect(request).toHaveBeenCalledTimes(1);
+
+    time = 20_000;
+
+    await expect(restored.restore()).rejects.toThrow("busy");
+    expect(request).toHaveBeenCalledTimes(2);
   });
 });

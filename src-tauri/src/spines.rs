@@ -1,14 +1,60 @@
 use std::sync::{Mutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use reqwest::{Client, StatusCode, Url};
-use serde_json::Value;
+use serde_json::{json, Value};
 
 const MUSICBRAINZ_SEARCH: &str = "https://musicbrainz.org/ws/2/release/";
 const COVER_ART_RELEASE: &str = "https://coverartarchive.org/release/";
 const MUSICBRAINZ_INTERVAL: Duration = Duration::from_millis(1_100);
 const MAX_RELEASE_CANDIDATES: usize = 10;
 const COVER_ART_HOST: &str = "coverartarchive.org";
+/// Retries after the first attempt for a 429 or 5xx. Then the lookup gives up.
+const MAX_RETRIES: u32 = 2;
+/// The first wait when there is no Retry-After. It doubles on the next retry.
+const BACKOFF: Duration = Duration::from_secs(2);
+/// A longer Retry-After is not waited out here. It is returned to the caller,
+/// which sends nothing until it has passed.
+const MAX_INLINE_WAIT: Duration = Duration::from_secs(10);
+/// The least the caller is told to wait once the retries are spent.
+const DEFAULT_COOLDOWN: Duration = Duration::from_secs(60);
+/// The longest Retry-After believed, so one bad header cannot park lookups for days.
+const MAX_COOLDOWN: Duration = Duration::from_secs(60 * 60);
+const MAX_CANDIDATES: usize = 6;
+
+/// A Spine or Back image. Its shape is only known once its size has been read.
+#[derive(Debug, PartialEq)]
+pub struct Candidate {
+    url: String,
+    types: Vec<String>,
+}
+
+#[derive(Debug)]
+
+pub struct LookupError {
+    message: String,
+    /// Set for 429 and 5xx: nothing should be sent again before this has passed.
+    retry_after_ms: Option<u64>,
+}
+
+impl Candidate {
+    pub fn to_json(&self) -> Value {
+        json!({ "url": self.url, "types": self.types })
+    }
+}
+
+impl LookupError {
+    pub fn to_json(&self) -> Value {
+        json!({ "message": self.message, "retryAfterMs": self.retry_after_ms })
+    }
+
+    fn plain(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            retry_after_ms: None,
+        }
+    }
+}
 
 fn user_agent() -> String {
     format!(
@@ -145,6 +191,7 @@ fn contains_artist_credit(credit: &str, requested_artist: &str) -> bool {
         return true;
     }
     let credit_words: Vec<_> = credit.split_whitespace().collect();
+
     let requested_words: Vec<_> = requested.split_whitespace().collect();
     credit_words
         .windows(requested_words.len())
@@ -190,44 +237,155 @@ fn secure_cover_url(raw: &str) -> Option<String> {
     Some(url.to_string())
 }
 
-fn spine_url_from(caa: &Value) -> Option<String> {
-    let images = caa["images"].as_array()?;
-    for image in images {
-        let has_spine = image["types"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .any(|kind| kind.eq_ignore_ascii_case("spine"));
-        if !has_spine {
-            continue;
-        }
-        let thumbnail = image["thumbnails"]["500"]
-            .as_str()
-            .or_else(|| image["thumbnails"]["1200"].as_str())
-            .or_else(|| image["thumbnails"]["250"].as_str());
-        let candidate = thumbnail.or_else(|| image["image"].as_str());
-        if let Some(url) = candidate.and_then(secure_cover_url) {
-            return Some(url);
-        }
-    }
-    None
+/// The Spine and Back images of one release, Spine first.
+fn candidates_from(caa: &Value) -> Vec<Candidate> {
+    let mut candidates: Vec<Candidate> = caa["images"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|image| {
+            let types: Vec<String> = image["types"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .map(str::to_ascii_lowercase)
+                .collect();
+            if !types.iter().any(|kind| kind == "spine" || kind == "back") {
+                return None;
+            }
+            // The large thumbnail: an edge cut from a 500px wrap is about 20px wide.
+            let url = image["thumbnails"]["1200"]
+                .as_str()
+                .or_else(|| image["thumbnails"]["500"].as_str())
+                .or_else(|| image["image"].as_str())
+                .and_then(secure_cover_url)?;
+            Some(Candidate { url, types })
+        })
+        .collect();
+    candidates.sort_by_key(|candidate| !has_spine(candidate));
+    candidates
 }
 
-async fn json_response(response: reqwest::Response, service: &str) -> Result<Value, String> {
-    let status = response.status();
-    if !status.is_success() {
-        return Err(format!("{service} returned HTTP {status}."));
-    }
-    response
-        .json::<Value>()
-        .await
-        .map_err(|_| format!("{service} returned invalid JSON."))
+fn has_spine(candidate: &Candidate) -> bool {
+    candidate.types.iter().any(|kind| kind == "spine")
 }
 
-pub async fn lookup(title: &str, artist: &str) -> Result<Option<String>, String> {
+fn retryable(status: StatusCode) -> bool {
+    status == StatusCode::TOO_MANY_REQUESTS || status.is_server_error()
+}
+
+/// Seconds since 1970 for an HTTP date such as `Sun, 06 Nov 1994 08:49:37 GMT`.
+fn http_date_seconds(raw: &str) -> Option<u64> {
+    let mut parts = raw.split_once(", ")?.1.split(' ');
+    let day: u64 = parts.next()?.parse().ok()?;
+    let month = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ]
+    .iter()
+    .position(|name| Some(*name) == parts.clone().next())? as u64
+        + 1;
+    parts.next();
+    let year: u64 = parts.next()?.parse().ok()?;
+    let mut clock = parts.next()?.split(':').map(str::parse::<u64>);
+
+    let (hour, minute, second) = (
+        clock.next()?.ok()?,
+        clock.next()?.ok()?,
+        clock.next()?.ok()?,
+    );
+    if !(1970..=9999).contains(&year) || !(1..=31).contains(&day) {
+        return None;
+    }
+    // Count from March so the leap day falls at the end of the year.
+    let year = if month <= 2 { year - 1 } else { year };
+    let of_year = (153 * ((month + 9) % 12) + 2) / 5 + day - 1;
+    let days = year * 365 + year / 4 - year / 100 + year / 400 + of_year - 719_468;
+    Some(days * 86_400 + hour * 3_600 + minute * 60 + second)
+}
+
+/// Retry-After as a wait: delta seconds or an HTTP date.
+fn retry_after(raw: Option<&str>, now: SystemTime) -> Option<Duration> {
+    let raw = raw?.trim();
+    let wait = match raw.parse::<u64>() {
+        Ok(seconds) => Duration::from_secs(seconds),
+        Err(_) => {
+            let now = now.duration_since(UNIX_EPOCH).ok()?.as_secs();
+            Duration::from_secs(http_date_seconds(raw)?.saturating_sub(now))
+        }
+    };
+    Some(wait.min(MAX_COOLDOWN))
+}
+
+/// How long to wait before retry number `retry` (from 0), or None to give up.
+fn retry_delay(retry: u32, asked: Option<Duration>) -> Option<Duration> {
+    if retry >= MAX_RETRIES {
+        return None;
+    }
+    let delay = asked.unwrap_or(BACKOFF * 2u32.pow(retry));
+    (delay <= MAX_INLINE_WAIT).then_some(delay)
+}
+
+/// GET a JSON document. `Ok(None)` is a 404. `paced` requests take a
+/// MusicBrainz slot on every attempt, retries included.
+async fn get_json(
+    client: &Client,
+    url: &str,
+    service: &str,
+    paced: bool,
+) -> Result<Option<Value>, LookupError> {
+    let mut retry = 0;
+    loop {
+        if paced {
+            wait_for_musicbrainz_slot().await;
+        }
+        let response = client
+            .get(url)
+            .header(reqwest::header::ACCEPT, "application/json")
+            .send()
+            .await
+            .map_err(|_| LookupError::plain(format!("Cassette could not reach {service}.")))?;
+        let status = response.status();
+        if status == StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        if status.is_success() {
+            return response
+                .json::<Value>()
+                .await
+                .map(Some)
+                .map_err(|_| LookupError::plain(format!("{service} returned invalid JSON.")));
+        }
+        let message = format!("{service} returned HTTP {status}.");
+        if !retryable(status) {
+            return Err(LookupError::plain(message));
+        }
+        let header = response
+            .headers()
+            .get(reqwest::header::RETRY_AFTER)
+            .and_then(|value| value.to_str().ok());
+        let asked = retry_after(header, SystemTime::now());
+        let Some(delay) = retry_delay(retry, asked) else {
+            return Err(LookupError {
+                message,
+                // Never sooner than Retry-After, and never so soon that the next
+                // albums in the queue keep knocking on a service that is down.
+                retry_after_ms: Some(
+                    asked
+                        .map_or(DEFAULT_COOLDOWN, |wait| wait.max(DEFAULT_COOLDOWN))
+                        .as_millis() as u64,
+                ),
+            });
+        };
+        tokio::time::sleep(delay).await;
+        retry += 1;
+    }
+}
+
+/// Candidate spine images for an album. An empty list means the archive has none.
+pub async fn lookup(title: &str, artist: &str) -> Result<Vec<Candidate>, LookupError> {
     if title.trim().is_empty() || artist.trim().is_empty() {
-        return Ok(None);
+        return Ok(Vec::new());
     }
 
     let client = Client::builder()
@@ -235,22 +393,18 @@ pub async fn lookup(title: &str, artist: &str) -> Result<Option<String>, String>
         .connect_timeout(Duration::from_secs(8))
         .timeout(Duration::from_secs(15))
         .build()
-        .map_err(|_| "Cassette could not prepare its MusicBrainz request.".to_string())?;
+        .map_err(|_| LookupError::plain("Cassette could not prepare its MusicBrainz request."))?;
 
-    wait_for_musicbrainz_slot().await;
     let url = format!(
         "{MUSICBRAINZ_SEARCH}?query={}&fmt=json&limit={MAX_RELEASE_CANDIDATES}",
         form_url_encode(&release_query(title, artist))
     );
-    let musicbrainz = client
-        .get(url)
-        .header(reqwest::header::ACCEPT, "application/json")
-        .send()
-        .await
-        .map_err(|_| "Cassette could not reach MusicBrainz.".to_string())?;
-    let search = json_response(musicbrainz, "MusicBrainz").await?;
+    let search = get_json(&client, &url, "MusicBrainz", true)
+        .await?
+        .ok_or_else(|| LookupError::plain("MusicBrainz search was not found."))?;
     let releases = search["releases"].as_array().cloned().unwrap_or_default();
 
+    let mut found = Vec::new();
     for release in releases
         .iter()
         .filter(|release| release_matches(release, title, artist))
@@ -262,27 +416,30 @@ pub async fn lookup(title: &str, artist: &str) -> Result<Option<String>, String>
         if !valid_musicbrainz_id(id) {
             continue;
         }
-        let caa = client
-            .get(format!("{COVER_ART_RELEASE}{id}"))
-            .header(reqwest::header::ACCEPT, "application/json")
-            .send()
-            .await
-            .map_err(|_| "Cassette could not reach the Cover Art Archive.".to_string())?;
-        if caa.status() == StatusCode::NOT_FOUND {
-            continue;
+        let url = format!("{COVER_ART_RELEASE}{id}");
+
+        match get_json(&client, &url, "the Cover Art Archive", false).await {
+            Ok(Some(metadata)) => found.extend(candidates_from(&metadata)),
+            Ok(None) => {}
+            // Keep what earlier releases gave; only an empty hand is a failure.
+            Err(error) if found.is_empty() => return Err(error),
+            Err(_) => break,
         }
-        let metadata = json_response(caa, "Cover Art Archive").await?;
-        if let Some(url) = spine_url_from(&metadata) {
-            return Ok(Some(url));
+        if found.iter().any(has_spine) || found.len() >= MAX_CANDIDATES {
+            break;
         }
     }
-    Ok(None)
+    found.truncate(MAX_CANDIDATES);
+    Ok(found)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
 
     #[test]
     fn form_encoding_is_utf8_safe_and_does_not_change_query_terms() {
@@ -335,33 +492,123 @@ mod tests {
     }
 
     #[test]
-    fn selects_spine_not_tray_or_front_and_prefers_a_thumbnail() {
+    fn collects_spine_and_back_images_spine_first() {
         let metadata = json!({
             "images": [
                 { "types": ["Front"], "image": "https://coverartarchive.org/front.jpg" },
-                { "types": ["Tray"], "image": "https://coverartarchive.org/tray.jpg" },
+                { "types": ["Back"], "image": "https://coverartarchive.org/back.jpg" },
                 {
-                    "types": ["Back", "Spine"],
-                    "image": "https://coverartarchive.org/back-spine.jpg",
-                    "thumbnails": { "500": "https://coverartarchive.org/back-spine-500.jpg" }
+                    "types": ["Spine"],
+                    "image": "https://coverartarchive.org/spine.jpg",
+                    "thumbnails": {
+                        "500": "https://coverartarchive.org/spine-500.jpg",
+                        "1200": "https://coverartarchive.org/spine-1200.jpg"
+                    }
                 }
             ]
         });
+        let urls: Vec<_> = candidates_from(&metadata)
+            .into_iter()
+            .map(|candidate| candidate.url)
+            .collect();
         assert_eq!(
-            spine_url_from(&metadata).as_deref(),
-            Some("https://coverartarchive.org/back-spine-500.jpg")
+            urls,
+            [
+                "https://coverartarchive.org/spine-1200.jpg",
+                "https://coverartarchive.org/back.jpg"
+            ]
         );
     }
 
     #[test]
-    fn an_archive_without_a_spine_is_a_miss() {
+    fn an_archive_with_neither_spine_nor_back_is_a_miss() {
         let metadata = json!({
             "images": [
                 { "types": ["Front"], "image": "https://coverartarchive.org/front.jpg" },
                 { "types": ["Tray"], "image": "https://coverartarchive.org/tray.jpg" }
             ]
         });
-        assert_eq!(spine_url_from(&metadata), None);
+        assert!(candidates_from(&metadata).is_empty());
+    }
+
+    /// A local server that always gives `reply`, and a count of what reached it.
+    fn always(reply: &'static str) -> (String, Arc<AtomicUsize>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let hits = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&hits);
+        std::thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                counter.fetch_add(1, Ordering::SeqCst);
+                let _ = stream.read(&mut [0; 2048]);
+                let _ = stream.write_all(reply.as_bytes());
+            }
+        });
+        (url, hits)
+    }
+
+    fn fetch(url: &str) -> Result<Option<Value>, LookupError> {
+        let client = Client::builder().no_proxy().build().unwrap();
+        tauri::async_runtime::block_on(get_json(&client, url, "the archive", false))
+    }
+
+    #[test]
+    fn a_service_that_keeps_answering_503_gets_three_requests() {
+        let (url, hits) = always(
+            "HTTP/1.1 503 Service Unavailable\r\nRetry-After: 0\r\n\
+             Content-Length: 0\r\nConnection: close\r\n\r\n",
+        );
+        let error = fetch(&url).unwrap_err();
+        assert_eq!(hits.load(Ordering::SeqCst), 3);
+        assert_eq!(error.retry_after_ms, Some(60_000));
+    }
+
+    #[test]
+    fn a_long_retry_after_is_returned_without_retrying() {
+        let (url, hits) = always(
+            "HTTP/1.1 429 Too Many Requests\r\nRetry-After: 120\r\n\
+             Content-Length: 0\r\nConnection: close\r\n\r\n",
+        );
+        assert_eq!(fetch(&url).unwrap_err().retry_after_ms, Some(120_000));
+        assert_eq!(hits.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn retries_429_and_5xx_only_and_at_most_twice() {
+        for code in [429, 500, 502, 503, 504] {
+            assert!(retryable(StatusCode::from_u16(code).unwrap()));
+        }
+
+        for code in [400, 401, 403, 404] {
+            assert!(!retryable(StatusCode::from_u16(code).unwrap()));
+        }
+        assert_eq!(retry_delay(0, None), Some(Duration::from_secs(2)));
+        assert_eq!(retry_delay(1, None), Some(Duration::from_secs(4)));
+        assert_eq!(retry_delay(2, None), None);
+    }
+
+    #[test]
+    fn honours_retry_after_and_never_retries_sooner() {
+        let five = Some(Duration::from_secs(5));
+        assert_eq!(retry_delay(0, five), five);
+        assert_eq!(retry_delay(0, Some(Duration::from_secs(120))), None);
+
+        let now = UNIX_EPOCH + Duration::from_secs(784_111_747);
+        assert_eq!(
+            retry_after(Some("120"), now),
+            Some(Duration::from_secs(120))
+        );
+        assert_eq!(
+            retry_after(Some("Sun, 06 Nov 1994 08:49:37 GMT"), now),
+            Some(Duration::from_secs(30))
+        );
+        assert_eq!(retry_after(Some("999999"), now), Some(MAX_COOLDOWN));
+        assert_eq!(retry_after(Some("soon"), now), None);
+        assert_eq!(retry_after(None, now), None);
+        assert_eq!(
+            http_date_seconds("Thu, 29 Feb 2024 00:00:00 GMT"),
+            Some(1_709_164_800)
+        );
     }
 
     #[test]

@@ -12,6 +12,8 @@
  * the user registers it.
  */
 
+import { readRetryAfter } from "./api";
+
 export const REDIRECT_HOST = "127.0.0.1";
 export const REDIRECT_PORT = 8899;
 export const REDIRECT_PATH = "/callback";
@@ -28,6 +30,7 @@ export const SCOPES = [
   "user-top-read", // Explore: heavy rotation
   "user-library-read", // Library: saved tracks and albums
   "user-follow-read", // Library: followed artists
+
   "playlist-read-private", // private playlists
   "playlist-read-collaborative", // collaborative playlists
 ] as const;
@@ -49,6 +52,8 @@ export class AuthError extends Error {
   constructor(
     message: string,
     readonly kind: "denied" | "state" | "expired" | "network" | "config" | "unknown",
+    /** Set when Spotify's token service asked for a wait, or is failing. */
+    readonly retryAfterMs?: number,
   ) {
     super(message);
     this.name = "AuthError";
@@ -58,6 +63,7 @@ export class AuthError extends Error {
 const base64url = (bytes: Uint8Array): string => {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
+
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 };
 
@@ -90,6 +96,7 @@ export function buildAuthorizeUrl(options: {
 export type CallbackResult =
   | { kind: "code"; code: string; state: string }
   | { kind: "error"; error: string; description?: string }
+
   | { kind: "ignored" };
 
 /**
@@ -122,6 +129,7 @@ export const isExpired = (tokens: Tokens, now: number, skewMs = 60_000): boolean
 type RawTokenResponse = {
   access_token?: unknown;
   refresh_token?: unknown;
+
   expires_in?: unknown;
   error?: unknown;
   error_description?: unknown;
@@ -154,6 +162,7 @@ export function readTokenResponse(
   }
   const refreshToken =
     typeof body.refresh_token === "string" ? body.refresh_token : previousRefresh;
+
   if (!refreshToken) {
     throw new AuthError(
       "Spotify did not return a refresh token. Remove Cassette's access in your Spotify account and connect again.",
@@ -177,6 +186,17 @@ export const postToTokenEndpoint: TokenRequest = async (body) => {
     throw new AuthError("Cassette could not reach Spotify. Check your connection.", "network");
   }
   const payload: unknown = await response.json().catch(() => null);
+  // A limit or an outage says nothing about the session. Reporting it as a
+  // refusal would send people to sign in again for no reason.
+  if (response.status === 429 || response.status >= 500) {
+    const seconds = readRetryAfter(response.headers.get("Retry-After"));
+    throw new AuthError(
+      `Spotify's sign-in service is not answering (${response.status}). Your saved session is kept. Try again in ${Math.ceil(seconds)} seconds; restarting Cassette also tries again.`,
+      "network",
+      seconds * 1000,
+    );
+
+  }
   if (!response.ok) {
     const code =
       payload && typeof payload === "object" && "error" in payload
@@ -208,6 +228,7 @@ export function createTokenSource(options: {
   clientId: string;
   storage: TokenStorage;
   request?: TokenRequest;
+
   now?: () => number;
 }) {
   const request = options.request ?? postToTokenEndpoint;
@@ -216,6 +237,8 @@ export function createTokenSource(options: {
   let inFlight: Promise<Tokens> | null = null;
   let refreshToken: string | null = null;
   let epoch = 0;
+  /** While the token service has asked for a wait, the same answer is given unsent. */
+  let held: { until: number; error: AuthError } | null = null;
   let storageQueue: Promise<void> = Promise.resolve();
 
   const enqueueStorage = <T>(work: () => Promise<T>): Promise<T> => {
@@ -238,6 +261,7 @@ export function createTokenSource(options: {
     if (expectedEpoch !== epoch) throw cancelled();
     tokens = next;
     refreshToken = next.refreshToken;
+
   };
 
   const refresh = async (): Promise<Tokens> => {
@@ -251,6 +275,7 @@ export function createTokenSource(options: {
       refresh_token: currentRefreshToken,
       client_id: options.clientId,
     });
+    if (held && now() < held.until) throw held.error;
     try {
       const raw = await request(body);
       if (requestEpoch !== epoch || refreshToken !== currentRefreshToken) throw cancelled();
@@ -258,6 +283,9 @@ export function createTokenSource(options: {
       await persist(next, requestEpoch);
       return next;
     } catch (error) {
+      if (error instanceof AuthError && error.retryAfterMs) {
+        held = { until: now() + error.retryAfterMs, error };
+      }
       if (
         error instanceof AuthError &&
         error.kind === "expired" &&
@@ -266,6 +294,7 @@ export function createTokenSource(options: {
       ) {
         await enqueueStorage(() => options.storage.clear());
         if (requestEpoch === epoch && refreshToken === currentRefreshToken) {
+
           refreshToken = null;
           tokens = null;
         }
@@ -298,6 +327,7 @@ export function createTokenSource(options: {
         refreshToken = null;
         tokens = null;
         return false;
+
       }
     },
 
@@ -330,6 +360,7 @@ export function createTokenSource(options: {
         const pending = refresh().finally(() => {
           if (inFlight === pending) inFlight = null;
         });
+
         inFlight = pending;
       }
       const next = await inFlight;
@@ -362,6 +393,7 @@ export type TokenSource = ReturnType<typeof createTokenSource>;
 const CLIENT_ID_KEY = "cassette.spotify.clientId";
 
 export const clientIdPattern = /^[0-9a-f]{32}$/i;
+
 
 export const getClientId = (): string => {
   try {
