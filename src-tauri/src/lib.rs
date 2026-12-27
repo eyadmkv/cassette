@@ -492,6 +492,8 @@ pub fn run() {
 
     app.run(|app_handle, event| {
         if let tauri::RunEvent::Exit = event {
+            // Leave nothing behind in someone's profile.
+            app_handle.state::<discord::Presence>().stop();
             app_handle.state::<soloist_runtime::Supervisor>().shutdown();
         }
     });
