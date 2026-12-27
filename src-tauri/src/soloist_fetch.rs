@@ -24,9 +24,35 @@ const DOWNLOAD_FAILED: &str = "Cassette could not download Spotify Soloist.";
 const VERIFY_FAILED: &str = "Cassette did not trust the Spotify Soloist download.";
 const UNPACK_FAILED: &str = "Cassette could not unpack Spotify Soloist.";
 
+const CHOICE_FILE: &str = "soloist-download-choice.txt";
+
 /// Where the executable lives, beside Soloist's own data and cache folders.
 pub fn install_dir(app_data_dir: &Path) -> PathBuf {
     app_data_dir.join("soloist")
+}
+
+/// Remember what the person decided at install time, so a later start cannot
+/// quietly download something they turned down.
+pub fn record_choice(app_data_dir: &Path, accepted: bool) -> Result<(), String> {
+    let path = app_data_dir.join(CHOICE_FILE);
+    std::fs::create_dir_all(app_data_dir)
+        .map_err(|error| format!("Cassette could not create its settings folder: {error}"))?;
+    let value = if accepted { "accepted" } else { "declined" };
+    std::fs::write(path, value)
+        .map_err(|error| format!("Cassette could not record the Soloist choice: {error}"))
+}
+
+/// True only when the person explicitly turned the download down.
+pub fn download_declined(app_data_dir: &Path) -> bool {
+    match std::fs::read_to_string(app_data_dir.join(CHOICE_FILE)) {
+        Ok(value) => value.trim().eq_ignore_ascii_case("declined"),
+        Err(_) => false,
+    }
+}
+
+/// Called after an explicit download, so a declined choice stops applying.
+pub fn clear_choice(app_data_dir: &Path) {
+    let _ = std::fs::remove_file(app_data_dir.join(CHOICE_FILE));
 }
 
 /// Make sure a runnable Soloist is installed, fetching Spotify's current build

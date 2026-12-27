@@ -8,6 +8,7 @@ import {
   openExternal,
   soloistBuildInfo,
   soloistExecutablePathSet,
+  soloistInstall,
   soloistResolveExecutable,
   type RecordedBuild,
 } from "./lib/native";
@@ -80,6 +81,17 @@ export function Settings({
           ? "Saved. Cassette will use this copy of Soloist."
           : "Back to the build Cassette downloaded.",
       );
+      await refreshSoloist();
+    } catch (error) {
+      setSoloistNote(describe(error));
+    }
+  };
+
+  const downloadSoloist = async () => {
+    setSoloistNote("Downloading Spotify Soloist…");
+    try {
+      await soloistInstall();
+      setSoloistNote("Soloist is installed. Cassette will use it the next time it starts.");
       await refreshSoloist();
     } catch (error) {
       setSoloistNote(describe(error));
@@ -422,9 +434,14 @@ export function Settings({
             Choose
           </button>
         </div>
-        <button className="text" onClick={() => void applySoloistPath(null)}>
-          Use the build Cassette downloaded
-        </button>
+        <div className="row">
+          <button className="key" onClick={() => void downloadSoloist()}>
+            Download Soloist
+          </button>
+          <button className="text" onClick={() => void applySoloistPath(null)}>
+            Use the build Cassette downloaded
+          </button>
+        </div>
         <p role="status">{soloistNote || buildLine}</p>
       </div>
 

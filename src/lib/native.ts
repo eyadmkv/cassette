@@ -111,6 +111,12 @@ export async function soloistSend(operation: Record<string, unknown>): Promise<v
   await invoke("soloist_send", { operation });
 }
 
+/** Download Spotify's current Soloist build, for a machine that has none. */
+export async function soloistInstall(): Promise<string> {
+  if (!isTauri()) throw new Error("The native Soloist service is unavailable.");
+  return invoke<string>("soloist_install");
+}
+
 export async function soloistExecutablePathSet(path: string | null): Promise<void> {
   if (!isTauri()) throw new Error("The native Soloist service is unavailable.");
   await invoke("soloist_executable_path_set", { path });

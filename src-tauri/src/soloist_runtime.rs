@@ -513,9 +513,12 @@ fn supervise(app: AppHandle, inner: Arc<Inner>, generation: u64) -> Result<(), S
 fn resolve_or_install(app_data_dir: &Path, configured: Option<&Path>) -> Result<PathBuf, String> {
     match crate::soloist::resolve_executable(configured, app_data_dir) {
         Ok(path) => Ok(path),
-        Err(error) if configured.is_none() => crate::soloist_fetch::ensure_installed(app_data_dir)
+        Err(error) if configured.is_some() => Err(error),
+        Err(error) if crate::soloist_fetch::download_declined(app_data_dir) => Err(format!(
+            "{error} The Soloist download was turned down at install time. You can download it from Settings."
+        )),
+        Err(error) => crate::soloist_fetch::ensure_installed(app_data_dir)
             .map_err(|download_error| format!("{error} {download_error}")),
-        Err(error) => Err(error),
     }
 }
 

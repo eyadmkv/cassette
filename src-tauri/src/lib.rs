@@ -112,12 +112,14 @@ async fn soloist_install(app: tauri::AppHandle) -> Result<String, String> {
         .path()
         .app_data_dir()
         .map_err(|error| format!("Cassette could not locate its app data folder: {error}"))?;
-    let installed = tauri::async_runtime::spawn_blocking(move || {
-        soloist_fetch::ensure_installed(&app_data_dir)
-    })
-    .await
-    .map_err(|error| format!("Cassette could not finish the Soloist download: {error}"))?;
-    installed.map(|path| path.display().to_string())
+    let directory = app_data_dir.clone();
+    let installed =
+        tauri::async_runtime::spawn_blocking(move || soloist_fetch::ensure_installed(&directory))
+            .await
+            .map_err(|error| format!("Cassette could not finish the Soloist download: {error}"))?;
+    let path = installed?;
+    soloist_fetch::clear_choice(&app_data_dir);
+    Ok(path.display().to_string())
 }
 
 /// Report the installed Soloist build Cassette last recorded, or null.
@@ -514,8 +516,23 @@ pub fn install_soloist_headless() -> i32 {
         None => return 1,
     };
     match soloist_fetch::ensure_installed(&directory) {
-        Ok(_) => 0,
+        Ok(_) => {
+            soloist_fetch::clear_choice(&directory);
+            0
+        }
         Err(_) => 1,
+    }
+}
+
+/// Record a declined download from the installer. The app then leaves the
+/// engine on the SDK and offers the download in Settings instead.
+pub fn decline_soloist_headless() -> i32 {
+    match app_data_directory() {
+        Some(directory) => match soloist_fetch::record_choice(&directory, false) {
+            Ok(()) => 0,
+            Err(_) => 1,
+        },
+        None => 1,
     }
 }
 
