@@ -19,6 +19,7 @@ export function Shelf({
   items,
   find,
   onPlay,
+  onPlayItem,
   onOpen,
   onNearEnd,
   openDeck,
@@ -28,6 +29,7 @@ export function Shelf({
   /** For items with no Spotify URI: look the album up once it is pulled. */
   find?: (item: ShelfItem, signal: AbortSignal) => Promise<Match | null>;
   onPlay: (uri: string) => void;
+  onPlayItem?: (item: ShelfItem) => void;
   onOpen?: (item: ShelfItem) => void;
   onNearEnd?: () => void;
   openDeck: () => void;
@@ -218,7 +220,14 @@ export function Shelf({
     const spine = element?.querySelector<HTMLElement>(`[data-index="${pulledIndex}"]`);
     if (!element || !spine || !item || !uri) return;
     ensureVisible(pulledIndex);
-    void flyToDeck(spine, openDeck, () => onPlay(uri));
+    void flyToDeck(spine, openDeck, () => {
+      onPlayItem?.(item);
+      onPlay(uri);
+    }, {
+      title: item.name,
+      artist: item.by,
+      artworkUrl: item.image,
+    });
   };
 
   const startMomentum = (velocity: number) => {

@@ -3,7 +3,7 @@ import type { Catalog } from "./lib/spotify/catalog";
 import type { Album, Artist, Playlist } from "./lib/spotify/types";
 import type { Track } from "./lib/playback";
 import type { Route } from "./App";
-import { Shelf } from "./Shelf";
+import { Shelf, type ShelfItem } from "./Shelf";
 import { TrackList } from "./TrackList";
 import { formatRelease, plural } from "./lib/format";
 import {
@@ -297,6 +297,7 @@ export function Browse({
   onPlayTracks,
   onPlayContext,
   onQueue,
+  onShelfTrack,
 }: {
   route: Route;
   catalog: Catalog;
@@ -308,6 +309,7 @@ export function Browse({
   onPlayTracks: (uris: string[], startUri?: string) => void;
   onPlayContext: (uri: string) => void;
   onQueue: (uri: string) => void;
+  onShelfTrack?: (item: ShelfItem) => void;
 }) {
   const [tab, setTab] = useState<"Playlists" | "Albums" | "Artists" | "Liked">("Playlists");
 
@@ -354,7 +356,7 @@ export function Browse({
         ))}
       </div>
       {tab === "Playlists" && <PlaylistShelf catalog={catalog} onOpen={onOpen} onPlayContext={onPlayContext} />}
-      {tab === "Albums" && <AlbumShelf catalog={catalog} onOpen={onOpen} onPlayContext={onPlayContext} />}
+      {tab === "Albums" && <AlbumShelf catalog={catalog} onOpen={onOpen} onPlayContext={onPlayContext} onShelfTrack={onShelfTrack} />}
 
       {tab === "Artists" && <ArtistShelf catalog={catalog} onOpen={onOpen} onPlayContext={onPlayContext} />}
       {tab === "Liked" && (
@@ -438,11 +440,12 @@ function AlbumShelf({
   catalog,
   onOpen,
   onPlayContext,
+  onShelfTrack,
 }: {
   catalog: Catalog;
-
   onOpen: (route: Route) => void;
   onPlayContext: (uri: string) => void;
+  onShelfTrack?: (item: ShelfItem) => void;
 }) {
   const loaded = usePagedLoad("library:albums", (offset, signal) => catalog.savedAlbums(offset, signal));
   if (loaded.state === "loading") return <p role="status">Loading your albums…</p>;
@@ -463,6 +466,7 @@ function AlbumShelf({
         label="Saved albums"
         items={items}
         onPlay={onPlayContext}
+        onPlayItem={onShelfTrack}
         onOpen={(item) => onOpen({ name: "album", id: item.id })}
         onNearEnd={() => {
           if (loaded.data.next !== null && !loaded.loadingMore) void loaded.loadMore();

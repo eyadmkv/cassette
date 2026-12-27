@@ -8,7 +8,8 @@ import { NowPlaying } from "./NowPlaying";
 import { isTauri } from "./lib/native";
 import { createUpdater, tauriBackend, type UpdateState } from "./lib/update";
 import type { AuthState } from "./lib/session";
-import type { PlaybackSnapshot } from "./lib/playback";
+import type { PlaybackSnapshot, Track } from "./lib/playback";
+import type { ShelfItem } from "./Shelf";
 import { emptySnapshot } from "./lib/playback";
 
 export type Route =
@@ -38,6 +39,7 @@ export default function App() {
   const session = useMemo(() => createSession(), []);
   const [auth, setAuth] = useState<AuthState>({ phase: "unconfigured", clientId: "" });
   const [snapshot, setSnapshot] = useState<PlaybackSnapshot>(emptySnapshot);
+  const [shelfPreview, setShelfPreview] = useState<{ track: Track; previousId: string | null } | null>(null);
   const [route, setRoute] = useState<Route>({ name: "now" });
   const [history, setHistory] = useState<Route[]>([]);
   const [notice, setNotice] = useState<string>("");
@@ -101,6 +103,7 @@ export default function App() {
     } catch (error) {
 
       setNotice(error instanceof Error ? error.message : "That did not work. Try again.");
+      setShelfPreview(null);
     }
   }, []);
 
@@ -122,6 +125,15 @@ export default function App() {
 
   const playing = snapshot.playing;
   const track = snapshot.track;
+  useEffect(() => {
+    if (!shelfPreview) return;
+    if (track && track.id !== shelfPreview.previousId) {
+      setShelfPreview(null);
+      return;
+    }
+    const timer = window.setTimeout(() => setShelfPreview(null), 12000);
+    return () => window.clearTimeout(timer);
+  }, [shelfPreview, track]);
   const duration = snapshot.durationMs || track?.durationMs || 0;
   const position = draft ?? snapshot.positionMs;
 
@@ -222,6 +234,17 @@ export default function App() {
         onPlayTracks={(uris, startUri) => void run(engine?.playTracks(uris, startUri))}
         onPlayContext={(uri) => void run(engine?.playContext(uri))}
         onQueue={(uri) => void run(engine?.enqueue(uri))}
+        onShelfTrack={(item: ShelfItem) => setShelfPreview({
+          previousId: track?.id ?? null,
+          track: {
+            id: item.uri ?? item.id,
+            title: item.name,
+            artist: item.by,
+            album: item.name,
+            artworkUrl: item.image,
+            durationMs: 0,
+          },
+        })}
       />
     ) : (
       <section className="page">
@@ -236,10 +259,10 @@ export default function App() {
     screen = (
       <NowPlaying
 
-        track={track}
-        playing={playing}
-        position={position}
-        duration={duration}
+        track={shelfPreview?.track ?? track}
+        playing={shelfPreview ? true : playing}
+        position={shelfPreview ? 0 : position}
+        duration={shelfPreview?.track.durationMs ?? duration}
         snapshot={snapshot}
         engine={engine}
         draft={draft}

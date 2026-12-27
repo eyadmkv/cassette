@@ -4,7 +4,6 @@ import { VolumeKnob } from "./VolumeKnob";
 import { formatTime } from "./lib/format";
 import { mixColour } from "./lib/oklch";
 import { throttle } from "./lib/throttle";
-import { SpineArt } from "./SpineArt";
 import { useTrackTransition } from "./useTrackTransition";
 import "./shelf.css";
 import "./deck.css";
@@ -179,22 +178,6 @@ export function NowPlaying({
           </button>
         </div>
 
-        {/* The playing tape's case, on a ledge of the same wood as the shelf. */}
-        <div className="ledge" aria-hidden="true">
-          <div className="ledge-case">
-            {[previous, current].map((side, index) =>
-              side && (index === 1 || side.artworkUrl !== current?.artworkUrl) ? (
-                <span
-                  key={side.id ?? `blank-${index}`}
-                  className={`ledge-spine ${index ? "is-entering" : "is-leaving"}`}
-                >
-                  <SpineArt url={side.artworkUrl} title={side.title} artist={side.artist} />
-                </span>
-              ) : null,
-            )}
-          </div>
-          <div className="ledge-plank wood" />
-        </div>
       </section>
   );
 }
