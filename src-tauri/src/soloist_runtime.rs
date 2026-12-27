@@ -43,7 +43,13 @@ fn remember_engine(app_data_dir: &Path, pid: u32) {
 /// Dropping a child handle does not end the process on Windows, and the engine
 /// outlives a parent that is killed, so a stale one can hold the data directory
 /// and make every later start fail with a lock error.
-fn end_previous_engine(app_data_dir: &Path) {
+/// End the engine an earlier build left running, if the record still names it.
+///
+/// Soloist is dormant, so nothing starts it any more, but a machine that ran an
+/// earlier build can still have a soloist.exe holding the data folder and the
+/// device name. This only reads the record, removes it, and ends that process
+/// when it proves to be our own engine: it never starts anything.
+pub fn end_previous_engine(app_data_dir: &Path) {
     let path = engine_pid_path(app_data_dir);
     let Ok(text) = std::fs::read_to_string(&path) else {
         return;

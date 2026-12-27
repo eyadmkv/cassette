@@ -328,9 +328,15 @@ jobs:
 
           $leftover = Start-Process -FilePath $engine -ArgumentList '--version' -PassThru
           Start-Sleep -Seconds 2
+          $leftover.Refresh()
+          if ($leftover.HasExited) {
+            # A pass here would mean nothing: the engine left on its own.
+            "ORPHAN: not proved — the engine exited by itself before Cassette started, so this run says nothing about the cleanup." | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+            throw "The leftover engine exited on its own, so the orphan case proved nothing."
+          }
           New-Item -ItemType Directory -Force -Path (Split-Path $pidFile) | Out-Null
           Set-Content -Path $pidFile -Value $leftover.Id
-          Write-Host "leftover engine recorded as pid $($leftover.Id)"
+          Write-Host "leftover engine recorded as pid $($leftover.Id), still running"
 
           $app = Start-Process -FilePath $appExe.FullName -PassThru
           $deadline = (Get-Date).AddSeconds(30)

@@ -769,6 +769,13 @@ pub fn run() {
             // the interface starts. Nothing starts a second Spotify device at
             // launch any more, because with a key saved it came up as a device
             // called Cassette that play could be routed to.
+            //
+            // An engine an earlier build left running still holds the data
+            // folder and the device name, so the record is read and cleared and
+            // that process is ended if it is provably ours. Nothing is started.
+            if let Ok(app_data_dir) = app.path().app_data_dir() {
+                soloist_runtime::end_previous_engine(&app_data_dir);
+            }
 
             // Look for a newer Soloist after the app is usable, never in front
             // of it. A failure is silent: the installed build still works.
