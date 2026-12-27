@@ -190,6 +190,7 @@ fn snapshot(connection: &str, message: Option<&str>) -> Value {
     let mut value = json!({
         "connection": connection,
         "endpointValidated": false,
+        "downloading": false,
         "activeDevice": null,
         "pending": false,
         "playing": false,
@@ -375,7 +376,7 @@ fn supervise(app: AppHandle, inner: Arc<Inner>, generation: u64) -> Result<(), S
     let _ = crate::soloist_fetch::apply_staged_update(&app_data_dir);
 
     let configured_path = crate::soloist::read_configured_executable_path(&app)?;
-    let executable = resolve_or_install(&app_data_dir, configured_path.as_deref())?;
+    let executable = resolve_or_install(&app, &inner, &app_data_dir, configured_path.as_deref())?;
     let build_warning = check_installed_build(&app, &executable)?;
 
     let mut restarts = 0;
@@ -510,15 +511,31 @@ fn supervise(app: AppHandle, inner: Arc<Inner>, generation: u64) -> Result<(), S
 
 /// Find the Soloist executable, fetching Spotify's current build when the
 /// machine has none and the user has not pointed Cassette at their own copy.
-fn resolve_or_install(app_data_dir: &Path, configured: Option<&Path>) -> Result<PathBuf, String> {
+fn resolve_or_install(
+    app: &AppHandle,
+    inner: &Arc<Inner>,
+    app_data_dir: &Path,
+    configured: Option<&Path>,
+) -> Result<PathBuf, String> {
     match crate::soloist::resolve_executable(configured, app_data_dir) {
         Ok(path) => Ok(path),
         Err(error) if configured.is_some() => Err(error),
         Err(error) if crate::soloist_fetch::download_declined(app_data_dir) => Err(format!(
             "{error} The Soloist download was turned down at install time. You can download it from Settings."
         )),
-        Err(error) => crate::soloist_fetch::ensure_installed(app_data_dir, false)
-            .map_err(|download_error| format!("{error} {download_error}")),
+        Err(error) => {
+            // The first download can take minutes. Say so, so the interface
+            // holds the decision open instead of timing out and dropping to the
+            // SDK while the engine is still arriving.
+            let mut state = snapshot(
+                "connecting",
+                Some("Downloading Spotify Soloist from Spotify. This happens once."),
+            );
+            state["downloading"] = serde_json::json!(true);
+            publish(app, inner, state);
+            crate::soloist_fetch::ensure_installed(app_data_dir, false)
+                .map_err(|download_error| format!("{error} {download_error}"))
+        }
     }
 }
 

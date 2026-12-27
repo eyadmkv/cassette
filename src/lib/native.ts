@@ -60,6 +60,7 @@ export type SoloistStatePayload = {
   connection?: string;
   activeDevice?: { name?: string; isLocal?: boolean } | null;
   pending?: boolean;
+  downloading?: boolean;
   playing?: boolean;
   track?: {
     id?: string;
