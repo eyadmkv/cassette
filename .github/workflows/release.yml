@@ -318,6 +318,12 @@ jobs:
           $pidFile = Join-Path $appData 'soloist\engine.pid'
           $appExe = Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Cassette') -Recurse -Filter 'cassette.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $appExe) { throw "The app is not installed; the orphan case cannot be tested." }
+          if (-not (Test-Path $engine)) {
+            # The decline step above wipes the app-data folder, so fetch an
+            # engine back the way a person would, then leave it running.
+            $install = Start-Process -FilePath $appExe.FullName -ArgumentList '--install-soloist' -Wait -PassThru
+            Write-Host "--install-soloist exited $($install.ExitCode) while preparing the orphan case"
+          }
           if (-not (Test-Path $engine)) { throw "No engine to leave behind; the orphan case cannot be tested." }
 
           $leftover = Start-Process -FilePath $engine -ArgumentList '--version' -PassThru
