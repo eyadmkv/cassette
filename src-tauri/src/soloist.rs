@@ -233,9 +233,30 @@ pub fn parse_build_info(text: &str) -> BuildInfo {
     }
 }
 
-/// Find the first `YYYY-MM-DD` date anywhere in the text.
+/// Find the build date in `--version` output.
+///
+/// A line that says "build" wins over any other date in the output, so a
+/// copyright year or a licence date can never be mistaken for the build date.
 fn find_build_date(text: &str) -> Option<(i64, i64, i64)> {
-    let bytes = text.as_bytes();
+    let mut fallback = None;
+    for line in text.lines() {
+        let date = match find_date_in_line(line) {
+            Some(date) => date,
+            None => continue,
+        };
+        if line.to_ascii_lowercase().contains("build") {
+            return Some(date);
+        }
+        if fallback.is_none() {
+            fallback = Some(date);
+        }
+    }
+    fallback
+}
+
+/// Find the first `YYYY-MM-DD` date in one line.
+fn find_date_in_line(line: &str) -> Option<(i64, i64, i64)> {
+    let bytes = line.as_bytes();
     if bytes.len() < 10 {
         return None;
     }
@@ -252,11 +273,27 @@ fn find_build_date(text: &str) -> Option<(i64, i64, i64)> {
         let year = digits(&window[..4]);
         let month = digits(&window[5..7]);
         let day = digits(&window[8..]);
-        if (1..=12).contains(&month) && (1..=31).contains(&day) {
+        let last_day = days_in_month(year, month);
+        if last_day > 0 && day >= 1 && day <= last_day {
             return Some((year, month, day));
         }
     }
     None
+}
+
+/// The last day of a month, or zero when the month is not a month.
+fn days_in_month(year: i64, month: i64) -> i64 {
+    match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if is_leap_year(year) => 29,
+        2 => 28,
+        _ => 0,
+    }
+}
+
+fn is_leap_year(year: i64) -> bool {
+    (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
 }
 
 fn format_build_date((year, month, day): (i64, i64, i64)) -> String {
@@ -323,7 +360,7 @@ pub fn record_build(
         "version": build.version.clone(),
         "buildDate": build.build_date.clone(),
         "daysRemaining": days_remaining,
-        "expired": days_remaining.map(|days| days <= 0).unwrap_or(false),
+        "expired": days_remaining.map(|days| days < 0).unwrap_or(false),
         "readAtEpochSeconds": read_at,
         "raw": build.raw.clone(),
     });
@@ -345,7 +382,25 @@ pub fn read_recorded_build(app: &tauri::AppHandle) -> Result<serde_json::Value, 
     }
     let text =
         std::fs::read_to_string(path).map_err(|error| format!("{BUILD_RECORD_ERROR}: {error}"))?;
-    serde_json::from_str(&text).map_err(|error| format!("{BUILD_RECORD_ERROR}: {error}"))
+    let recorded: serde_json::Value =
+        serde_json::from_str(&text).map_err(|error| format!("{BUILD_RECORD_ERROR}: {error}"))?;
+    if !recorded.is_object() {
+        return Ok(serde_json::Value::Null);
+    }
+    Ok(refresh_build_record(recorded))
+}
+
+/// Recompute the days left from the recorded build date, so a record written
+/// weeks ago cannot report a count that has gone stale.
+fn refresh_build_record(mut recorded: serde_json::Value) -> serde_json::Value {
+    let raw = recorded.get("buildDate");
+    let date = raw.and_then(|value| value.as_str());
+    let days = date.and_then(parse_build_date).map(|(year, month, day)| {
+        days_from_civil(year, month, day) + BUILD_LIFETIME_DAYS - today_in_days()
+    });
+    recorded["daysRemaining"] = days.into();
+    recorded["expired"] = days.map(|days| days < 0).unwrap_or(false).into();
+    recorded
 }
 
 #[cfg(test)]

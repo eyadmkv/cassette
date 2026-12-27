@@ -524,7 +524,7 @@ fn check_installed_build(app: &AppHandle, executable: &Path) -> Result<Option<St
         return Ok(None);
     };
 
-    if days <= 0 {
+    if days < 0 {
         let message = format!(
             "This Spotify Soloist build expired {} days ago (build date {}). Download the current Windows x64 build from Spotify and replace the installed executable: {}",
             days.abs(),
@@ -535,8 +535,13 @@ fn check_installed_build(app: &AppHandle, executable: &Path) -> Result<Option<St
     }
 
     if days <= crate::soloist::BUILD_WARNING_DAYS {
+        let when = match days {
+            0 => "today".to_string(),
+            1 => "in 1 day".to_string(),
+            days => format!("in {days} days"),
+        };
         let message = format!(
-            "This Spotify Soloist build expires in {days} days. Download a newer Windows x64 build from Spotify before playback stops working: {}",
+            "This Spotify Soloist build expires {when}. Download a newer Windows x64 build from Spotify before playback stops working: {}",
             SOLOIST_DOWNLOAD_URL
         );
         return Ok(Some(message));
