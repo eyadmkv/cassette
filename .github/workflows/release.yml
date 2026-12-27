@@ -159,13 +159,16 @@ jobs:
           Write-Host "installer: $($setup.FullName) ($($setup.Length) bytes)"
 
           function Install-App {
+            param([string[]] $Extra = @())
             # A silent NSIS installer writes its own reason for aborting to the
             # console, so keep it: "Failed to kill" and the Restart Manager
             # path are exactly what this job exists to see.
             $outFile = Join-Path $env:TEMP "installer-out-$([guid]::NewGuid()).txt"
             $errFile = Join-Path $env:TEMP "installer-err-$([guid]::NewGuid()).txt"
             $started = Get-Date
-            $process = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait -PassThru `
+            $arguments = @('/S') + $Extra
+            Write-Host "installer arguments: $($arguments -join ' ')"
+            $process = Start-Process -FilePath $setup.FullName -ArgumentList $arguments -Wait -PassThru `
               -RedirectStandardOutput $outFile -RedirectStandardError $errFile
             $seconds = [math]::Round(((Get-Date) - $started).TotalSeconds, 1)
             Write-Host "installer exit code: $($process.ExitCode) after $seconds seconds"
@@ -267,9 +270,11 @@ jobs:
           $proved.Add("--decline-soloist records the refusal, leaves no engine, and returns 0.")
           $notProved.Add("The hook's No branch itself was not clicked: a silent installer answers its dialog with the /SD default. What ran is the exact command that branch runs.")
 
-          # 4. A second install is an update. $UpdateMode is 1 there, so the hook
-          #    must not ask, not fetch and not touch the recorded choice.
-          Install-App
+          # 4. An update is what the updater starts, and it is the only thing
+          #    that sets $UpdateMode. A person running the installer again is
+          #    not an update, so the flag has to be passed the way the updater
+          #    passes it, or this tests the wrong path.
+          Install-App -Extra @('/UPDATE')
           if (Test-Path $engine) { throw 'The update run of the installer fetched Soloist again; the $UpdateMode skip did not hold.' }
           if (-not (Test-Path $choice)) { throw "The update run removed the recorded refusal." }
           if ((Get-Content $choice -Raw).Trim() -ne 'declined') { throw "The update run changed the recorded refusal." }
