@@ -245,7 +245,15 @@ export function Settings({
 
       <div className="panel">
         <h2>Keyboard</h2>
-        <p>Space: play or pause. Ctrl + Left or Right: previous or next track.</p>
+        <p>
+          Space: play or pause. Ctrl + Left or Right: previous or next track. Neither applies while a
+          button, a field or a tape has focus.
+        </p>
+        <p>
+          On the shelf: arrow keys move between tapes and planks, Home and End go to the first and last
+          loaded tape, and Page Up and Page Down jump a screen. Enter or Space pulls a tape; press again
+          to send it to the deck. Escape puts it back.
+        </p>
       </div>
 
       <div className="panel">

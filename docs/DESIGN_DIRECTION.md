@@ -15,6 +15,7 @@ An aluminium hi-fi deck.
 - An off-white label with clean, strong type.
 - Red and blue bands on the label as the only real graphic accent.
 - Warm amber for the small readouts.
+- Wood, with visible grain, for the planks the tapes stand on.
 
 The colours in the build:
 
@@ -56,7 +57,7 @@ Hierarchy comes from weight, size and spacing. One typeface, used with disciplin
 
 ## Motion
 
-The reels turn because playback is confirmed. Paused or disconnected, they are still. A track change redraws the label with a short transition.
+The reels turn because playback is confirmed. Paused or disconnected, they are still. A track change carries the deck's colours, cover and title to the next one without a cut.
 
 Transitions stay brief and each one means something. With reduced motion on, continuous rotation stops and the rest of the interface still makes sense.
 

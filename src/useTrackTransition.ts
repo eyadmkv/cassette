@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import type { Track } from "./lib/playback";
 import { paletteFromArtwork } from "./lib/artwork-color";
 import { DEFAULT_PALETTE, type Palette } from "./lib/palette";
-import { mixPalette } from "./lib/oklch";
+import { mixColour, mixPalette } from "./lib/oklch";
 
 type Side = { track: Track | null; palette: Palette };
 
@@ -13,8 +13,21 @@ let remembered: Side = { track: null, palette: DEFAULT_PALETTE };
 
 const wait = (ms: number) => new Promise<null>((resolve) => window.setTimeout(resolve, ms, null));
 
-/** Sample the palette and decode the cover before anything on screen moves. */
+/** Writes the palette straight to the deck. No state, so no render for a colour step. */
+function paintOn(element: HTMLElement, palette: Palette) {
+  const values = {
+    "--color-accent": palette.accent,
+    "--color-accent-hover": palette.accentDeep,
+    "--color-accent-deep": palette.accentDeep,
+    "--color-accent-ondark": palette.onDark,
+    "--on-accent": palette.onAccent,
+    "--shell-tint": palette.shellTint,
+    "--wood": mixColour("#8a4524", palette.accentDeep, 0.22),
+  };
+  for (const [name, value] of Object.entries(values)) element.style.setProperty(name, value);
+}
 
+/** Sample the palette and decode the cover before anything on screen moves. */
 async function prepare(url: string): Promise<Palette> {
   const image = new Image();
   image.src = url;
@@ -23,20 +36,22 @@ async function prepare(url: string): Promise<Palette> {
   return result?.[0] ?? DEFAULT_PALETTE;
 }
 
-export function useTrackTransition(track: Track | null) {
-  const [sides, setSides] = useState<{ current: Side; previous: Side | null }>(() => ({
-    current: track ? { track, palette: remembered.palette } : remembered,
+export function useTrackTransition(track: Track | null, surface: RefObject<HTMLElement | null>) {
+  const [sides, setSides] = useState<{ current: Side; previous: Side | null }>({
+    current: remembered,
     previous: null,
-  }));
-  const [palette, setPalette] = useState(remembered.palette);
+  });
   const painted = useRef(remembered.palette);
   const animation = useRef(0);
-
   const latest = useRef(track);
   useEffect(() => {
     latest.current = track;
   });
   useEffect(() => () => cancelAnimationFrame(animation.current), []);
+  // Before the first paint, so the deck never appears without its colours.
+  useLayoutEffect(() => {
+    if (surface.current) paintOn(surface.current, painted.current);
+  }, [surface]);
 
   const id = track?.id;
   const url = track?.artworkUrl;
@@ -48,7 +63,6 @@ export function useTrackTransition(track: Track | null) {
       if (!live) return;
       if (remembered.track?.id === id && remembered.track?.artworkUrl === url) return;
       const next: Side = {
-
         track: latest.current,
         palette: url ? await prepare(url) : DEFAULT_PALETTE,
       };
@@ -57,7 +71,7 @@ export function useTrackTransition(track: Track | null) {
       const show = () => setSides((now) => ({ current: next, previous: now.current }));
       const paint = (value: Palette) => {
         painted.current = value;
-        setPalette(value);
+        if (surface.current) paintOn(surface.current, value);
       };
       cancelAnimationFrame(animation.current);
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -65,7 +79,6 @@ export function useTrackTransition(track: Track | null) {
         const swap = () =>
           flushSync(() => {
             show();
-
             paint(next.palette);
           });
         if (document.startViewTransition) document.startViewTransition(swap);
@@ -82,13 +95,12 @@ export function useTrackTransition(track: Track | null) {
         if (t < 1) animation.current = requestAnimationFrame(step);
       };
       animation.current = requestAnimationFrame(step);
-
     };
     void change();
     return () => {
       live = false;
     };
-  }, [id, url]);
+  }, [id, url, surface]);
 
-  return { current: sides.current.track, previous: sides.previous?.track ?? null, palette };
+  return { current: sides.current.track, previous: sides.previous?.track ?? null };
 }

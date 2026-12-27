@@ -35,7 +35,7 @@ Controls are disabled when the player is not ready. On failure the last confirme
 
 Linear rotation while playback is confirmed. The two radii follow roughly how much tape is on each hub, so the take-up reel fills as the track runs.
 
-All of it is CSS. No React render loop per frame.
+The rotation is CSS, and the browser's animation API only changes its rate, so a reel never jumps. No React render loop per frame: the colour change between tracks writes CSS variables to the deck directly.
 
 With reduced motion on, rotation stops and everything else still reads.
 
@@ -62,6 +62,14 @@ Cancelling comes back without pretending to be connected. A callback error or a 
 - Ctrl + Right: next.
 
 None of them fire while you are typing.
+
+On the shelf:
+
+- The shelf is one Tab stop.
+- Left and Right move along the tapes, Up and Down between planks.
+- Home and End go to the first and last loaded tape. Page Up and Page Down jump a screen.
+- Enter or Space pulls a tape. Pressing again sends it to the deck.
+- Escape puts it back.
 
 ## Accessibility
 

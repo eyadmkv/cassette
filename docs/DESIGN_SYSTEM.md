@@ -16,10 +16,11 @@ These are the variables in `src/styles.css` today.
 | --color-border | #9AA0A6 | Borders and separators |
 | --color-accent | #C8321F | Primary action |
 | --color-accent-hover | #A82716 | Its hover |
+| --wood | #8A4524, tinted on the deck | Shelf planks and the deck's ledge |
 
-The cassette keeps its own fixed colours for shell, label, tape window and reel detail, matching the SVG in `src/Cassette.tsx`.
+The cassette's label, tape window and reel detail keep fixed colours, matching the SVG in `src/Cassette.tsx`. Its shell, bands and the deck's accent are sampled from the playing cover.
 
-No screen gets a palette of its own. A new semantic colour goes into the root variables and gets a line in this table.
+No screen gets a palette of its own. The exceptions are colours taken from a cover: the deck's, and each shelf label's. A new semantic colour goes into the root variables and gets a line in this table.
 
 ## Type
 
@@ -36,7 +37,7 @@ The licence sits at `src/assets/fonts/OFL.txt`.
 
 A compact desktop layout, drawn at 1280 × 800 and usable down to 900 × 640.
 
-Padding, gaps and control sizes follow a 4 px rhythm. At the reference size the Now Playing controls are all in view.
+Padding, gaps and control sizes follow a 4 px rhythm. The gaps between tapes are the exception: they are uneven on purpose, like a real collection. At the reference size the Now Playing controls are all in view.
 
 The header holds the brand, the navigation and the connection state. Pages centre their main region and give collection grids and detail layouts the width they need.
 
@@ -57,6 +58,8 @@ How a control looks is never the only thing that says what it does. It has a nam
 ## Motion
 
 The reels turn while the player reports playback, on a 2.2 second linear cycle. Buttons and screen changes get short transitions. Nothing decorative animates for its own sake.
+
+On the shelf, tapes settle once on load, a pulled tape comes forward in about 200ms and goes back in about 220ms, and a tape sent to the deck travels there in one move. A track change on the deck takes about 700ms.
 
 Under `prefers-reduced-motion` the rotation stops and the inessential transitions come out.
 

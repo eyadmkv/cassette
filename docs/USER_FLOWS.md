@@ -36,13 +36,20 @@ An empty answer says there is nothing. A rate limit and a network failure each s
 
 ## The library
 
-1. You open Explore or Library.
-2. Cassette loads the collections.
-3. You open an album, artist or playlist.
-4. The page shows what Spotify returned.
-5. You start playing.
+1. You open Library.
+2. Cassette loads the collection, and more as you go down.
+3. You pull a tape and read its J-card.
+4. You send it to the deck, or open its page.
 
-The four library collections show their first 50 items. Nothing pages past that yet.
+Liked songs are a list with a **Load more** button.
+
+## Explore
+
+1. You open Explore.
+2. Cassette loads what you played recently and your top tracks.
+3. You play one, or add it to the queue.
+
+If Spotify has not granted a permission, the list says which, and takes you to Settings.
 
 ## Disconnecting
 
