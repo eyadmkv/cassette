@@ -2,8 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "re
 import { flushSync } from "react-dom";
 import type { Track } from "./lib/playback";
 import { paletteFromArtwork } from "./lib/artwork-color";
-import { DEFAULT_PALETTE, type Palette } from "./lib/palette";
-import { mixColour, mixPalette } from "./lib/oklch";
+import { DEFAULT_PALETTE, LABEL_PAPER, inkOn, type Palette } from "./lib/palette";
+import { clampAccentForText, mixColour, mixPalette } from "./lib/oklch";
 import { currentTheme, useTheme, type Theme } from "./lib/theme";
 
 type Side = { track: Track | null; palette: Palette; theme: Theme };
@@ -16,10 +16,12 @@ const wait = (ms: number) => new Promise<null>((resolve) => window.setTimeout(re
 
 /** Writes the palette straight to the deck. No state, so no render for a colour step. */
 function paintOn(element: HTMLElement, palette: Palette) {
+  const label = LABEL_PAPER[currentTheme()];
   const values = {
     "--color-accent": palette.accent,
     "--color-accent-hover": palette.accentDeep,
     "--color-accent-deep": palette.accentDeep,
+    "--lyrics-accent": clampAccentForText(palette.accent, label, inkOn(label)),
     "--color-accent-ondark": palette.onDark,
     "--on-accent": palette.onAccent,
     "--shell-tint": palette.shellTint,

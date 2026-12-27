@@ -35,7 +35,7 @@
   color-scheme: light;
   --color-canvas: #c5c9cc; --canvas-near: #bfc3c7; --canvas-sheen: #d8dbdd; --canvas-far: #bcc0c4;
   --color-surface: #e9ebec; --color-surface-inset: #959ca3; --color-surface-float: #e9ebecf2; --color-ink: #15171a;
-  --color-label: #f7f8f8;
+  --color-label: #f7f8f8; /* Light cassette-label paper, used by the lyrics J-card. */
   --color-on-ink: #fff; --color-on-ink-muted: #ffffffb0; --color-text-secondary: #3d434a; --color-border: #9aa0a6;
   --color-accent: #c8321f; --color-accent-hover: #a82716; --color-accent-text: #a82716; --accent-flash: #c8321f38;
   --alert-wash: #fff6f4; --paper: #f7f8f8; --case: #15171a; --case-key-ledge: #3d434a;
@@ -58,7 +58,7 @@
   color-scheme: dark;
   --color-canvas: #1b1e21; --canvas-near: #17191c; --canvas-sheen: #25292d; --canvas-far: #15171a;
   --color-surface: #272b2f; --color-surface-inset: #0f1113; --color-surface-float: #272b2ff2; --color-ink: #e9ebec;
-  --color-label: #d6dadc;
+  --color-label: #d6dadc; /* Dark-theme label paper, still printed with dark paper ink. */
   --color-on-ink: #15171a; --color-on-ink-muted: #15171ad0; --color-text-secondary: #c0c7cd; --color-border: #4b5259;
   --color-accent: #d53f2b; --color-accent-hover: #b02c1b; --color-accent-text: #ff8f7c; --accent-flash: #e0604a55;
   --alert-wash: #3a2421; --paper: #d6dadc; --case: #0d0f11; --case-key-ledge: #0a0b0c;

@@ -14,7 +14,7 @@ export function LyricsPanel({ track, positionMs, onSeek }: Props) {
   const [loading, setLoading] = useState(false);
   const [following, setFollowing] = useState(true);
   const viewport = useRef<HTMLDivElement>(null);
-  const activeLine = useRef<HTMLParagraphElement>(null);
+  const activeLine = useRef<HTMLButtonElement>(null);
   const programmaticScrollTop = useRef<number | null>(null);
 
   const trackId = track?.id;
@@ -77,10 +77,15 @@ export function LyricsPanel({ track, positionMs, onSeek }: Props) {
 
   return (
     <section className="lyrics-panel" aria-label="Lyrics">
-      <div className="lyrics-heading">
+      {/* The insert's flap: printed like the cassette label it came with. */}
+      <div className="lyrics-flap">
         <h2>Lyrics</h2>
-        {result?.lines.length && !following ? <button className="text lyrics-follow" onClick={followNow}>Follow</button> : null}
+        <p className="lyrics-track" dir="auto">
+          <strong>{track.title}</strong> {track.artist}
+        </p>
+        {result?.lines.length && !following ? <button className="lyrics-follow" onClick={followNow}>Follow</button> : null}
       </div>
+      <div className="lyrics-band" aria-hidden="true" />
       {loading ? <p className="lyrics-status" role="status">Looking for lyrics…</p> : null}
       {!loading && !result ? <p className="lyrics-status" role="status">No lyrics were found for this track.</p> : null}
       {result ? (
@@ -104,11 +109,18 @@ export function LyricsPanel({ track, positionMs, onSeek }: Props) {
               const active = index === lineIndex;
               const hasWords = line.words.length > 0;
               return (
-                <p
+                <button
                   key={`${line.startMs}-${index}`}
+                  type="button"
+                  aria-current={active ? "time" : undefined}
                   className={`lyrics-line${active ? " is-active" : ""}`}
                   ref={active ? activeLine : undefined}
-                  onClick={() => { if (line.startMs > 0) onSeek(line.startMs); }}
+                  onClick={() => onSeek(line.startMs)}
+                  onKeyDown={(event) => {
+                    if (event.repeat || (event.key !== "Enter" && event.key !== " ")) return;
+                    event.preventDefault();
+                    onSeek(line.startMs);
+                  }}
                 >
                   {hasWords ? line.words.map((word, wordIndex) => {
                     const sung = positionMs >= word.endMs;
@@ -124,7 +136,7 @@ export function LyricsPanel({ track, positionMs, onSeek }: Props) {
                       >{word.text}</span>
                     );
                   }) : <span className={active ? "lyrics-word is-current" : "lyrics-word"}>{line.text}</span>}
-                </p>
+                </button>
               );
             })}
             <div className="lyrics-spacer" aria-hidden="true" />

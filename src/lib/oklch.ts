@@ -1,5 +1,5 @@
 /** Palette mixing in OKLCH: hue turns the short way round, so midpoints stay coloured. */
-import { hexToRgb, inkOn, type Palette } from "./palette";
+import { contrast, hexToRgb, inkOn, type Palette } from "./palette";
 
 type Lch = [number, number, number];
 
@@ -49,6 +49,15 @@ export function mixColour(from: string, to: string, t: number): string {
   const turn = Math.atan2(Math.sin(end - start), Math.cos(end - start));
   return toHex([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, start + turn * t]);
 
+}
+
+export function clampAccentForText(accent: string, paper: string, ink: string, floor = 4.5): string {
+  if (contrast(accent, paper) >= floor) return accent;
+  for (let step = 1; step <= 100; step += 1) {
+    const candidate = mixColour(accent, ink, step / 100);
+    if (contrast(candidate, paper) >= floor) return candidate;
+  }
+  return ink;
 }
 
 export function mixPalette(from: Palette, to: Palette, t: number): Palette {

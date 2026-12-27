@@ -29,7 +29,7 @@ describe("theme tokens", () => {
 
   it("keeps literal colours out of the rules", () => {
     const rules = blocks.reduce((css, [block]) => css.replace(block, ""), styles);
-    for (const css of [rules, ...["deck", "shelf", "explore"].map((name) => read(`src/${name}.css`))]) {
+    for (const css of [rules, ...["deck", "shelf", "explore", "lyrics"].map((name) => read(`src/${name}.css`))]) {
       const plain = css.replace(/\/\*[\s\S]*?\*\//g, "").replace(/url\("data:.*?"\)/g, "");
       expect(plain.match(/#[\da-f]{3,8}\b|rgba?\(\s*\d|:\s*(white|black)\b/gi)).toBeNull();
     }
@@ -37,8 +37,8 @@ describe("theme tokens", () => {
 
   it("only uses tokens that exist", () => {
     const painted = ["ink", "fill", "timeline-fill", "wood", "far", "depth", "tilt", "near", "case-top", "tape-height", "alphabet-dock-top",
-      "color-accent-deep", "color-accent-ondark", "motion-fast", "motion-standard"];
-    const all = ["styles", "deck", "shelf", "explore"].map((name) => read(`src/${name}.css`)).join("");
+      "color-accent-deep", "color-accent-ondark", "motion-fast", "motion-standard", "lyrics-paper", "lyrics-quiet", "lyrics-gutter", "lyrics-accent", "word-progress"];
+    const all = ["styles", "deck", "shelf", "explore", "lyrics"].map((name) => read(`src/${name}.css`)).join("");
     const used = new Set([...all.matchAll(/var\(--([\w-]+)/g)].map(([, name]) => name));
     expect([...used].filter((name) => !(name in themes.light) && !painted.includes(name))).toEqual([]);
   });
@@ -79,7 +79,7 @@ describe.each(["light", "dark"] as const)("%s contrast", (theme) => {
     ["color-ink", "key-top"], ["color-ink", "key-face"], ["color-ink", "deck-key-top"], ["color-ink", "deck-key-foot"],
     ["color-on-ink", "color-ink"], ["color-ink", "alert-wash"], ["color-accent-text", "color-surface"],
     ["on-accent", "color-accent"], ["on-accent", "color-accent-hover"],
-    ["paper-ink", "paper"], ["paper-ink-secondary", "paper"], ["case-ink", "case"], ["readout-ink", "readout"],
+    ["paper-ink", "paper"], ["paper-ink-secondary", "paper"], ["paper-ink", "color-label"], ["paper-ink-secondary", "color-label"], ["case-ink", "case"], ["readout-ink", "readout"],
   ])("reads %s on %s", (ink, ground) => {
     expect(contrast(token(ink), token(ground))).toBeGreaterThanOrEqual(4.5);
   });
@@ -91,6 +91,7 @@ describe.each(["light", "dark"] as const)("%s contrast", (theme) => {
 
   it("keeps the accent visible on panels, paper and the deck strip", () => {
     expect(contrast(token("color-accent"), token("color-surface"))).toBeGreaterThanOrEqual(ACCENT_MIN_CONTRAST);
+    expect(contrast(token("color-accent"), token("color-label"))).toBeGreaterThanOrEqual(ACCENT_MIN_CONTRAST);
     expect(token("paper")).toBe(LABEL_PAPER[theme]);
     expect(contrast(DEFAULT_PALETTE.accent, LABEL_PAPER[theme])).toBeGreaterThanOrEqual(ACCENT_MIN_CONTRAST);
     expect(contrast(DEFAULT_PALETTE.onDark, DECK_STRIP[theme])).toBeGreaterThanOrEqual(ACCENT_MIN_CONTRAST);
