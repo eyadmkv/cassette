@@ -457,6 +457,7 @@ function AlbumShelf({
     name: album.name,
     by: album.artists,
     image: album.image,
+    spineImage: album.spineImage,
     uri: album.uri,
   }));
 

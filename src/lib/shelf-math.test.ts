@@ -1,6 +1,25 @@
 import { describe, expect, it } from "vitest";
 import { mixColour, toLch } from "./oklch";
-import { packRows, visibleRange } from "./wall";
+import { packRows, restoreFocusIndex, visibleRange } from "./wall";
+
+describe("restoreFocusIndex", () => {
+  it("follows the same album when the loaded order changes", () => {
+    expect(restoreFocusIndex(["album-c", "album-a", "album-b"], { id: "album-b", index: 0 })).toBe(2);
+  });
+
+  it("keeps a paged target's position until the page containing it loads", () => {
+    const firstPage = Array.from({ length: 50 }, (_, index) => `album-${index}`);
+    const saved = { id: "album-60", index: 60 };
+    expect(restoreFocusIndex(firstPage, saved)).toBe(49);
+    expect(restoreFocusIndex([...firstPage, ...Array.from({ length: 20 }, (_, index) => `album-${index + 50}`)], saved)).toBe(60);
+  });
+
+  it("clamps a missing or stale position safely", () => {
+    expect(restoreFocusIndex(["one", "two"], { id: "deleted", index: 9 })).toBe(1);
+    expect(restoreFocusIndex([], { id: "deleted", index: 9 })).toBe(0);
+    expect(restoreFocusIndex(["one"], { index: -2 })).toBe(0);
+  });
+});
 
 describe("packRows", () => {
   const ids = Array.from({ length: 200 }, (_, i) => `album-${i}`);

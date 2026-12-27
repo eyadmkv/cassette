@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bestImage, pageOf, toAlbum, toArtist, toPlaylist, toTrack, unwrapEntry } from "./types";
+import { bestImage, pageOf, spineImage, toAlbum, toArtist, toPlaylist, toTrack, unwrapEntry } from "./types";
 
 describe("track mapping", () => {
   it("maps a complete track", () => {
@@ -65,7 +65,11 @@ describe("album, artist and playlist mapping", () => {
       release_date_precision: "month",
       total_tracks: 9,
       artists: [{ name: "Mara Vale" }],
-      images: [{ url: "cover.jpg", width: 640 }],
+      images: [
+        { url: "small.jpg", width: 64, height: 64 },
+        { url: "spine.jpg", width: 300, height: 300 },
+        { url: "cover.jpg", width: 640, height: 640 },
+      ],
     });
     expect(album).toMatchObject({
       name: "Salt Air",
@@ -74,6 +78,8 @@ describe("album, artist and playlist mapping", () => {
       releasePrecision: "month",
       totalTracks: 9,
       artists: "Mara Vale",
+      image: "cover.jpg",
+      spineImage: "spine.jpg",
     });
   });
 
@@ -105,6 +111,16 @@ describe("images and pages", () => {
     ).toBe("b");
     expect(bestImage([])).toBeUndefined();
     expect(bestImage(undefined)).toBeUndefined();
+  });
+
+  it("picks the smallest cover large enough for the shelf and falls back when needed", () => {
+    expect(spineImage([
+      { url: "tiny.jpg", width: 64, height: 64 },
+      { url: "medium.jpg", width: 300, height: 300 },
+      { url: "large.jpg", width: 640, height: 640 },
+    ])).toBe("medium.jpg");
+    expect(spineImage([{ url: "only.jpg", width: 64, height: 64 }])).toBe("only.jpg");
+    expect(spineImage([])).toBeUndefined();
   });
 
   it("filters malformed rows out of a page instead of failing the page", () => {

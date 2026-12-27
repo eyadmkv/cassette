@@ -15,6 +15,7 @@ export type Album = {
   releasePrecision?: "year" | "month" | "day";
   totalTracks?: number;
   image?: string;
+  spineImage?: string;
 };
 
 export type Artist = {
@@ -60,6 +61,22 @@ export function bestImage(value: unknown): string | undefined {
     .filter((entry): entry is { url: string; w: number } => Boolean(entry?.url));
   if (!images.length) return undefined;
   return images.sort((a, b) => b.w - a.w)[0].url;
+}
+
+/** Pick a cover variant that can fill the shelf's 120px cover crop at 2x. */
+export function spineImage(value: unknown): string | undefined {
+  const images = arr(value)
+    .map((entry) => {
+      if (!isRecord(entry)) return null;
+      const width = num(entry.width) ?? num(entry.height) ?? 0;
+      const height = num(entry.height) ?? width;
+      return { url: text(entry.url), width, height };
+    })
+    .filter((entry): entry is { url: string; width: number; height: number } =>
+      entry !== null && typeof entry.url === "string" && entry.width >= 240 && entry.height >= 240,
+    );
+  if (!images.length) return bestImage(value);
+  return images.sort((a, b) => a.width - b.width)[0].url;
 }
 
 const namesOf = (value: unknown): string =>
@@ -123,6 +140,7 @@ export function toAlbum(raw: unknown): Album | null {
       precision === "year" || precision === "month" || precision === "day" ? precision : undefined,
     totalTracks: num(raw.total_tracks),
     image: bestImage(raw.images),
+    spineImage: spineImage(raw.images),
   };
 }
 

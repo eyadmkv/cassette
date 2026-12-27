@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flyToDeck } from "./lib/flight";
-import { packRows, visibleRange } from "./lib/wall";
+import { packRows, restoreFocusIndex, visibleRange } from "./lib/wall";
 import { SpineArt } from "./SpineArt";
 import "./shelf.css";
 
-export type ShelfItem = { id: string; name: string; by: string; image?: string; uri?: string };
+export type ShelfItem = { id: string; name: string; by: string; image?: string; spineImage?: string; uri?: string };
 export type Match = { uri: string; name: string };
 
 const CASE_TOP = 56;
@@ -49,13 +49,35 @@ export function Shelf({
   const restoredPosition = useRef(false);
   const momentumFrame = useRef<number | null>(null);
   const [view, setView] = useState({ top: 0, width: 0, height: 800, documentTop: 0, scrollLeft: 0 });
-  const [focus, setFocus] = useState(0);
+  const [focus, setFocus] = useState(() => {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(`cassette-shelf-focus:${label}`) ?? "null") as { index?: unknown } | null;
+      return saved && typeof saved.index === "number" && Number.isSafeInteger(saved.index) && saved.index >= 0 ? saved.index : 0;
+    } catch {
+      return 0;
+    }
+  });
+  const focusRecord = useRef<{ id?: string; index: number } | null>(null);
   const [pulled, setPulled] = useState<string | null>(null);
+  const [sending, setSending] = useState<string | null>(null);
+  const sendingRef = useRef(false);
   const [settling, setSettling] = useState(true);
   const [match, setMatch] = useState<{ id: string; found: Match | null; error?: string } | null>(null);
   const nearEnd = useRef(onNearEnd);
   const findRef = useRef(find);
   const scrollKey = `cassette-shelf-scroll:${label}`;
+  const focusKey = `cassette-shelf-focus:${label}`;
+
+  const saveFocus = (index: number, id = items[index]?.id) => {
+    const record = { id, index };
+    focusRecord.current = record;
+    try {
+      sessionStorage.setItem(focusKey, JSON.stringify(record));
+    } catch {
+      // The shelf remains usable when session storage is unavailable.
+    }
+    setFocus(index);
+  };
 
   useEffect(() => {
     nearEnd.current = onNearEnd;
@@ -152,6 +174,28 @@ export function Shelf({
   }, [contentWidth, scrollKey, view.width]);
 
   useEffect(() => {
+    if (!items.length) return;
+    if (!focusRecord.current) {
+      try {
+        focusRecord.current = JSON.parse(sessionStorage.getItem(focusKey) ?? "null") as { id?: string; index: number } | null;
+      } catch {
+        focusRecord.current = null;
+      }
+    }
+    const saved = focusRecord.current;
+    if (!saved) return;
+    const restored = restoreFocusIndex(items.map((entry) => entry.id), saved);
+    if (saved.id && !indexById.has(saved.id) && saved.index >= items.length) return;
+    if (restored !== focus) setFocus(restored);
+    focusRecord.current = { id: items[restored]?.id, index: restored };
+    try {
+      sessionStorage.setItem(focusKey, JSON.stringify(focusRecord.current));
+    } catch {
+      // The shelf remains usable when session storage is unavailable.
+    }
+  }, [focus, focusKey, ids, indexById, items]);
+
+  useEffect(() => {
     if (items.length && visible.end >= items.length - 1) nearEnd.current?.();
   }, [items.length, visible.end]);
 
@@ -190,12 +234,12 @@ export function Shelf({
     const next = Math.max(0, Math.min(items.length - 1, index));
     if (next === focus) return;
     ensureVisible(next);
-    setFocus(next);
+    saveFocus(next);
   };
 
   const itemPage = Math.max(1, Math.floor(view.width / ITEM_PITCH));
   const onKeyDown = (event: React.KeyboardEvent) => {
-    if (event.ctrlKey || event.altKey || event.metaKey) return;
+    if (sendingRef.current || event.ctrlKey || event.altKey || event.metaKey) return;
     if (event.key === "Escape") return setPulled(null);
     if (!(event.target as Element).classList.contains("spine")) return;
     const steps: Record<string, () => number> = {
@@ -215,19 +259,27 @@ export function Shelf({
 
   const current = match && match.id === item?.id ? match : null;
   const uri = item?.uri ?? current?.found?.uri;
-  const send = () => {
+  const send = async () => {
+    if (sendingRef.current) return;
     const element = wall.current;
     const spine = element?.querySelector<HTMLElement>(`[data-index="${pulledIndex}"]`);
     if (!element || !spine || !item || !uri) return;
+    sendingRef.current = true;
+    setSending(item.id);
     ensureVisible(pulledIndex);
-    void flyToDeck(spine, openDeck, () => {
-      onPlayItem?.(item);
-      onPlay(uri);
-    }, {
-      title: item.name,
-      artist: item.by,
-      artworkUrl: item.image,
-    });
+    try {
+      await flyToDeck(spine, openDeck, () => {
+        onPlayItem?.(item);
+        onPlay(uri);
+      }, {
+        title: item.name,
+        artist: item.by,
+        artworkUrl: item.image,
+      });
+    } finally {
+      sendingRef.current = false;
+      setSending(null);
+    }
   };
 
   const startMomentum = (velocity: number) => {
@@ -365,17 +417,18 @@ export function Shelf({
                     type="button"
                     className="spine"
                     data-index={index}
+                    disabled={sending !== null}
                     tabIndex={index === Math.min(focus, items.length - 1) ? 0 : -1}
                     aria-pressed={out}
                     aria-label={tape.by ? `${tape.name}, ${tape.by}` : tape.name}
-                    onFocus={() => setFocus(index)}
+                    onFocus={() => saveFocus(index)}
                     onClick={(event) => {
                       if (out && event.detail === 0) send();
                       else setPulled(out ? null : tape.id);
                     }}
                   >
                     <span className="tape-face">
-                      <SpineArt url={tape.image} title={tape.name} artist={tape.by} />
+                      <SpineArt url={tape.spineImage ?? tape.image} title={tape.name} artist={tape.by} />
                     </span>
                   </button>
                 </div>
@@ -398,9 +451,11 @@ export function Shelf({
               </p>
             )}
             <div className="row">
-              <button type="button" className="key" disabled={!uri} onClick={send}>Send to deck</button>
-              {onOpen && <button type="button" className="key" onClick={() => onOpen(item)}>Open</button>}
-              <button type="button" className="key" onClick={() => setPulled(null)}>Put back</button>
+              <button type="button" className="key" disabled={!uri || sending !== null} aria-busy={sending === item.id} onClick={() => void send()}>
+                {sending === item.id ? "Sending…" : "Send to deck"}
+              </button>
+              {onOpen && <button type="button" className="key" disabled={sending !== null} onClick={() => onOpen(item)}>Open</button>}
+              <button type="button" className="key" disabled={sending !== null} onClick={() => setPulled(null)}>Put back</button>
             </div>
           </>
         )}

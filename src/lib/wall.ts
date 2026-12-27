@@ -49,6 +49,18 @@ export function packRows(ids: string[], rowWidth: number, pad = PAD): Placed[][]
   return rows;
 }
 
+export type SavedShelfFocus = { id?: string; index: number };
+
+/** Restore the exact item when present, or the closest loaded position while paging it in. */
+export function restoreFocusIndex(ids: readonly string[], saved: SavedShelfFocus): number {
+  if (saved.id) {
+    const match = ids.indexOf(saved.id);
+    if (match >= 0) return match;
+  }
+  const requested = Number.isSafeInteger(saved.index) && saved.index >= 0 ? saved.index : 0;
+  return ids.length ? Math.min(requested, ids.length - 1) : 0;
+}
+
 /** Find the first and last placements intersecting a horizontal viewport in O(log n). */
 export function visibleRange(placed: Placed[], left: number, right: number): { start: number; end: number } {
   let low = 0;
