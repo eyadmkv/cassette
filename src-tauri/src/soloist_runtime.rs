@@ -517,7 +517,7 @@ fn resolve_or_install(app_data_dir: &Path, configured: Option<&Path>) -> Result<
         Err(error) if crate::soloist_fetch::download_declined(app_data_dir) => Err(format!(
             "{error} The Soloist download was turned down at install time. You can download it from Settings."
         )),
-        Err(error) => crate::soloist_fetch::ensure_installed(app_data_dir)
+        Err(error) => crate::soloist_fetch::ensure_installed(app_data_dir, false)
             .map_err(|download_error| format!("{error} {download_error}")),
     }
 }

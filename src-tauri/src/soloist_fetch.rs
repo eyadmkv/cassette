@@ -7,7 +7,7 @@
 //! fallback, so the two can never drift apart.
 
 use std::fs;
-use std::io::{Cursor, Write};
+use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -56,11 +56,12 @@ pub fn clear_choice(app_data_dir: &Path) {
 }
 
 /// Make sure a runnable Soloist is installed, fetching Spotify's current build
-/// when the machine has none.
-pub fn ensure_installed(app_data_dir: &Path) -> Result<PathBuf, String> {
+/// when the machine has none. `force` replaces a build that is already there,
+/// which is what Settings needs when the installed one is expired or broken.
+pub fn ensure_installed(app_data_dir: &Path, force: bool) -> Result<PathBuf, String> {
     let directory = install_dir(app_data_dir);
     let destination = directory.join(EXECUTABLE_NAME);
-    if destination.is_file() {
+    if !force && destination.is_file() {
         return Ok(destination);
     }
 
@@ -83,9 +84,8 @@ pub fn ensure_installed(app_data_dir: &Path) -> Result<PathBuf, String> {
         return Err(error);
     }
 
-    if destination.exists() {
-        let _ = fs::remove_file(&destination);
-    }
+    // rename replaces the file on Windows, so there is no window in which the
+    // installed executable does not exist.
     if let Err(error) = fs::rename(&staged, &destination) {
         remove_quietly(&staging);
         return Err(format!("Cassette could not install Soloist: {error}"));
@@ -96,6 +96,7 @@ pub fn ensure_installed(app_data_dir: &Path) -> Result<PathBuf, String> {
 
 fn download() -> Result<Vec<u8>, String> {
     let client = reqwest::blocking::Client::builder()
+        .https_only(true)
         .timeout(Duration::from_secs(120))
         .build()
         .map_err(|error| format!("{DOWNLOAD_FAILED} {error} Download it from {DOWNLOAD_URL}"))?;
@@ -121,10 +122,14 @@ fn download() -> Result<Vec<u8>, String> {
         ));
     }
 
-    let bytes = response
-        .bytes()
+    // Read at most one byte past the limit, so an endless or lying body cannot
+    // fill memory before the size check runs.
+    let mut bytes = Vec::new();
+    let mut reader = response.take(MAX_ARCHIVE_BYTES as u64 + 1);
+    reader
+        .read_to_end(&mut bytes)
         .map_err(|error| format!("{DOWNLOAD_FAILED} {error} Download it from {DOWNLOAD_URL}"))?;
-    Ok(bytes.to_vec())
+    Ok(bytes)
 }
 
 /// Only Spotify's own build host is trusted to serve the executable.
@@ -179,7 +184,7 @@ fn unpack_into(archive: &[u8], staging: &Path) -> Result<PathBuf, String> {
         let mut file =
             fs::File::create(&target).map_err(|error| format!("{UNPACK_FAILED} {error}"))?;
         std::io::copy(&mut entry, &mut file).map_err(|error| format!("{UNPACK_FAILED} {error}"))?;
-        file.flush()
+        file.sync_all()
             .map_err(|error| format!("{UNPACK_FAILED} {error}"))?;
         return Ok(target);
     }
@@ -306,9 +311,6 @@ pub fn apply_staged_update(app_data_dir: &Path) -> Result<(), String> {
     }
     verify_executable(&staged)?;
     let destination = directory.join(EXECUTABLE_NAME);
-    if destination.exists() {
-        let _ = fs::remove_file(&destination);
-    }
     fs::rename(&staged, &destination)
         .map_err(|error| format!("Cassette could not install the Soloist update: {error}"))?;
     remove_quietly(&directory.join("update"));
