@@ -305,6 +305,45 @@ jobs:
           $lines | Out-File -Append -FilePath $env:GITHUB_STEP_SUMMARY
           $lines | ForEach-Object { Write-Host $_ }
 
+      # The case the field reported: an engine left running by an earlier launch
+      # holds Soloist's data folder, and the next start fails on a lock it cannot
+      # clear. Start an engine, record it the way the app does, start the app and
+      # require the engine to be gone.
+      - name: Prove a leftover engine is ended
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $appData = Join-Path $env:APPDATA 'com.eyadmkv.cassette'
+          $engine = Join-Path $appData 'soloist\soloist.exe'
+          $pidFile = Join-Path $appData 'soloist\engine.pid'
+          $appExe = Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Cassette') -Recurse -Filter 'cassette.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $appExe) { throw "The app is not installed; the orphan case cannot be tested." }
+          if (-not (Test-Path $engine)) { throw "No engine to leave behind; the orphan case cannot be tested." }
+
+          $leftover = Start-Process -FilePath $engine -ArgumentList '--version' -PassThru
+          Start-Sleep -Seconds 2
+          New-Item -ItemType Directory -Force -Path (Split-Path $pidFile) | Out-Null
+          Set-Content -Path $pidFile -Value $leftover.Id
+          Write-Host "leftover engine recorded as pid $($leftover.Id)"
+
+          $app = Start-Process -FilePath $appExe.FullName -PassThru
+          $deadline = (Get-Date).AddSeconds(30)
+          $ended = $false
+          while ((Get-Date) -lt $deadline) {
+            if ($leftover.HasExited) { $ended = $true; break }
+            Start-Sleep -Milliseconds 500
+          }
+          if (-not $app.HasExited) { $app.Kill() }
+          if (-not $ended) { $leftover.Kill() }
+          if (Test-Path $pidFile) { Remove-Item $pidFile -Force -ErrorAction SilentlyContinue }
+
+          if ($ended) {
+            "ORPHAN: proved — an engine recorded in engine.pid is ended when Cassette starts." | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          } else {
+            "ORPHAN: not proved — the leftover engine was still running after 30 seconds, so the cleanup did not happen." | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+            throw "A leftover engine survived the next start."
+          }
+
       - name: Remove the installed app and the fetched engine
         if: always()
         shell: pwsh

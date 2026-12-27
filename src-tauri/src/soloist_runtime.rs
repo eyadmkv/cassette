@@ -445,20 +445,20 @@ fn take_recorded_child_exit(inner: &Inner, generation: u64) -> Option<Option<i32
 }
 
 fn supervise(app: AppHandle, inner: Arc<Inner>, generation: u64) -> Result<(), String> {
-    let key = crate::secure::soloist_key_read(&app)?
-        .ok_or_else(|| "Soloist key not configured".to_string())?;
     let app_data_dir = app
         .path()
         .app_data_dir()
         .map_err(|error| format!("Cassette could not locate its app data folder: {error}"))?;
 
+    // An engine left behind by an earlier launch owns the data folder whether or
+    // not this launch has a key, so it is ended before anything else.
+    end_previous_engine(&app_data_dir);
+
+    let key = crate::secure::soloist_key_read(&app)?
+        .ok_or_else(|| "Soloist key not configured".to_string())?;
     // A build staged by the last launch is swapped in here, before any
     // process holds the executable open.
     let _ = crate::soloist_fetch::apply_staged_update(&app_data_dir);
-
-    // Anything still running from an earlier run of Cassette owns the data
-    // directory, and provisioning cannot lock it while that is true.
-    end_previous_engine(&app_data_dir);
 
     let configured_path = crate::soloist::read_configured_executable_path(&app)?;
     let executable = resolve_or_install(&app, &inner, &app_data_dir, configured_path.as_deref())?;
