@@ -527,7 +527,7 @@ export function Settings({
             Choose
           </button>
         </div>
-        <div className="row">
+        <div className="row soloist-actions">
           <button className="key soloist-download" onClick={() => void downloadSoloist()}>
             Download Soloist
           </button>
@@ -542,7 +542,7 @@ export function Settings({
           and a progress bar. Off unless you turn it on, and nothing is shown while Cassette is
           paused.
         </p>
-        <label>
+        <label className="discord-toggle">
           <input
             type="checkbox"
             checked={discord.enabled}
