@@ -17,6 +17,7 @@ import {
 } from "./lib/native";
 import type { ShelfSettings } from "./lib/shelf-settings";
 import type { DiscordSettings } from "./lib/discord-presence";
+import type { CloseToBackgroundSettings } from "./lib/close-to-background";
 
 const DASHBOARD = "https://developer.spotify.com/dashboard";
 
@@ -36,6 +37,8 @@ export function Settings({
   onShelfSettingsChange,
   discord,
   onDiscordChange,
+  closeToBackground,
+  onCloseToBackgroundChange,
 }: {
   auth: AuthState;
   snapshot: PlaybackSnapshot;
@@ -52,6 +55,8 @@ export function Settings({
   onShelfSettingsChange: (settings: ShelfSettings) => void;
   discord: DiscordSettings;
   onDiscordChange: (settings: DiscordSettings) => void;
+  closeToBackground: CloseToBackgroundSettings;
+  onCloseToBackgroundChange: (settings: CloseToBackgroundSettings) => void;
 }) {
   const [id, setId] = useState(auth.clientId);
   const [note, setNote] = useState("");
@@ -377,6 +382,18 @@ export function Settings({
         <p>
           The Spotify session is stored with Windows Data Protection, tied to your Windows account. The
           access token is kept in memory and renewed automatically.
+        </p>
+        <label className="discord-toggle">
+          <input
+            type="checkbox"
+            checked={closeToBackground.enabled}
+            onChange={() => onCloseToBackgroundChange({ enabled: !closeToBackground.enabled })}
+          />
+          Keep Cassette running when I close the window
+        </label>
+        <p className="fine">
+          Closing the window hides Cassette in the system tray. Use Show Cassette to bring it back,
+          or Quit to stop playback and exit.
         </p>
         <button className="text" onClick={() => setConfirming("reset")}>
           Forget this Client ID and session

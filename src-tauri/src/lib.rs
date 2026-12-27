@@ -29,6 +29,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+#[cfg(desktop)]
+use tauri::{menu::{Menu, MenuItem}, tray::TrayIconBuilder};
 use tauri::{Emitter, Manager};
 
 /// How long the loopback listener waits for Spotify before giving up.
@@ -42,6 +44,40 @@ const CALLBACK_PATH: &str = "/callback";
 #[derive(Default)]
 struct Loopback {
     cancel: Mutex<Option<Arc<AtomicBool>>>,
+}
+
+#[derive(Default)]
+struct CloseToBackground(Mutex<Option<bool>>);
+
+#[tauri::command]
+fn close_to_background_set(setting: tauri::State<'_, CloseToBackground>, enabled: bool) {
+    if let Ok(mut value) = setting.0.lock() {
+        *value = Some(enabled);
+    }
+}
+
+#[cfg(desktop)]
+fn build_tray<R: tauri::Runtime>(app: &mut tauri::App<R>) -> tauri::Result<()> {
+    let show = MenuItem::with_id(app, "show", "Show Cassette", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&show, &quit])?;
+
+    let tray = TrayIconBuilder::new()
+        .icon(app.default_window_icon().expect("Cassette has a default window icon").clone())
+        .menu(&menu)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "show" => {
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.show();
+                    let _ = window.set_focus();
+                }
+            }
+            "quit" => app.exit(0),
+            _ => {}
+        });
+
+    let _tray = tray.build(app)?;
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------
@@ -632,7 +668,11 @@ pub fn run() {
         .manage(Loopback::default())
         .manage(soloist_runtime::Supervisor::default())
         .manage(discord::Presence::default())
+        .manage(CloseToBackground::default())
         .setup(|app| {
+            #[cfg(desktop)]
+            build_tray(app)?;
+
             app.state::<soloist_runtime::Supervisor>()
                 .start(app.handle().clone());
 
@@ -672,6 +712,7 @@ pub fn run() {
             soloist_build_info,
             soloist_install,
             discord_presence_set,
+            close_to_background_set,
             find_cover_art_spine,
             open_external,
             oauth_start,
@@ -682,12 +723,31 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building Cassette");
 
-    app.run(|app_handle, event| {
-        if let tauri::RunEvent::Exit = event {
+    app.run(|app_handle, event| match event {
+        tauri::RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::CloseRequested { api, .. },
+            ..
+        } if label == "main" => {
+            let keep_running = app_handle
+                .state::<CloseToBackground>()
+                .0
+                .lock()
+                .map(|value| *value == Some(true))
+                .unwrap_or(false);
+            if keep_running {
+                api.prevent_close();
+                if let Some(window) = app_handle.get_webview_window("main") {
+                    let _ = window.hide();
+                }
+            }
+        }
+        tauri::RunEvent::Exit => {
             // Leave nothing behind in someone's profile.
             app_handle.state::<discord::Presence>().stop();
             app_handle.state::<soloist_runtime::Supervisor>().shutdown();
         }
+        _ => {}
     });
 }
 

@@ -15,6 +15,12 @@ import { emptySnapshot } from "./lib/playback";
 import { readShelfSettings, writeShelfSettings, type ShelfSettings } from "./lib/shelf-settings";
 import { syncMediaSession } from "./lib/media-session";
 import {
+  readCloseToBackgroundSettings,
+  writeCloseToBackgroundSettings,
+  syncCloseToBackgroundSetting,
+  type CloseToBackgroundSettings,
+} from "./lib/close-to-background";
+import {
   createDiscordPresence,
   readDiscordSettings,
   writeDiscordSettings,
@@ -54,6 +60,9 @@ export default function App() {
   const [notice, setNotice] = useState<string>("");
   const [shelfSettings, setShelfSettings] = useState<ShelfSettings>(() => readShelfSettings());
   const [discord, setDiscord] = useState<DiscordSettings>(() => readDiscordSettings());
+  const [closeToBackground, setCloseToBackground] = useState<CloseToBackgroundSettings>(
+    () => readCloseToBackgroundSettings(),
+  );
   const presence = useMemo(() => createDiscordPresence(), []);
   const [draft, setDraft] = useState<number | null>(null);
   const startupStarted = useRef(false);
@@ -83,6 +92,12 @@ export default function App() {
   useEffect(() => {
     presence.sync(snapshot);
   }, [presence, snapshot]);
+
+  // The native close handler starts in the fail-safe state and only accepts
+  // the persisted preference after this explicit frontend report.
+  useEffect(() => {
+    void syncCloseToBackgroundSetting(closeToBackground.enabled).catch(() => undefined);
+  }, [closeToBackground.enabled]);
 
   useEffect(() => {
     let stop: (() => void) | undefined;
@@ -131,6 +146,11 @@ export default function App() {
   const updateDiscord = (next: DiscordSettings) => {
     setDiscord(next);
     writeDiscordSettings(next);
+  };
+
+  const updateCloseToBackground = (next: CloseToBackgroundSettings) => {
+    setCloseToBackground(next);
+    writeCloseToBackgroundSettings(next);
   };
 
   const run = useCallback(async (action: Promise<unknown> | undefined) => {
@@ -253,6 +273,8 @@ export default function App() {
         onShelfSettingsChange={updateShelfSettings}
         discord={discord}
         onDiscordChange={updateDiscord}
+        closeToBackground={closeToBackground}
+        onCloseToBackgroundChange={updateCloseToBackground}
       />
     );
   } else if (route.name === "search") {

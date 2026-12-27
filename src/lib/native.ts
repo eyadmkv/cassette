@@ -221,3 +221,9 @@ export async function findCoverArtSpine(title: string, artist: string): Promise<
   if (!isTauri()) return [];
   return invoke<SpineCandidate[]>("find_cover_art_spine", { title, artist });
 }
+
+/** Tell the native close handler whether the window may hide instead of quit. */
+export async function closeToBackgroundSet(enabled: boolean): Promise<void> {
+  if (!isTauri()) return;
+  await invoke("close_to_background_set", { enabled });
+}
