@@ -279,6 +279,22 @@ jobs:
           if (-not (Test-Path $choice)) { throw "The update run removed the recorded refusal." }
           if ((Get-Content $choice -Raw).Trim() -ne 'declined') { throw "The update run changed the recorded refusal." }
           $proved.Add("A second install behaves as an update: the hook is skipped, nothing is fetched, and the refusal survives.")
+
+          # 5. The installer has to survive the app running. This is the case
+          #    that failed in the field: the template asks the Restart Manager to
+          #    close the app and aborts when it will not, telling the person to
+          #    close something they believe is closed.
+          $running = Start-Process -FilePath $appExe -PassThru
+          Start-Sleep -Seconds 3
+          if ($running.HasExited) {
+            $notProved.Add("The app did not stay running on this runner, so an install over a running copy was not exercised.")
+          } else {
+            Write-Host "app is running as pid $($running.Id); installing over it"
+            Install-App -Extra @('/UPDATE')
+            if (-not (Test-Path $appExe)) { throw "The install over a running app removed the app." }
+            $proved.Add("An install over a running copy completes instead of aborting on the running-app check.")
+            if (-not $running.HasExited) { $running.Kill() }
+          }
           $proved.Add("The app is installed at $appExe and still registered after both runs.")
           $notProved.Add("An interactive install with a person at the dialog was not run: the runner has no one to click it. The dialog text and its /SD default are the same code the silent run exercised.")
 
