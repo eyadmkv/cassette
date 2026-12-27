@@ -12,6 +12,9 @@ import {
   soloistIsConfigured,
   soloistKeyClear,
   soloistKeySet,
+  soloistManualKeyInfo,
+  soloistUseExistingKey,
+  type ManualKeyInfo,
   soloistResolveExecutable,
   type RecordedBuild,
 } from "./lib/native";
@@ -69,6 +72,7 @@ export function Settings({
   const [keyNote, setKeyNote] = useState("");
   const [soloistPath, setSoloistPath] = useState("");
   const [soloistNote, setSoloistNote] = useState("");
+  const [manualKey, setManualKey] = useState<ManualKeyInfo | null>(null);
   const [build, setBuild] = useState<RecordedBuild | null>(null);
 
   const describe = (error: unknown) =>
@@ -94,10 +98,43 @@ export function Settings({
       await soloistKeySet(value);
       setSoloistKey("");
       setKeyConfigured(true);
+      setManualKey(null);
       setKeyNote("Saved. Cassette starts Soloist with this key.");
       await refreshSoloist();
     } catch (error) {
+      // A save that cannot complete is not a dead end: the person can set the
+      // key with Spotify's own command and tell Cassette to use it.
       setKeyNote(describe(error));
+      await showManualKeyPath();
+    }
+  };
+
+  const showManualKeyPath = async () => {
+    try {
+      setManualKey(await soloistManualKeyInfo());
+    } catch {
+      setManualKey(null);
+    }
+  };
+
+  const adoptExistingKey = async () => {
+    try {
+      await soloistUseExistingKey(true);
+      setKeyNote("Cassette will use the key already in Soloist's data folder.");
+      await refreshSoloist();
+      await showManualKeyPath();
+    } catch (error) {
+      setKeyNote(describe(error));
+    }
+  };
+
+  const copyCommand = async () => {
+    if (!manualKey) return;
+    try {
+      await navigator.clipboard.writeText(manualKey.command);
+      setKeyNote("Command copied.");
+    } catch {
+      setKeyNote("Could not copy. Select the command and copy it yourself.");
     }
   };
 
@@ -489,6 +526,35 @@ export function Settings({
               ? "Soloist needs a key of your own before it can play. Without one Cassette uses Spotify's SDK player."
               : "")}
         </p>
+
+        {manualKey && (
+          <div className="panel manual-key">
+            <h2>Set the key by hand</h2>
+            <p>
+              Cassette could not write the key itself. Spotify's own command does the same job, and
+              Cassette will use the key it leaves behind. Run this in Command Prompt or PowerShell,
+              paste your key when it asks, and press Enter:
+            </p>
+            <div className="row soloist-actions">
+              <button className="key soloist-download" onClick={() => void copyCommand()}>
+                Copy the command
+              </button>
+              <code className="text">{manualKey.command}</code>
+            </div>
+            <p>
+              The key is stored in <code>{manualKey.dataDir}</code>, so you can check that it
+              arrived.
+            </p>
+            <button className="key" onClick={() => void adoptExistingKey()}>
+              Use the key I set up myself
+            </button>
+            <p>
+              {manualKey.manual
+                ? "Cassette is already set to use that key and will not write one over it."
+                : "Until you press that, Cassette keeps trying to write the key itself."}
+            </p>
+          </div>
+        )}
 
         <label htmlFor="soloist-path">Soloist executable</label>
         <div className="row">

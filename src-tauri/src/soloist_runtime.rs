@@ -17,6 +17,10 @@ use tauri::{AppHandle, Emitter, Manager};
 const DEVICE_NAME: &str = "Cassette";
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(20);
 const RESTART_LIMIT: usize = 3;
+
+/// What Soloist says when it never came up. It is the one error that means the
+/// engine needs something more than another try.
+const STARTUP_EXIT_PREFIX: &str = "Soloist exited before its WebSocket API became available";
 const MAX_FRAME_SIZE: usize = 2 * 1024 * 1024;
 
 /// Where Spotify publishes the current Soloist builds. Cassette links here
@@ -397,11 +401,7 @@ fn supervise(app: AppHandle, inner: Arc<Inner>, generation: u64) -> Result<(), S
         let (mut reader, writer, auth_state) =
             match launch(&app_data_dir, &executable, &key, &inner, generation) {
                 Ok(session) => session,
-                Err(error)
-                    if error.starts_with(
-                        "Soloist exited before its WebSocket API became available",
-                    ) =>
-                {
+                Err(error) if error.starts_with(STARTUP_EXIT_PREFIX) => {
                     restarts += 1;
                     if restarts > RESTART_LIMIT {
                         return Err(format!(
@@ -589,12 +589,44 @@ fn check_installed_build(app: &AppHandle, executable: &Path) -> Result<Option<St
     Ok(None)
 }
 
+/// Start Soloist, using the key already in its data folder first.
+///
+/// Provisioning on every launch was wrong: an engine that already holds a valid
+/// key starts without it, and a failed provisioning then stopped an engine that
+/// would have run. Only when the engine will not come up without a key does
+/// Cassette write one, and only then can provisioning failure be fatal.
 fn launch(
     app_data_dir: &Path,
     executable: &Path,
     key: &str,
     inner: &Inner,
     generation: u64,
+) -> Result<(TcpStream, Arc<WsWriter>, Value), String> {
+    let manual = crate::soloist_fetch::manual_key(app_data_dir);
+    match launch_once(app_data_dir, executable, key, inner, generation, false) {
+        Ok(session) => Ok(session),
+        Err(error) if manual || !error.starts_with(STARTUP_EXIT_PREFIX) => Err(error),
+        Err(first) => {
+            eprintln!("Cassette is writing the Soloist key, then trying the engine again.");
+            provision_api_key(executable, &app_data_dir.join("soloist").join("data"), key)
+                .map_err(|error| {
+                    format!(
+                        "{error} The key can be set by hand; Settings shows the command and where it goes."
+                    )
+                })?;
+            launch_once(app_data_dir, executable, key, inner, generation, false)
+                .map_err(|second| format!("{second} (the first attempt: {first})"))
+        }
+    }
+}
+
+fn launch_once(
+    app_data_dir: &Path,
+    executable: &Path,
+    key: &str,
+    inner: &Inner,
+    generation: u64,
+    provision: bool,
 ) -> Result<(TcpStream, Arc<WsWriter>, Value), String> {
     let soloist_root = app_data_dir.join("soloist");
     let data_dir = soloist_root.join("data");
@@ -604,7 +636,9 @@ fn launch(
     std::fs::create_dir_all(&cache_dir)
         .map_err(|error| format!("Cassette could not create Soloist's cache folder: {error}"))?;
 
-    provision_api_key(executable, &data_dir, key)?;
+    if provision {
+        provision_api_key(executable, &data_dir, key)?;
+    }
 
     if !is_current(inner, generation) {
         return Err("Soloist startup was cancelled.".to_string());

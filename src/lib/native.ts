@@ -132,6 +132,23 @@ export async function soloistKeyClear(): Promise<void> {
   await invoke("soloist_key_clear");
 }
 
+export type ManualKeyInfo = {
+  command: string;
+  dataDir: string;
+  executable: string;
+  manual: boolean;
+};
+
+export async function soloistManualKeyInfo(): Promise<ManualKeyInfo> {
+  if (!isTauri()) throw new Error("The native Soloist service is unavailable.");
+  return invoke<ManualKeyInfo>("soloist_manual_key_info");
+}
+
+export async function soloistUseExistingKey(manual: boolean): Promise<void> {
+  if (!isTauri()) throw new Error("The native Soloist service is unavailable.");
+  await invoke("soloist_use_existing_key", { manual });
+}
+
 export async function soloistExecutablePathSet(path: string | null): Promise<void> {
   if (!isTauri()) throw new Error("The native Soloist service is unavailable.");
   await invoke("soloist_executable_path_set", { path });
