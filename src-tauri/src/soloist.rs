@@ -197,30 +197,38 @@ pub fn today_in_days() -> i64 {
     }
 }
 
-/// Ask the installed executable for its version and build date.
+/// A command for the Soloist executable that never shows a console.
 ///
-/// Soloist documents `--version` as printing the version, build timestamp,
-/// build identifiers, platform and architecture, then exiting with code 0.
-pub fn read_build_info(executable: &Path) -> Result<BuildInfo, String> {
+/// Every place that runs it has to go through here. A console build flashed a
+/// window at someone saving their key, which is a fault they should never have
+/// to see once, let alone report twice.
+pub fn hidden_command(executable: &Path) -> Command {
     let mut command = Command::new(executable);
     // Run it where it lives: a release folder can carry DLLs beside the
     // executable, and a relative load would fail from anywhere else.
     if let Some(directory) = executable.parent() {
         command.current_dir(directory);
     }
-    command
-        .arg("--version")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-
-    // A console build would flash a window every time this runs.
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         command.creation_flags(CREATE_NO_WINDOW);
     }
+    command
+}
+
+/// Ask the installed executable for its version and build date.
+///
+/// Soloist documents `--version` as printing the version, build timestamp,
+/// build identifiers, platform and architecture, then exiting with code 0.
+pub fn read_build_info(executable: &Path) -> Result<BuildInfo, String> {
+    let mut command = hidden_command(executable);
+    command
+        .arg("--version")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
 
     let mut child = command
         .spawn()

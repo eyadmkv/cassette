@@ -3,6 +3,9 @@ use std::net::{IpAddr, SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+
+/// How long Soloist gets to accept a key before Cassette stops waiting.
+const KEY_PROVISION_TIMEOUT: Duration = Duration::from_secs(15);
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -627,7 +630,7 @@ fn launch(
         if !is_current(inner, generation) {
             return Err("Soloist startup was cancelled.".to_string());
         }
-        let child = Command::new(executable)
+        let child = crate::soloist::hidden_command(executable)
             .arg("--device-name")
             .arg(DEVICE_NAME)
             .arg("--data-dir")
@@ -651,7 +654,7 @@ fn launch(
 }
 
 fn provision_api_key(executable: &Path, data_dir: &Path, key: &str) -> Result<(), String> {
-    let mut child = Command::new(executable)
+    let mut child = crate::soloist::hidden_command(executable)
         .arg("setup-api-key")
         .arg("--data-dir")
         .arg(data_dir)
@@ -676,6 +679,31 @@ fn provision_api_key(executable: &Path, data_dir: &Path, key: &str) -> Result<()
         let _ = child.kill();
         let _ = child.wait();
         return Err(error);
+    }
+
+    // A child that waits on input that never comes would hang the save with no
+    // error and no window to close, so the wait is bounded and the process is
+    // killed rather than left behind.
+    let deadline = Instant::now() + KEY_PROVISION_TIMEOUT;
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) if Instant::now() >= deadline => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!(
+                    "Soloist did not finish setting up the key within {} seconds, so it was stopped. Nothing was saved.",
+                    KEY_PROVISION_TIMEOUT.as_secs()
+                ));
+            }
+            Ok(None) => thread::sleep(Duration::from_millis(50)),
+            Err(error) => {
+                let _ = child.kill();
+                return Err(format!(
+                    "Cassette could not finish Soloist key provisioning: {error}"
+                ));
+            }
+        }
     }
 
     let output = child
