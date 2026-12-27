@@ -7,6 +7,9 @@ import type { Route } from "./App";
 import { Shelf, type ShelfItem } from "./Shelf";
 import { TrackList } from "./TrackList";
 import { formatRelease, plural } from "./lib/format";
+import { appendLetterIndex } from "./lib/shelf-index";
+import { sortShelfAlbums } from "./lib/shelf-order";
+import type { ShelfSettings } from "./lib/shelf-settings";
 import {
   addPage,
   emptyCollection,
@@ -299,6 +302,7 @@ export function Browse({
   onPlayContext,
   onQueue,
   onShelfTrack,
+  shelfSettings,
 }: {
   route: Route;
   catalog: Catalog;
@@ -311,6 +315,7 @@ export function Browse({
   onPlayContext: (uri: string) => void;
   onQueue: (uri: string) => void;
   onShelfTrack?: (item: ShelfItem) => void;
+  shelfSettings: ShelfSettings;
 }) {
   const [tab, setTab] = useState<"Playlists" | "Albums" | "Artists" | "Liked">("Playlists");
 
@@ -357,7 +362,7 @@ export function Browse({
         ))}
       </div>
       {tab === "Playlists" && <PlaylistShelf catalog={catalog} onOpen={onOpen} onPlayContext={onPlayContext} />}
-      {tab === "Albums" && <AlbumShelf catalog={catalog} onOpen={onOpen} onPlayContext={onPlayContext} onShelfTrack={onShelfTrack} />}
+      {tab === "Albums" && <AlbumShelf catalog={catalog} onOpen={onOpen} onPlayContext={onPlayContext} onShelfTrack={onShelfTrack} shelfSettings={shelfSettings} />}
 
       {tab === "Artists" && <ArtistShelf catalog={catalog} onOpen={onOpen} onPlayContext={onPlayContext} />}
       {tab === "Liked" && (
@@ -442,13 +447,21 @@ function AlbumShelf({
   onOpen,
   onPlayContext,
   onShelfTrack,
+  shelfSettings,
 }: {
   catalog: Catalog;
   onOpen: (route: Route) => void;
   onPlayContext: (uri: string) => void;
   onShelfTrack?: (item: ShelfItem) => void;
+  shelfSettings: ShelfSettings;
 }) {
   const index = useSavedAlbumIndex(catalog);
+  const recent = useLoad<{ items: Track[] }>(
+    `library:recently-played:${shelfSettings.shelfOrder}`,
+    (signal) => shelfSettings.shelfOrder === "recently-played"
+      ? catalog.recentlyPlayed(signal)
+      : Promise.resolve({ items: [] }),
+  );
   if (index.status === "loading" && !index.items.length) return <p role="status">Loading your albums…</p>;
   if (!index.items.length && index.status === "complete") return <p>No saved albums yet.</p>;
   if (!index.items.length && index.status === "partial") {
@@ -460,7 +473,12 @@ function AlbumShelf({
     );
   }
 
-  const items = index.items.map((album: Album) => ({
+  const orderedAlbums = sortShelfAlbums(
+    index.items,
+    shelfSettings.shelfOrder,
+    recent.state === "ready" ? recent.data.items : [],
+  );
+  const items = orderedAlbums.map((album: Album) => ({
     id: album.id,
     name: album.name,
     by: album.artists,
@@ -470,20 +488,31 @@ function AlbumShelf({
   }));
 
   return (
-    <Shelf
-      label="Saved albums"
-      items={items}
-      totalItems={index.total}
-      letterIndex={index.index}
-      letterIndexStatus={index.status}
-      letterIndexMessage={index.message}
-      resumeLetterIndex={index.resume}
-      canResumeLetterIndex={index.next !== null}
-      onPlay={onPlayContext}
-      onPlayItem={onShelfTrack}
-      onOpen={(item) => onOpen({ name: "album", id: item.id })}
-      openDeck={() => onOpen({ name: "now" })}
-    />
+    <>
+      {shelfSettings.shelfOrder === "recently-played" && recent.state === "loading" && (
+        <p className="fine" role="status">Loading recent listening history for the shelf order…</p>
+      )}
+      {shelfSettings.shelfOrder === "recently-played" && recent.state === "error" && (
+        <p className="fine" role="status">Recent listening history is unavailable. Albums not in the history keep their saved order.</p>
+      )}
+      <Shelf
+        label="Saved albums"
+        items={items}
+        totalItems={index.total}
+        letterIndex={appendLetterIndex({}, orderedAlbums, 0)}
+        letterIndexStatus={index.status}
+        letterIndexMessage={index.message}
+        resumeLetterIndex={index.resume}
+        canResumeLetterIndex={index.next !== null}
+        labelIntensity={shelfSettings.labelIntensity}
+        playOnPull={shelfSettings.playOnPull}
+        rememberPosition={shelfSettings.rememberPosition}
+        onPlay={onPlayContext}
+        onPlayItem={onShelfTrack}
+        onOpen={(item) => onOpen({ name: "album", id: item.id })}
+        openDeck={() => onOpen({ name: "now" })}
+      />
+    </>
   );
 }
 

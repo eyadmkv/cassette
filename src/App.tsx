@@ -12,6 +12,7 @@ import type { AuthState } from "./lib/session";
 import type { PlaybackSnapshot, Track } from "./lib/playback";
 import type { ShelfItem } from "./Shelf";
 import { emptySnapshot } from "./lib/playback";
+import { readShelfSettings, writeShelfSettings, type ShelfSettings } from "./lib/shelf-settings";
 
 export type Route =
   | { name: "now" }
@@ -44,6 +45,7 @@ export default function App() {
   const [route, setRoute] = useState<Route>({ name: "now" });
   const [history, setHistory] = useState<Route[]>([]);
   const [notice, setNotice] = useState<string>("");
+  const [shelfSettings, setShelfSettings] = useState<ShelfSettings>(() => readShelfSettings());
   const [draft, setDraft] = useState<number | null>(null);
   const startupStarted = useRef(false);
   const [update, setUpdate] = useState<UpdateState>({ phase: "idle" });
@@ -95,6 +97,11 @@ export default function App() {
 
   const engine = session.getPlaybackEngine();
   const catalog = session.getCatalog();
+
+  const updateShelfSettings = useCallback((next: ShelfSettings) => {
+    setShelfSettings(next);
+    writeShelfSettings(next);
+  }, []);
 
   const run = useCallback(async (action: Promise<unknown> | undefined) => {
     if (!action) return;
@@ -212,6 +219,8 @@ export default function App() {
         onCheckUpdate={() => void updater.check()}
         onInstallUpdate={() => void updater.install()}
         onRestart={() => void updater.restart()}
+        shelfSettings={shelfSettings}
+        onShelfSettingsChange={updateShelfSettings}
       />
     );
   } else if (route.name === "search") {
@@ -255,6 +264,7 @@ export default function App() {
         onPlayTracks={(uris, startUri) => void run(engine?.playTracks(uris, startUri))}
         onPlayContext={(uri) => void run(engine?.playContext(uri))}
         onQueue={(uri) => void run(engine?.enqueue(uri))}
+        shelfSettings={shelfSettings}
         onShelfTrack={(item: ShelfItem) => setShelfPreview({
           previousId: track?.id ?? null,
           track: {

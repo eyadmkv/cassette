@@ -5,6 +5,8 @@
  * better of white or black at 4.5:1 contrast; grayscale covers keep their own dark grey.
  * Everything here is arithmetic on sampled pixels, so the choice can be tested without a canvas.
  */
+import type { LabelIntensity } from "./shelf-settings";
+
 export type Palette = {
   /** The one accent: the label stripe and the knob's filled arc. */
   accent: string;
@@ -236,9 +238,29 @@ function spineSurface(samples: Rgb[], dominant: { hue: number; saturation: numbe
   return { spineSurface: candidate, spineInk: ink };
 }
 
-/**
- * Palette for shell/controls plus a contrast-safe label surface from the same cover samples.
- */
+export function labelPaletteForIntensity(palette: Palette, intensity: LabelIntensity): Palette {
+  const stepByIntensity: Record<LabelIntensity, { saturation: number; lightness: number }> = {
+    low: { saturation: 0.35, lightness: 0.06 },
+    medium: { saturation: 0.68, lightness: 0.03 },
+    high: { saturation: 1, lightness: 0 },
+  };
+  const { saturation, lightness: contrastStep } = stepByIntensity[intensity];
+  const [hue, sourceSaturation, sourceLightness] = rgbToHsl(hexToRgb(palette.spineSurface));
+  const toned = hslToHex(hue, sourceSaturation * saturation, sourceLightness);
+  const initialInk = inkOn(toned);
+  const direction = initialInk === "#ffffff" ? -1 : 1;
+  let [, , currentLightness] = rgbToHsl(hexToRgb(toned));
+  currentLightness = Math.max(0.04, Math.min(0.96, currentLightness + direction * contrastStep));
+  let surface = hslToHex(hue, sourceSaturation * saturation, currentLightness);
+  for (let attempt = 0; attempt < 60 && contrast(surface, initialInk) < 4.5; attempt += 1) {
+    currentLightness = Math.max(0.04, Math.min(0.96, currentLightness + direction * 0.01));
+    surface = hslToHex(hue, sourceSaturation * saturation, currentLightness);
+  }
+  const ink = inkOn(surface);
+  return { ...palette, spineSurface: surface, spineInk: ink };
+}
+
+/** Palette for shell/controls plus a contrast-safe label surface from the same cover samples. */
 export function paletteFromSamples(samples: Rgb[]): Palette {
   if (!samples.length) return DEFAULT_PALETTE;
   const dominant = dominantHue(samples);

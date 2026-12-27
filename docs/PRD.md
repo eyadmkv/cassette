@@ -25,7 +25,7 @@ Windows users who already pay for Spotify and would rather listen from a dedicat
 - Search across tracks, artists, albums and playlists, with filters, sorting and paging.
 - Explore and Library.
 - Album, artist and playlist pages.
-- Settings for connecting, changing the Client ID, disconnecting and clearing the local session.
+- Settings for connecting, changing the Client ID, disconnecting and clearing the local session, plus shelf colour intensity, order, pull behavior and remembered position.
 - Linux and Windows CI, including the Windows installer.
 
 No one has yet played audio from the packaged app with a Premium account. A green build and a DRM probe are not that test.

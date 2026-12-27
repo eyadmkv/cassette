@@ -16,6 +16,7 @@ import {
   type ShelfLetter,
 } from "./lib/shelf-index";
 import { SpineArt } from "./SpineArt";
+import type { LabelIntensity } from "./lib/shelf-settings";
 import "./shelf.css";
 
 export type ShelfItem = { id: string; name: string; by: string; image?: string; spineImage?: string; uri?: string };
@@ -41,6 +42,9 @@ export function Shelf({
   letterIndexMessage,
   resumeLetterIndex,
   canResumeLetterIndex,
+  labelIntensity = "medium",
+  playOnPull = true,
+  rememberPosition = true,
 }: {
   label: string;
   items: ShelfItem[];
@@ -56,6 +60,9 @@ export function Shelf({
   letterIndexMessage?: string;
   resumeLetterIndex?: () => void;
   canResumeLetterIndex?: boolean;
+  labelIntensity?: LabelIntensity;
+  playOnPull?: boolean;
+  rememberPosition?: boolean;
 }) {
   const wall = useRef<HTMLDivElement>(null);
   const measureRef = useRef<() => void>(() => {});
@@ -73,8 +80,9 @@ export function Shelf({
   const momentumFrame = useRef<number | null>(null);
   const [view, setView] = useState({ top: 0, width: 0, height: 800, documentTop: 0, scrollLeft: 0 });
   const [focus, setFocus] = useState(() => {
+    if (!rememberPosition) return 0;
     try {
-      const saved = JSON.parse(sessionStorage.getItem(`cassette-shelf-focus:${label}`) ?? "null") as { index?: unknown } | null;
+      const saved = JSON.parse(localStorage.getItem(`cassette-shelf-focus:${label}`) ?? "null") as { index?: unknown } | null;
       return saved && typeof saved.index === "number" && Number.isSafeInteger(saved.index) && saved.index >= 0 ? saved.index : 0;
     } catch {
       return 0;
@@ -123,10 +131,12 @@ export function Shelf({
     if (pendingJumpFocus.current !== null && pendingJumpFocus.current !== index) pendingJumpFocus.current = null;
     const record = { id, index };
     focusRecord.current = record;
-    try {
-      sessionStorage.setItem(focusKey, JSON.stringify(record));
-    } catch {
-      // The shelf remains usable when session storage is unavailable.
+    if (rememberPosition) {
+      try {
+        localStorage.setItem(focusKey, JSON.stringify(record));
+      } catch {
+        // The shelf remains usable when browser storage is unavailable.
+      }
     }
     setFocus(index);
   };
@@ -413,10 +423,12 @@ export function Shelf({
         pendingJumpFocus.current = null;
         closeAlphabetRef.current(false);
       }
-      try {
-        sessionStorage.setItem(scrollKey, String(element.scrollLeft));
-      } catch {
-        // A blocked session store must not stop shelf navigation.
+      if (rememberPosition) {
+        try {
+          localStorage.setItem(scrollKey, String(element.scrollLeft));
+        } catch {
+          // A blocked store must not stop shelf navigation.
+        }
       }
       measure();
     };
@@ -441,10 +453,12 @@ export function Shelf({
     window.addEventListener("scroll", measure, { passive: true, capture: true });
     window.addEventListener("resize", measure);
     return () => {
-      try {
-        sessionStorage.setItem(scrollKey, String(element.scrollLeft));
-      } catch {
-        // The in-memory shelf can still close when session storage is unavailable.
+      if (rememberPosition) {
+        try {
+          localStorage.setItem(scrollKey, String(element.scrollLeft));
+        } catch {
+          // A blocked store must not stop shelf navigation.
+        }
       }
       observer.disconnect();
       element.removeEventListener("scroll", onScroll);
@@ -453,29 +467,44 @@ export function Shelf({
       window.removeEventListener("resize", measure);
       measureRef.current = () => {};
     };
-  }, [scrollKey]);
+  }, [rememberPosition, scrollKey]);
 
   useEffect(() => {
     const element = wall.current;
-    if (!element || !view.width || !contentWidth || restoredPosition.current) return;
+    if (!element) return;
+    if (!rememberPosition) {
+      try {
+        localStorage.removeItem(scrollKey);
+        localStorage.removeItem(focusKey);
+      } catch {
+        // The shelf still starts at the first tape when browser storage is unavailable.
+      }
+      element.scrollLeft = 0;
+      focusRecord.current = null;
+      setFocus(0);
+      restoredPosition.current = true;
+      measureRef.current();
+      return;
+    }
+    if (!view.width || !contentWidth || restoredPosition.current) return;
     try {
-      const saved = Number(sessionStorage.getItem(scrollKey));
+      const saved = Number(localStorage.getItem(scrollKey));
       if (Number.isFinite(saved) && saved > 0) {
         programmaticScrollUntil.current = performance.now() + 120;
         element.scrollLeft = saved;
       }
     } catch {
-      // Continue from the start when session storage is unavailable.
+      // Continue from the start when browser storage is unavailable.
     }
     restoredPosition.current = true;
     measureRef.current();
-  }, [contentWidth, scrollKey, view.width]);
+  }, [contentWidth, focusKey, rememberPosition, scrollKey, view.width]);
 
   useEffect(() => {
-    if (!items.length) return;
+    if (!items.length || !rememberPosition) return;
     if (!focusRecord.current) {
       try {
-        focusRecord.current = JSON.parse(sessionStorage.getItem(focusKey) ?? "null") as { id?: string; index: number } | null;
+        focusRecord.current = JSON.parse(localStorage.getItem(focusKey) ?? "null") as { id?: string; index: number } | null;
       } catch {
         focusRecord.current = null;
       }
@@ -487,11 +516,11 @@ export function Shelf({
     if (restored !== focus) setFocus(restored);
     focusRecord.current = { id: items[restored]?.id, index: restored };
     try {
-      sessionStorage.setItem(focusKey, JSON.stringify(focusRecord.current));
+      localStorage.setItem(focusKey, JSON.stringify(focusRecord.current));
     } catch {
-      // The shelf remains usable when session storage is unavailable.
+      // The shelf remains usable when browser storage is unavailable.
     }
-  }, [focus, focusKey, indexById, items, slotCount]);
+  }, [focus, focusKey, indexById, items, rememberPosition, slotCount]);
 
   useLayoutEffect(() => {
     const index = pendingJumpFocus.current;
@@ -575,9 +604,13 @@ export function Shelf({
       event.preventDefault();
       const index = Number(spine.dataset.index);
       const target = items[index];
-      if (target?.uri) {
-        setPulled(target.id);
-        void sendAt(index, target, target.uri);
+      if (target) {
+        if (pulled === target.id && !playOnPull) {
+          if (target.uri) void sendAt(index, target, target.uri);
+        } else {
+          setPulled(target.id);
+          if (playOnPull && target.uri) void sendAt(index, target, target.uri);
+        }
       }
       return;
     }
@@ -875,11 +908,14 @@ export function Shelf({
                     onFocus={() => saveFocus(index)}
                     onClick={(event) => {
                       if (out && event.detail === 0) send();
-                      else setPulled(out ? null : tape.id);
+                      else {
+                        setPulled(out ? null : tape.id);
+                        if (!out && playOnPull && tape.uri) void sendAt(index, tape, tape.uri);
+                      }
                     }}
                   >
                     <span className="tape-face">
-                      <SpineArt url={tape.spineImage ?? tape.image} title={tape.name} artist={tape.by} />
+                      <SpineArt url={tape.spineImage ?? tape.image} title={tape.name} artist={tape.by} intensity={labelIntensity} />
                     </span>
                   </button>
                 </div>

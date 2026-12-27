@@ -63,6 +63,12 @@ On the shelf, tapes settle once on load, a pulled tape comes forward in about 20
 
 Under `prefers-reduced-motion` the rotation stops and the inessential transitions come out.
 
+## Shelf settings
+
+The saved-album label intensity uses three separate contrast-directed lightness steps, not a single mix toward paper: Low uses 35% of the sampled saturation and shifts lightness 0.06 toward stronger text contrast; Medium uses 68% and shifts 0.03; High keeps the full sampled saturation with no extra shift. Contrast is checked after adjustment and stays at or above 4.5:1. These settings live in the existing Settings screen. Reduced motion follows the operating system, with no in-app toggle.
+
+The fixed choices are tape size or zoom, label layout or typography, manual colours, animation toggle or scroll speed, crossfade/gapless/EQ, and library folders. Each would either break the visual identity or belong to a different system. A future candidate belongs here only if it changes how the shelf reads or how the gesture lands.
+
 ## Accessibility
 
 - Contrast that holds up on metal and on dark plastic.

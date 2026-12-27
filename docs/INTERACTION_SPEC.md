@@ -68,8 +68,10 @@ On the shelf:
 - The shelf is one Tab stop.
 - Left and Right move along the tapes, Up and Down between planks.
 - Home and End go to the first and last loaded tape. Page Up and Page Down jump a screen.
-- Enter or Space pulls a tape. Pressing again sends it to the deck.
+- Enter or Space pulls a tape. With Play on pull On, that sends the saved album to the deck. With Pull-then-press, the pull reveals the J-card; a second Enter or the Send to deck button sends it.
 - Escape puts it back.
+
+Shelf order is Recently played by default. The recent track response ranks matching saved albums newest-first, with other saved albums left in Spotify's saved order. Artist A to Z sorts by artist, then album title. Remember shelf position is On by default and keeps scroll and focused tape locally between launches; Off clears that stored position.
 
 ## Accessibility
 
@@ -79,4 +81,4 @@ On the shelf:
 - Sliders that expose their value to assistive technology.
 - Progress updates that are not announced every frame.
 - Connection and playback state in words, not only in colour or motion.
-- Reduced motion respected throughout.
+- Reduced motion follows the operating system throughout. There is no in-app toggle.
