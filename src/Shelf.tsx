@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flyToDeck } from "./lib/flight";
 import { packRows, restoreFocusIndex, visibleRange } from "./lib/wall";
 import {
@@ -81,6 +81,7 @@ export function Shelf({
     }
   });
   const focusRecord = useRef<{ id?: string; index: number } | null>(null);
+  const pendingJumpFocus = useRef<number | null>(null);
   const [pulled, setPulled] = useState<string | null>(null);
   const [sending, setSending] = useState<string | null>(null);
   const sendingRef = useRef(false);
@@ -104,6 +105,7 @@ export function Shelf({
   const beginLetterQueryRef = useRef<(key: string, fresh?: boolean) => void>(() => {});
   const stepLetterRef = useRef<(direction: -1 | 1) => void>(() => {});
   const [alphabetOpen, setAlphabetOpen] = useState(false);
+  const [alphabetDockTop, setAlphabetDockTop] = useState(0);
   const [alphabetMessage, setAlphabetMessage] = useState("");
   const [activeLetter, setActiveLetter] = useState<ShelfLetter>("A");
   const activeLetterRef = useRef<ShelfLetter>("A");
@@ -118,6 +120,7 @@ export function Shelf({
   const slotCount = Math.max(items.length, totalItems ?? 0);
 
   const saveFocus = (index: number, id = items[index]?.id) => {
+    if (pendingJumpFocus.current !== null && pendingJumpFocus.current !== index) pendingJumpFocus.current = null;
     const record = { id, index };
     focusRecord.current = record;
     try {
@@ -126,6 +129,14 @@ export function Shelf({
       // The shelf remains usable when session storage is unavailable.
     }
     setFocus(index);
+  };
+
+  const focusJumpTarget = (index: number) => {
+    const root = wall.current;
+    const tape = root?.querySelector<HTMLElement>(`[data-index="${index}"]`);
+    const placeholder = root?.querySelector<HTMLElement>(`[data-placeholder-index="${index}"]`);
+    (tape ?? placeholder)?.focus({ preventScroll: true });
+    if (tape) pendingJumpFocus.current = null;
   };
 
   useEffect(() => {
@@ -203,7 +214,7 @@ export function Shelf({
     if (!hadJump && (restoreBeforeJump || focusWasInDock)) {
       previousFocusRef.current?.focus({ preventScroll: true });
     } else if (focusWasInDock && hadJump) {
-      wall.current?.querySelector<HTMLElement>(`[data-index="${focus}"]`)?.focus({ preventScroll: true });
+      focusJumpTarget(focus);
     }
     previousFocusRef.current = null;
     jumpedThisOpen.current = false;
@@ -214,6 +225,7 @@ export function Shelf({
     if (alphabetOpenRef.current) return;
     const previous = pointerFocusRef.current ?? document.activeElement;
     previousFocusRef.current = previous instanceof HTMLElement ? previous : null;
+    setAlphabetDockTop(Math.max(0, alphabetRoot.current?.getBoundingClientRect().top ?? 0));
     pointerFocusRef.current = null;
     jumpedThisOpen.current = false;
     clearLetterBuffer();
@@ -231,11 +243,15 @@ export function Shelf({
 
   const jumpToIndex = (index: number, query: string) => {
     if (sendingRef.current) return false;
+    if (index < 0 || index >= slotCount) {
+      showAlphabetMessage(letterIndexStatus === "complete" ? `No match for “${query}”.` : `Still indexing “${query}”.`);
+      return false;
+    }
     const element = wall.current;
     const placement = placements[index];
     const target = items[index];
-    if (!element || !placement || !target) {
-      showAlphabetMessage(letterIndexStatus === "complete" ? `No match for “${query}”.` : `Still indexing “${query}”.`);
+    if (!element || !placement) {
+      showAlphabetMessage(`Still indexing “${query}”.`);
       return false;
     }
     const maxScroll = Math.max(0, element.scrollWidth - element.clientWidth);
@@ -244,11 +260,13 @@ export function Shelf({
     element.scrollLeft = nextLeft;
     measureRef.current();
     setPulled(null);
-    saveFocus(index, target.id);
+    pendingJumpFocus.current = index;
+    saveFocus(index, target?.id);
     jumpedThisOpen.current = true;
     setJumpTarget(index);
     setLandingChip(true);
     setAlphabetMessage("");
+    window.requestAnimationFrame(() => focusJumpTarget(index));
     if (jumpTimer.current !== null) window.clearTimeout(jumpTimer.current);
     if (chipTimer.current !== null) window.clearTimeout(chipTimer.current);
     jumpTimer.current = window.setTimeout(() => setJumpTarget((current) => current === index ? null : current), 400);
@@ -266,7 +284,6 @@ export function Shelf({
     const letter = firstShelfLetter(query);
     if (!letter) return;
     setCurrentLetter(letter);
-    alphabetRoot.current?.querySelector<HTMLButtonElement>(`[data-letter="${letter}"]`)?.focus({ preventScroll: true });
     if (query.length === 1) {
       const availability = letterAvailability(letterIndex, letterIndexStatus, letter);
       if (availability === "match") {
@@ -392,7 +409,10 @@ export function Shelf({
     };
     measureRef.current = measure;
     const onScroll = () => {
-      if (performance.now() > programmaticScrollUntil.current) closeAlphabetRef.current(false);
+      if (performance.now() > programmaticScrollUntil.current) {
+        pendingJumpFocus.current = null;
+        closeAlphabetRef.current(false);
+      }
       try {
         sessionStorage.setItem(scrollKey, String(element.scrollLeft));
       } catch {
@@ -403,10 +423,12 @@ export function Shelf({
     const onWheel = (event: WheelEvent) => {
       if (element.scrollWidth <= element.clientWidth) return;
       if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) {
+        pendingJumpFocus.current = null;
         closeAlphabetRef.current(false);
         return;
       }
       event.preventDefault();
+      pendingJumpFocus.current = null;
       closeAlphabetRef.current(false);
       const scale = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? element.clientWidth : 1;
       element.scrollLeft += event.deltaY * scale;
@@ -460,8 +482,8 @@ export function Shelf({
     }
     const saved = focusRecord.current;
     if (!saved) return;
+    if (saved.index >= items.length && saved.index < slotCount) return;
     const restored = restoreFocusIndex(items.map((entry) => entry.id), saved);
-    if (saved.id && !indexById.has(saved.id) && saved.index >= items.length) return;
     if (restored !== focus) setFocus(restored);
     focusRecord.current = { id: items[restored]?.id, index: restored };
     try {
@@ -469,7 +491,16 @@ export function Shelf({
     } catch {
       // The shelf remains usable when session storage is unavailable.
     }
-  }, [focus, focusKey, indexById, items]);
+  }, [focus, focusKey, indexById, items, slotCount]);
+
+  useLayoutEffect(() => {
+    const index = pendingJumpFocus.current;
+    if (index === null) return;
+    const tape = wall.current?.querySelector<HTMLElement>(`[data-index="${index}"]`);
+    const placeholder = wall.current?.querySelector<HTMLElement>(`[data-placeholder-index="${index}"]`);
+    (tape ?? placeholder)?.focus({ preventScroll: true });
+    if (tape) pendingJumpFocus.current = null;
+  }, [focus, items]);
 
   useEffect(() => {
     if (!item || item.uri || !findRef.current) return;
@@ -677,7 +708,11 @@ export function Shelf({
 
   return (
     <div className="shelf" onKeyDown={onKeyDown}>
-      <div className={`alphabet-dock${alphabetOpen ? " is-open" : ""}`} ref={alphabetRoot}>
+      <div
+        className={`alphabet-dock${alphabetOpen ? " is-open" : ""}`}
+        ref={alphabetRoot}
+        style={{ "--alphabet-dock-top": `${alphabetDockTop}px` } as React.CSSProperties}
+      >
         <button
           type="button"
           className="key small alphabet-toggle"
@@ -801,8 +836,18 @@ export function Shelf({
               } as React.CSSProperties;
 
               if (!tape || !dataIndices.has(index)) {
+                const focusedPlaceholder = focus === index;
                 return (
-                  <div key={`slot-${index}`} className={`shelf-slot shelf-placeholder${settleItems ? " settle" : ""}`} style={style} aria-hidden="true">
+                  <div
+                    key={`slot-${index}`}
+                    className={`shelf-slot shelf-placeholder${settleItems ? " settle" : ""}${focusedPlaceholder ? " is-focus-target" : ""}`}
+                    style={style}
+                    data-placeholder-index={index}
+                    role={focusedPlaceholder ? "status" : undefined}
+                    aria-label={focusedPlaceholder ? `Saved album ${index + 1} is loading.` : undefined}
+                    aria-hidden={focusedPlaceholder ? undefined : true}
+                    tabIndex={focusedPlaceholder ? -1 : undefined}
+                  >
                     <div className="tape-skeleton" style={{ animationDelay: `${(index % 8) * 7}ms` }}>
                       <span className="skeleton-label" />
                       <span className="skeleton-reels"><i /><i /></span>

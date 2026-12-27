@@ -264,8 +264,7 @@ main:has(.shelf-page) { padding-inline: 0; }
 
 /* The A–Z dock is a sibling of the horizontal rack, so it stays with the viewport. */
 .alphabet-dock {
-  position: sticky;
-  top: 0;
+  position: relative;
   z-index: 5;
   display: flex;
   align-items: flex-start;
@@ -276,6 +275,14 @@ main:has(.shelf-page) { padding-inline: 0; }
   box-shadow: 0 4px 10px #0002;
   backdrop-filter: blur(8px);
 }
+.alphabet-dock.is-open {
+  position: fixed;
+  top: var(--alphabet-dock-top, 0px);
+  left: 0;
+  right: 0;
+  width: 100vw;
+}
+.alphabet-dock.is-open + .wall { margin-top: 75px; }
 .alphabet-toggle { flex: none; margin-top: 2px; }
 .alphabet-panel { flex: 1; min-width: 0; }
 .alphabet-strip { display: grid; grid-template-columns: repeat(26, minmax(18px, 1fr)); gap: 3px; }
@@ -316,6 +323,7 @@ main:has(.shelf-page) { padding-inline: 0; }
 @keyframes alphabet-query-flash { 50% { background: #c8321f38; } }
 
 .shelf-placeholder { pointer-events: none; }
+.shelf-placeholder.is-focus-target:focus-visible { box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 5px var(--color-ink); }
 .tape-skeleton {
   position: absolute;
   inset: 5px;
@@ -364,6 +372,7 @@ main:has(.shelf-page) { padding-inline: 0; }
   .alphabet-toggle { align-self: flex-start; }
   .alphabet-strip { grid-template-columns: repeat(13, minmax(20px, 1fr)); }
   .alphabet-letter { height: 28px; }
+  .alphabet-dock.is-open + .wall { margin-top: 138px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
