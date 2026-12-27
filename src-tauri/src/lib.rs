@@ -66,19 +66,54 @@ fn secure_clear(app: tauri::AppHandle) -> Result<(), String> {
     secure::clear(&app)
 }
 
-/// Save the user's Soloist API key in native credential storage.
-/// The secret is never returned to the WebView.
+/// Save the user's Soloist API key in native credential storage and write it
+/// into the engine's data folder before answering.
+///
+/// Saving used to answer as soon as the key was stored, so a key the engine
+/// would not take still read as saved and the manual path, which is the way out
+/// of exactly that failure, never appeared. The secret is never returned to the
+/// WebView.
 #[tauri::command]
-fn soloist_key_set(
-    app: tauri::AppHandle,
-    supervisor: tauri::State<'_, soloist_runtime::Supervisor>,
-    value: String,
-) -> Result<(), String> {
+async fn soloist_key_set(app: tauri::AppHandle, value: String) -> Result<(), String> {
+    use tauri::Manager;
+
     secure::soloist_key_write(&app, &value)?;
-    // Restart through the key-changed path so the engine is given the new key
-    // rather than continuing with the one it already holds.
-    supervisor.key_changed(app);
-    Ok(())
+    let app_data_dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|error| format!("Cassette could not locate its app data folder: {error}"))?;
+    // A key of their own means Cassette writes the key again, so a manual mode
+    // that was only there because the key could not be written stops applying.
+    soloist_fetch::set_manual_key(&app_data_dir, false)?;
+    app.state::<soloist_runtime::Supervisor>().shutdown();
+
+    let directory = app_data_dir.clone();
+    let key = value.clone();
+    let attempt = tauri::async_runtime::spawn_blocking(move || {
+        soloist_runtime::provision_saved_key(&directory, &key)
+    })
+    .await
+    .map_err(|error| format!("Cassette could not finish the Soloist key: {error}"))?;
+
+    // The key is written already when there was an engine to write it to. When
+    // there was none, the next start installs one, and the changed-key flag is
+    // what makes that start write the key instead of starting with whatever the
+    // engine already holds.
+    match &attempt {
+        Ok(true) => app
+            .state::<soloist_runtime::Supervisor>()
+            .start(app.clone()),
+        _ => app
+            .state::<soloist_runtime::Supervisor>()
+            .key_changed(app.clone()),
+    }
+
+    match attempt {
+        Ok(_) => Ok(()),
+        Err(error) => Err(format!(
+            "{error} The key can be set by hand; the command and where it goes are below."
+        )),
+    }
 }
 
 /// Everything Settings needs to show the manual path when provisioning fails:
@@ -799,6 +834,27 @@ pub fn run_single_instance_probe() -> i32 {
             0
         }
         None => 40,
+    }
+}
+
+/// Say whether a start with no saved key would be allowed, without a window.
+///
+/// `CASSETTE_MANUAL_PROBE=on` turns the manual-key mode on first, `off` turns it
+/// off. Exit codes: 0 the start is allowed, 50 it is refused because there is
+/// neither a saved key nor a manual one, 1 the app-data folder is unknown.
+pub fn run_manual_key_probe() -> i32 {
+    let Some(directory) = app_data_directory() else {
+        return 1;
+    };
+    let manual = std::env::var("CASSETTE_MANUAL_PROBE")
+        .map(|value| value.trim().eq_ignore_ascii_case("on"))
+        .unwrap_or(false);
+    if soloist_fetch::set_manual_key(&directory, manual).is_err() {
+        return 1;
+    }
+    match soloist_runtime::key_for_start(&directory, None) {
+        Ok(_) => 0,
+        Err(_) => 50,
     }
 }
 

@@ -82,6 +82,35 @@ fn end_previous_engine(app_data_dir: &Path) {
     thread::sleep(Duration::from_millis(300));
 }
 
+/// The key a start needs, or why there is none.
+///
+/// A key saved in Cassette is what provisioning writes, but the manual path
+/// works without one: the person ran Spotify's own command, so the engine
+/// already holds their key and nothing needs writing. The supervisor and the
+/// Windows proof job both ask this, so the two cannot drift apart.
+pub fn key_for_start(app_data_dir: &Path, saved: Option<String>) -> Result<String, String> {
+    match saved {
+        Some(key) => Ok(key),
+        None if crate::soloist_fetch::manual_key(app_data_dir) => Ok(String::new()),
+        None => Err("Soloist key not configured".to_string()),
+    }
+}
+
+/// Write a saved key into the engine's data folder now, so Settings can say
+/// whether it worked instead of promising it will.
+///
+/// Returns Ok(false) when there is no engine to provision yet. That is not a
+/// failure: the next start installs one and writes the key then.
+pub fn provision_saved_key(app_data_dir: &Path, key: &str) -> Result<bool, String> {
+    let executable = crate::soloist_fetch::install_dir(app_data_dir).join("soloist.exe");
+    if !executable.is_file() {
+        return Ok(false);
+    }
+    let data_dir = app_data_dir.join("soloist").join("data");
+    provision_with_retry(app_data_dir, &executable, &data_dir, key)?;
+    Ok(true)
+}
+
 /// Provision a key for the Windows proof job, which cannot click Settings.
 pub fn provision_key_for_probe(
     app_data_dir: &Path,
@@ -543,8 +572,7 @@ fn supervise(app: AppHandle, inner: Arc<Inner>, generation: u64) -> Result<(), S
     // not this launch has a key, so it is ended before anything else.
     end_previous_engine(&app_data_dir);
 
-    let key = crate::secure::soloist_key_read(&app)?
-        .ok_or_else(|| "Soloist key not configured".to_string())?;
+    let key = key_for_start(&app_data_dir, crate::secure::soloist_key_read(&app)?)?;
     // A build staged by the last launch is swapped in here, before any
     // process holds the executable open.
     let _ = crate::soloist_fetch::apply_staged_update(&app_data_dir);

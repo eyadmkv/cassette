@@ -497,6 +497,63 @@ jobs:
             throw "A saved key did not reach the engine."
           }
 
+      # P1: the manual key path is the way out when the engine will not take a
+      # key. It has to work with no key saved in Cassette, and a key the engine
+      # rejects has to be reported rather than read as saved.
+      - name: Prove the manual key path works with no saved key
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $appData = Join-Path $env:APPDATA 'com.eyadmkv.cassette'
+          $engine = Join-Path $appData 'soloist\soloist.exe'
+          $manual = Join-Path $appData 'soloist-key-manual.txt'
+          $appExe = Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Cassette') -Recurse -Filter 'cassette.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $appExe) { throw "The app is not installed; the manual key case cannot be tested." }
+          if (-not (Test-Path $engine)) {
+            $fetch = Start-Process -FilePath $appExe -ArgumentList '--install-soloist' -Wait -PassThru
+            Write-Host "--install-soloist exited $($fetch.ExitCode) while preparing the manual key case"
+          }
+          if (-not (Test-Path $engine)) { throw "No engine to test with; the manual key case cannot be tested." }
+
+          # The runner has no key saved in Cassette's credential store, which is
+          # exactly the state the finding describes: no saved key, a key already
+          # in Soloist's data folder.
+          Remove-Item $manual -Force -ErrorAction SilentlyContinue
+          $env:CASSETTE_MANUAL_PROBE = 'off'
+          $refused = Start-Process -FilePath $appExe -ArgumentList '--manual-key-probe' -Wait -PassThru
+          Write-Host "--manual-key-probe (manual off) exited $($refused.ExitCode)"
+          if ($refused.ExitCode -ne 50) { throw "With no saved key and no manual mode the probe exited $($refused.ExitCode); expected 50." }
+
+          $env:CASSETTE_MANUAL_PROBE = 'on'
+          $allowed = Start-Process -FilePath $appExe -ArgumentList '--manual-key-probe' -Wait -PassThru
+          Write-Host "--manual-key-probe (manual on) exited $($allowed.ExitCode)"
+          Remove-Item Env:CASSETTE_MANUAL_PROBE -ErrorAction SilentlyContinue
+          if ($allowed.ExitCode -ne 0) { throw "With manual mode on and no saved key the probe exited $($allowed.ExitCode); expected 0." }
+          if (-not (Test-Path $manual)) { throw "The manual key mode was not recorded at $manual." }
+          "MANUAL-KEY: proved — with no key saved in Cassette the start is refused, and with the manual key mode on it is allowed, which is what 'Use the key I set up myself' needs." | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+
+          # A key the engine will not take has to come back as a failure, because
+          # that is what makes Settings show the manual path instead of saying
+          # the key was saved.
+          $backup = Join-Path $env:TEMP "soloist-backup-$([guid]::NewGuid()).exe"
+          Copy-Item $engine $backup -Force
+          try {
+            # Not a program at all, so starting it fails. A real program with
+            # the wrong arguments can still exit 0 and prove nothing.
+            Set-Content -Path $engine -Value 'not a program' -NoNewline
+            $env:CASSETTE_KEY_PROBE = "probe-key-0000000000"
+            $rejected = Start-Process -FilePath $appExe -ArgumentList '--key-change-probe' -Wait -PassThru
+            Remove-Item Env:CASSETTE_KEY_PROBE -ErrorAction SilentlyContinue
+            Write-Host "--key-change-probe against an engine that refuses the key exited $($rejected.ExitCode)"
+            if ($rejected.ExitCode -ne 3) { throw "A key the engine would not take exited $($rejected.ExitCode); expected 3." }
+            "MANUAL-KEY: proved — a key the engine will not take is reported as a failure (exit 3), not as saved." | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          } finally {
+            Copy-Item $backup $engine -Force
+            Remove-Item $backup -Force -ErrorAction SilentlyContinue
+          }
+          "Not proved: the Settings panel itself was not opened, because the runner has no display. What is proved is the failure the panel hangs off, and that the start gate its button feeds now passes with no saved key." | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          Remove-Item $manual -Force -ErrorAction SilentlyContinue
+
       - name: Remove the installed app and the fetched engine
         if: always()
         shell: pwsh

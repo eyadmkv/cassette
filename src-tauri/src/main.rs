@@ -26,6 +26,11 @@ fn main() {
     if std::env::args().any(|argument| argument == "--single-instance-probe") {
         std::process::exit(cassette_lib::run_single_instance_probe());
     }
+    // The Windows proof job needs to see whether the manual-key path lets the
+    // engine start when Cassette holds no key of its own.
+    if std::env::args().any(|argument| argument == "--manual-key-probe") {
+        std::process::exit(cassette_lib::run_manual_key_probe());
+    }
 
     cassette_lib::run();
 }
