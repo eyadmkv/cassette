@@ -98,6 +98,12 @@ fn soloist_is_configured(app: tauri::AppHandle) -> Result<bool, String> {
     Ok(secure::soloist_key_read(&app)?.is_some())
 }
 
+/// Report the installed Soloist build Cassette last recorded, or null.
+#[tauri::command]
+fn soloist_build_info(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    soloist::read_recorded_build(&app)
+}
+
 #[tauri::command]
 fn soloist_start(
     app: tauri::AppHandle,
@@ -465,6 +471,7 @@ pub fn run() {
             soloist_send,
             soloist_executable_path_set,
             soloist_resolve_executable,
+            soloist_build_info,
             find_cover_art_spine,
             open_external,
             oauth_start,

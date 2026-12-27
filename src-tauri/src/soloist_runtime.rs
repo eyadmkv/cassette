@@ -15,6 +15,11 @@ const STARTUP_TIMEOUT: Duration = Duration::from_secs(20);
 const RESTART_LIMIT: usize = 3;
 const MAX_FRAME_SIZE: usize = 2 * 1024 * 1024;
 
+/// Where Spotify publishes the current Soloist builds. Cassette links here
+/// rather than bundling or redistributing the executable.
+const SOLOIST_DOWNLOAD_URL: &str =
+    "https://developer.spotify.com/personal/documentation/soloist/reference/downloads-and-updates";
+
 #[derive(Default)]
 pub struct Supervisor {
     inner: Arc<Inner>,
@@ -367,6 +372,7 @@ fn supervise(app: AppHandle, inner: Arc<Inner>, generation: u64) -> Result<(), S
 
     let configured_path = crate::soloist::read_configured_executable_path(&app)?;
     let executable = crate::soloist::resolve_executable(configured_path.as_deref(), &app_data_dir)?;
+    let build_warning = check_installed_build(&app, &executable)?;
 
     let mut restarts = 0;
     loop {
@@ -374,7 +380,11 @@ fn supervise(app: AppHandle, inner: Arc<Inner>, generation: u64) -> Result<(), S
             return Ok(());
         }
 
-        publish(&app, &inner, snapshot("connecting", None));
+        publish(
+            &app,
+            &inner,
+            snapshot("connecting", build_warning.as_deref()),
+        );
         let (mut reader, writer, auth_state) =
             match launch(&app_data_dir, &executable, &key, &inner, generation) {
                 Ok(session) => session,
@@ -492,6 +502,47 @@ fn supervise(app: AppHandle, inner: Arc<Inner>, generation: u64) -> Result<(), S
             thread::sleep(Duration::from_millis(100));
         }
     }
+}
+
+/// Read the installed build and refuse an expired one before launch.
+///
+/// Spotify expires every Soloist build 90 days after its build date, and an
+/// expired daemon exits with code 10, which reads as a crash. Catching the
+/// expiry here means the user is told what expired and where to get a current
+/// build, instead of watching playback stop for no visible reason.
+fn check_installed_build(app: &AppHandle, executable: &Path) -> Result<Option<String>, String> {
+    let build = match crate::soloist::read_build_info(executable) {
+        Ok(build) => build,
+        // A build whose version cannot be read still gets to run. Soloist's own
+        // exit code 10 remains the backstop for that case.
+        Err(_) => return Ok(None),
+    };
+    let days_remaining = build.days_remaining(crate::soloist::today_in_days());
+    let _ = crate::soloist::record_build(app, &build, days_remaining);
+
+    let Some(days) = days_remaining else {
+        return Ok(None);
+    };
+
+    if days <= 0 {
+        let message = format!(
+            "This Spotify Soloist build expired {} days ago (build date {}). Download the current Windows x64 build from Spotify and replace the installed executable: {}",
+            days.abs(),
+            build.build_date.as_deref().unwrap_or("unknown"),
+            SOLOIST_DOWNLOAD_URL
+        );
+        return Err(message);
+    }
+
+    if days <= crate::soloist::BUILD_WARNING_DAYS {
+        let message = format!(
+            "This Spotify Soloist build expires in {days} days. Download a newer Windows x64 build from Spotify before playback stops working: {}",
+            SOLOIST_DOWNLOAD_URL
+        );
+        return Ok(Some(message));
+    }
+
+    Ok(None)
 }
 
 fn launch(
