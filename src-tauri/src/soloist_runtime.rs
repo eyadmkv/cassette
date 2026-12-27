@@ -1,13 +1,14 @@
 use std::io::{Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+
+use std::sync::{Arc, Mutex};
+use std::thread;
 
 /// How long Soloist gets to accept a key before Cassette stops waiting.
 const KEY_PROVISION_TIMEOUT: Duration = Duration::from_secs(15);
-use std::sync::{Arc, Mutex};
-use std::thread;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
