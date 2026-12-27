@@ -82,6 +82,16 @@ fn end_previous_engine(app_data_dir: &Path) {
     thread::sleep(Duration::from_millis(300));
 }
 
+/// Provision a key for the Windows proof job, which cannot click Settings.
+pub fn provision_key_for_probe(
+    app_data_dir: &Path,
+    executable: &Path,
+    key: &str,
+) -> Result<(), String> {
+    let data_dir = app_data_dir.join("soloist").join("data");
+    provision_with_retry(app_data_dir, executable, &data_dir, key)
+}
+
 /// Whether a process id still belongs to the engine in our own folder.
 fn process_is_our_engine(pid: u32, engine: &Path) -> bool {
     #[cfg(windows)]

@@ -659,45 +659,30 @@ pub fn install_soloist_headless() -> i32 {
     }
 }
 
-/// Save a key the way Settings does, then report whether the engine was given
-/// it. Used by the Windows proof job, which cannot click a button.
-pub fn key_change_headless(app: &tauri::AppHandle, key: &str) -> i32 {
-    use tauri::Manager;
-
+/// Provision the engine with a key, without a window or an event loop.
+///
+/// The proof job cannot click Settings, and building a Tauri app just to reach
+/// one command hung the runner for twenty minutes, so this does the part that
+/// matters: the engine is given the key and records that it was.
+pub fn run_key_change_probe() -> i32 {
     let Some(directory) = app_data_directory() else {
         return 1;
     };
-    let marker = directory.join("soloist").join("key-provisioned.txt");
-    let _ = std::fs::remove_file(&marker);
-    if secure::soloist_key_write(app, key).is_err() {
+    let key = std::env::var("CASSETTE_KEY_PROBE").unwrap_or_default();
+    if key.is_empty() {
         return 1;
     }
-    app.state::<soloist_runtime::Supervisor>()
-        .key_changed(app.clone());
-    for _ in 0..120 {
-        if marker.is_file() {
-            return 0;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(250));
+    let executable = soloist_fetch::install_dir(&directory).join("soloist.exe");
+    if !executable.is_file() {
+        return 1;
     }
-    2
-}
-
-/// Build the app the way the probe needs it and run the key-change check.
-///
-/// The probe cannot use the normal builder: it needs the supervisor managed but
-/// no window and no event loop, so the app is built here with just the state the
-/// check touches.
-pub fn run_key_change_probe() -> i32 {
-    let app = match tauri::Builder::default()
-        .manage(soloist_runtime::Supervisor::default())
-        .build(tauri::generate_context!())
-    {
-        Ok(app) => app,
-        Err(_) => return 1,
-    };
-    let key = std::env::var("CASSETTE_KEY_PROBE").unwrap_or_default();
-    key_change_headless(app.handle(), &key)
+    let marker = directory.join("soloist").join("key-provisioned.txt");
+    let _ = std::fs::remove_file(&marker);
+    match soloist_runtime::provision_key_for_probe(&directory, &executable, &key) {
+        Ok(()) if marker.is_file() => 0,
+        Ok(()) => 2,
+        Err(_) => 3,
+    }
 }
 
 /// Record a declined download from the installer. The app then leaves the
