@@ -108,7 +108,7 @@ fn soloist_is_configured(app: tauri::AppHandle) -> Result<bool, String> {
 /// The download is blocking work, so it runs off the runtime's own threads:
 /// building a blocking client inside them would panic.
 #[tauri::command]
-async fn soloist_install(app: tauri::AppHandle) -> Result<String, String> {
+async fn soloist_install(app: tauri::AppHandle, force: Option<bool>) -> Result<String, String> {
     use tauri::Manager;
 
     let app_data_dir = app
@@ -116,12 +116,16 @@ async fn soloist_install(app: tauri::AppHandle) -> Result<String, String> {
         .app_data_dir()
         .map_err(|error| format!("Cassette could not locate its app data folder: {error}"))?;
     let directory = app_data_dir.clone();
-    let installed =
-        tauri::async_runtime::spawn_blocking(move || soloist_fetch::ensure_installed(&directory))
-            .await
-            .map_err(|error| format!("Cassette could not finish the Soloist download: {error}"))?;
-    let path = installed?;
+    let replace = force.unwrap_or(false);
+    // Recorded before the attempt: a failed download must not leave an earlier
+    // refusal in place.
     soloist_fetch::clear_choice(&app_data_dir);
+    let installed = tauri::async_runtime::spawn_blocking(move || {
+        soloist_fetch::ensure_installed(&directory, replace)
+    })
+    .await
+    .map_err(|error| format!("Cassette could not finish the Soloist download: {error}"))?;
+    let path = installed?;
     Ok(path.display().to_string())
 }
 
@@ -568,12 +572,15 @@ pub fn install_soloist_headless() -> i32 {
         Some(directory) => directory,
         None => return 1,
     };
-    match soloist_fetch::ensure_installed(&directory) {
-        Ok(_) => {
-            soloist_fetch::clear_choice(&directory);
-            0
+    // A yes after an earlier no has to be recorded before the attempt.
+    soloist_fetch::clear_choice(&directory);
+    match soloist_fetch::ensure_installed(&directory, false) {
+        Ok(_) => 0,
+        Err(error) => {
+            // Nothing is watching a silent installer, so leave a trail.
+            eprintln!("Cassette could not download Spotify Soloist: {error}");
+            1
         }
-        Err(_) => 1,
     }
 }
 

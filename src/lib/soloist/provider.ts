@@ -206,6 +206,7 @@ export function createSoloistEngine() {
   };
 
   const receiveState = (value: SoloistStatePayload) => {
+    if (value.downloading) extendStartupWait?.();
     const mapped = mapSoloistSnapshot(value);
     const nowMs = Date.now();
     const previousTrackId = snapshot.track?.id ?? null;
@@ -300,6 +301,8 @@ export function createSoloistEngine() {
   let resolveStartup: (() => void) | null = null;
   let rejectStartup: ((error: Error) => void) | null = null;
 
+  let extendStartupWait: (() => void) | null = null;
+
   const waitForEndpoint = (signal: AbortSignal): Promise<void> =>
     new Promise((resolve, reject) => {
       let settled = false;
@@ -314,10 +317,17 @@ export function createSoloistEngine() {
         else resolve();
       };
       const onAbort = () => finish(new Error("Soloist startup was cancelled."));
-      const timer = setTimeout(
-        () => finish(new Error("Soloist did not validate its local endpoint before the startup timeout.")),
-        START_TIMEOUT_MS,
-      );
+      const timeOut = () =>
+        finish(
+          new Error("Soloist did not validate its local endpoint before the startup timeout."),
+        );
+      let timer = setTimeout(timeOut, START_TIMEOUT_MS);
+      // A first download can take minutes. While it is happening the wait is
+      // extended rather than allowed to expire into the SDK fallback.
+      extendStartupWait = () => {
+        clearTimeout(timer);
+        timer = setTimeout(timeOut, START_TIMEOUT_MS);
+      };
 
       resolveStartup = () => finish();
       rejectStartup = (error) => finish(error);

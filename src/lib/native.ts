@@ -60,6 +60,7 @@ export type SoloistStatePayload = {
   connection?: string;
   activeDevice?: { name?: string; isLocal?: boolean } | null;
   pending?: boolean;
+  downloading?: boolean;
   playing?: boolean;
   track?: {
     id?: string;
@@ -118,6 +119,17 @@ export async function soloistSend(operation: Record<string, unknown>): Promise<v
 export async function soloistInstall(): Promise<string> {
   if (!isTauri()) throw new Error("The native Soloist service is unavailable.");
   return invoke<string>("soloist_install");
+}
+
+/** Save the Soloist API key. It is never read back into the interface. */
+export async function soloistKeySet(value: string): Promise<void> {
+  if (!isTauri()) throw new Error("The native Soloist service is unavailable.");
+  await invoke("soloist_key_set", { value });
+}
+
+export async function soloistKeyClear(): Promise<void> {
+  if (!isTauri()) throw new Error("The native Soloist service is unavailable.");
+  await invoke("soloist_key_clear");
 }
 
 export async function soloistExecutablePathSet(path: string | null): Promise<void> {
