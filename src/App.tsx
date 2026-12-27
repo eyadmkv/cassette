@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Browse } from "./Browse";
+import { Explore } from "./Explore";
 import { Search } from "./Search";
 import { Settings } from "./Settings";
 import { Setup } from "./Setup";
 import { createSession } from "./lib/session";
 import { NowPlaying } from "./NowPlaying";
-import { isTauri } from "./lib/native";
+import { isTauri, openExternal } from "./lib/native";
 import { createUpdater, tauriBackend, type UpdateState } from "./lib/update";
 import type { AuthState } from "./lib/session";
 import type { PlaybackSnapshot, Track } from "./lib/playback";
@@ -106,6 +107,14 @@ export default function App() {
       setShelfPreview(null);
     }
   }, []);
+
+  const openSpotify = useCallback(async (url: string) => {
+    if (isTauri()) {
+      await run(openExternal(url));
+      return;
+    }
+    window.open(url, "_blank", "noopener,noreferrer");
+  }, [run]);
 
   const go = useCallback((next: Route) => {
     setRoute((current) => {
@@ -220,6 +229,18 @@ export default function App() {
         <h1>Search</h1>
         <p>Connect Spotify to search the catalogue.</p>
       </section>
+    );
+  } else if (route.name === "explore" && catalog) {
+    screen = (
+      <Explore
+        catalog={catalog}
+        currentUri={track?.id}
+        ready={snapshot.connection === "ready"}
+        onPlay={(uris, startUri) => run(engine?.playTracks(uris, startUri))}
+        onQueue={(uri) => run(engine?.enqueue(uri))}
+        onOpenSettings={() => go({ name: "settings" })}
+        onOpenSpotify={openSpotify}
+      />
     );
   } else if (route.name === "explore" || route.name === "library" || route.name === "album" || route.name === "artist" || route.name === "playlist") {
     screen = catalog ? (

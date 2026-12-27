@@ -68,6 +68,20 @@ const namesOf = (value: unknown): string =>
     .filter((name): name is string => Boolean(name))
     .join(", ");
 
+const spotifyContentUrl = (value: unknown): string | undefined => {
+  const candidate = text(value);
+  if (!candidate || candidate !== candidate.trim()) return undefined;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.origin === "https://open.spotify.com" && !parsed.username && !parsed.password) {
+      return candidate;
+    }
+  } catch {
+    // A bad external link should not reach the UI or the native opener.
+  }
+  return undefined;
+};
+
 export function toTrack(raw: unknown, fallbackAlbum?: unknown): Track | null {
   if (!isRecord(raw)) return null;
   // `id` is what goes in a URL and `uri` is what goes to the player. Spotify
@@ -76,6 +90,7 @@ export function toTrack(raw: unknown, fallbackAlbum?: unknown): Track | null {
   const title = text(raw.name);
   if (!id || !title) return null;
   const album = isRecord(raw.album) ? raw.album : fallbackAlbum;
+  const externalUrls = isRecord(raw.external_urls) ? raw.external_urls : undefined;
   const durationMs = num(raw.duration_ms) ?? 0;
   return {
     id,
@@ -84,6 +99,7 @@ export function toTrack(raw: unknown, fallbackAlbum?: unknown): Track | null {
     album: isRecord(album) ? (text(album.name) ?? "") : "",
     albumId: isRecord(album) && text(album.uri) ? text(album.uri) : undefined,
     artworkUrl: isRecord(album) ? bestImage(album.images) : undefined,
+    spotifyUrl: spotifyContentUrl(externalUrls?.spotify),
     durationMs,
     popularity: num(raw.popularity),
   };

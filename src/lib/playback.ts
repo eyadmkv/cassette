@@ -6,6 +6,8 @@ export type Track = {
   album: string;
   albumId?: string;
   artworkUrl?: string;
+  /** Spotify's own web URL, when present in the source payload. */
+  spotifyUrl?: string;
   durationMs: number;
   /** Spotify's 0-100 popularity, when the endpoint returns it. */
   popularity?: number;

@@ -10,6 +10,7 @@ describe("track mapping", () => {
       artists: [{ name: "A" }, { name: "B" }],
       album: { name: "Late", images: [{ url: "small.jpg", width: 64 }, { url: "big.jpg", width: 640 }] },
       popularity: 55,
+      external_urls: { spotify: "https://open.spotify.com/track/1" },
     });
     expect(track).toMatchObject({
       id: "spotify:track:1",
@@ -19,7 +20,17 @@ describe("track mapping", () => {
       artworkUrl: "big.jpg",
       durationMs: 210000,
       popularity: 55,
+      spotifyUrl: "https://open.spotify.com/track/1",
     });
+  });
+
+  it("accepts only Spotify's official web host for links", () => {
+    const track = toTrack({
+      uri: "spotify:track:4",
+      name: "Link test",
+      external_urls: { spotify: "https://open.spotify.com.evil.example/track/4" },
+    });
+    expect(track?.spotifyUrl).toBeUndefined();
   });
 
   it("refuses a payload with no identity rather than rendering an empty row", () => {
