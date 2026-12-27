@@ -176,7 +176,7 @@ pub fn verify_executable_choice(path: &std::path::Path) -> Result<(), String> {
             ));
         }
     }
-    let build = read_build_info(path)?;
+    let build = soloist::read_build_info(path)?;
     if build.build_date.is_none() {
         return Err(format!(
             "{} did not answer with a Spotify Soloist build date, so it is not a Soloist executable.",
