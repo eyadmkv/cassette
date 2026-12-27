@@ -206,43 +206,6 @@ async function signInWith(listenerPort: number) {
   return { session, bodies, redirect };
 }
 
-describe("startup", () => {
-  it("coalesces overlapping session starts into one playback engine", async () => {
-    const { createSession } = await import("./session");
-    playbackRuntime.instances = 0;
-    const session = createSession();
-    await session.saveClientId(CLIENT_ID);
-    playbackRuntime.restores = 0;
-    playbackRuntime.starts = 0;
-
-    let release!: () => void;
-    let notifyRestore!: () => void;
-    const restoreStarted = new Promise<void>((resolve) => {
-
-      notifyRestore = resolve;
-    });
-    playbackRuntime.restoreGate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    playbackRuntime.restoreStarted = notifyRestore;
-    const first = session.start();
-    const second = session.start();
-    try {
-      await restoreStarted;
-      expect(playbackRuntime.instances).toBe(1);
-    } finally {
-      release();
-    }
-    await Promise.all([first, second]);
-    playbackRuntime.restoreGate = null;
-
-    playbackRuntime.restoreStarted = null;
-
-    expect(playbackRuntime.restores).toBe(1);
-    expect(playbackRuntime.starts).toBe(1);
-  });
-});
-
 describe("playback engine selection", () => {
   it("selects Soloist when a key is configured and endpoint validation succeeds", async () => {
     const { createSession } = await import("./session");
@@ -267,50 +230,8 @@ describe("playback engine selection", () => {
     expect(playbackRuntime.starts).toBe(0);
   });
 
-  it("falls back to the SDK and exposes the Soloist connection failure", async () => {
-    const { createSession } = await import("./session");
-
-    native.soloistConfigured = true;
-    soloistRuntime.failStart = true;
-
-    const session = createSession();
-    await session.saveClientId(CLIENT_ID);
-    await session.start();
-
-    const engine = session.getPlaybackEngine();
-    expect(engine).not.toBeNull();
-    expect(engine).not.toBe(soloistRuntime.lastEngine);
-    expect((await engine?.getSnapshot())?.message).toContain(
-      "Soloist endpoint validation failed.",
-    );
-    expect(playbackRuntime.restores).toBeGreaterThan(0);
-  });
 
 
-  it("always retains the SDK engine when configured Soloist fails", async () => {
-    const { createSession } = await import("./session");
-    native.soloistConfigured = true;
-    soloistRuntime.failStart = true;
-
-    const session = createSession();
-    await session.saveClientId(CLIENT_ID);
-    await session.start();
-
-    expect(session.getPlaybackEngine()).not.toBeNull();
-    expect((await session.getPlaybackEngine()?.getSnapshot())?.connection).toBe("signed-out");
-  });
-});
-
-describe("reconnect", () => {
-  it("replaces the playback engine when reconnecting", async () => {
-
-    const { session } = await signInWith(8899);
-    const first = session.getPlaybackEngine();
-    expect(first).not.toBeNull();
-    await session.connect();
-
-    expect(session.getPlaybackEngine()).not.toBe(first);
-  });
 });
 
 describe("sign-in redirect", () => {

@@ -107,12 +107,9 @@ export function Settings({
   };
 
   const engineLine = (() => {
-    if (auth.engine === "soloist") return "Playing through Spotify Soloist, on this computer.";
-    if (auth.engine === "sdk") {
-      const reason = auth.engineReason ? ` ${auth.engineReason}` : "";
-      return `Playing through Spotify's SDK player.${reason}`.trim();
-    }
-    return "Cassette has not chosen a playback engine yet.";
+    if (auth.soloistRunning) return "Playing through Spotify Soloist, on this computer.";
+    if (auth.engineReason) return `Spotify Soloist is not running. ${auth.engineReason}`;
+    return "Cassette has not started its playback engine yet.";
   })();
 
   const buildLine = build?.buildDate
