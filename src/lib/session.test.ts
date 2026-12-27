@@ -207,6 +207,16 @@ async function signInWith(listenerPort: number) {
   return { session, bodies, redirect };
 }
 
+async function freshSession() {
+  vi.unstubAllGlobals();
+  native.started = 8899;
+  native.opened = [];
+  native.callbacks = [];
+  native.soloistConfigured = false;
+  const { createSession } = await import("./session");
+  return createSession();
+}
+
 describe("startup", () => {
   it("coalesces overlapping session starts into one playback engine", async () => {
     const { createSession } = await import("./session");
@@ -241,6 +251,50 @@ describe("startup", () => {
 
     expect(playbackRuntime.restores).toBe(1);
     expect(playbackRuntime.starts).toBe(1);
+  });
+});
+
+describe("authentication playback state", () => {
+  it("leaves a newly configured player signed out before the user connects", async () => {
+    const session = await freshSession();
+    await session.saveClientId(CLIENT_ID);
+
+    expect((await session.getPlaybackEngine()?.getSnapshot())?.connection).toBe("signed-out");
+  });
+
+  it("leaves a cancelled sign-in signed out", async () => {
+    const session = await freshSession();
+    await session.saveClientId(CLIENT_ID);
+    await session.connect();
+    await session.cancel();
+
+    expect(session.state().phase).toBe("signed-out");
+    expect((await session.getPlaybackEngine()?.getSnapshot())?.connection).toBe("signed-out");
+  });
+
+  it("preserves the access-denied reason without leaving the player connecting", async () => {
+    const session = await freshSession();
+    await session.saveClientId(CLIENT_ID);
+    await session.connect();
+    const state =
+      new URL(native.opened[0] ?? "https://accounts.spotify.com/authorize").searchParams.get("state") ?? "";
+    native.callbacks[0]?.(`error=access_denied&state=${state}`);
+    for (let i = 0; i < 5; i += 1) await Promise.resolve();
+
+    expect(session.state()).toMatchObject({
+      phase: "error",
+      message: expect.stringContaining("did not grant Cassette access"),
+    });
+    expect((await session.getPlaybackEngine()?.getSnapshot())?.connection).toBe("signed-out");
+  });
+
+  it("leaves the replacement player signed out after disconnect", async () => {
+    const session = await freshSession();
+    await session.saveClientId(CLIENT_ID);
+    await session.disconnect();
+
+    expect(session.state().phase).toBe("signed-out");
+    expect((await session.getPlaybackEngine()?.getSnapshot())?.connection).toBe("signed-out");
   });
 });
 
