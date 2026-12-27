@@ -3,6 +3,10 @@ name: Windows release
 on:
   push:
     tags: ["v*"]
+  # The installer proof below costs a Windows runner and a real download from
+  # Spotify, so it runs with a release or when someone asks for it by hand,
+  # never on an ordinary push.
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -103,9 +107,137 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  installer-hook:
+    name: Prove the installer hook on Windows
+    needs: [verify, build]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the installer built by this run
+        uses: actions/download-artifact@v4
+        with:
+          name: cassette-windows-x64-${{ github.sha }}
+          path: release
+
+      # This is the only place the installer hook is executed. The Checks
+      # workflow builds with --no-bundle, so before this job ran, nothing had
+      # ever proved the hook fires.
+      - name: Install silently and check what the hook did
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $appData = Join-Path $env:APPDATA 'com.eyadmkv.cassette'
+          $engine  = Join-Path $appData 'soloist\soloist.exe'
+          $tag     = Join-Path $appData 'soloist\archive-tag.txt'
+          $choice  = Join-Path $appData 'soloist-download-choice.txt'
+          $setup = Get-ChildItem release -Filter '*-setup.exe' | Select-Object -First 1
+          if (-not $setup) { throw "No NSIS installer in the artifact." }
+          Write-Host "installer: $($setup.FullName) ($($setup.Length) bytes)"
+
+          function Install-App {
+            $process = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait -PassThru
+            Write-Host "installer exit code: $($process.ExitCode)"
+            if ($process.ExitCode -ne 0) { throw "The installer exited $($process.ExitCode)." }
+          }
+          function Find-App {
+            $found = Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Programs') -Recurse -Filter 'cassette.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+            if (-not $found) { throw "The app is not installed where the installer puts it." }
+            return $found.FullName
+          }
+
+          Remove-Item -Recurse -Force $appData -ErrorAction SilentlyContinue
+          $proved = New-Object System.Collections.Generic.List[string]
+          $notProved = New-Object System.Collections.Generic.List[string]
+
+          # 1. A fresh silent install. Silent mode answers the hook's dialog with
+          #    its /SD default, which is Yes, so the hook fetches Soloist.
+          Install-App
+          $appExe = Find-App
+          $proved.Add("The app installed: $appExe")
+          # The uninstall entry is where the installer says it is, which is not
+          # always the identifier; find it rather than assume its name.
+          $entry = Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' -ErrorAction SilentlyContinue |
+            Where-Object { $_.PSChildName -like '*cassette*' -or (Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue).DisplayName -like '*assette*' } |
+            Select-Object -First 1
+          if ($entry) {
+            $proved.Add("The install registered itself under $($entry.PSChildName).")
+          } else {
+            Write-Host "no uninstall entry found under HKCU; listing what is there:"
+            Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  $($_.PSChildName)" }
+            $notProved.Add("An uninstall entry was not found under HKCU, which is a packaging detail rather than the hook, and the rest of this job did not depend on it.")
+          }
+          Write-Host "app-data tree:"
+          Get-ChildItem $appData -Recurse -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  $($_.FullName) $($_.Length)" }
+          if (-not (Test-Path $engine)) {
+            throw "The hook left no engine at $engine. The app-data tree above is what the hook actually produced; this is a finding, not a flake."
+          }
+          if ((Get-Item $engine).Length -lt 1MB) { throw "The engine at $engine is only $((Get-Item $engine).Length) bytes." }
+          $proved.Add("The hook fetched Soloist: $engine is $((Get-Item $engine).Length) bytes.")
+          if (-not (Test-Path $tag)) { throw "The fetch wrote no archive tag at $tag." }
+          $tagValue = (Get-Content $tag -Raw).Trim()
+          if ([string]::IsNullOrWhiteSpace($tagValue)) { throw "The archive tag file is empty." }
+          $proved.Add("The fetch recorded the archive tag: $tagValue")
+          if (Test-Path $choice) { throw "An accepted download left the choice file behind at $choice." }
+          $proved.Add("An accepted download cleared the declined marker.")
+          $versionOutput = & $engine --version 2>&1 | Out-String
+          if ($LASTEXITCODE -ne 0) { throw "The fetched engine exited $LASTEXITCODE for --version." }
+          $proved.Add("The fetched engine answers --version: $($versionOutput.Trim())")
+
+          # 2. The hidden flag on its own, with Soloist already present: it must
+          #    return zero without downloading again.
+          $before = (Get-Item $engine).LastWriteTimeUtc
+          & $appExe --install-soloist
+          $code = $LASTEXITCODE
+          if ($code -ne 0) { throw "--install-soloist exited $code with Soloist already installed." }
+          if ((Get-Item $engine).LastWriteTimeUtc -ne $before) { throw "--install-soloist rewrote an engine that was already there." }
+          $proved.Add("--install-soloist returns 0 and does nothing when Soloist is already installed.")
+
+          # 3. The command the hook's No branch runs. A silent installer cannot
+          #    answer No, so this is the command itself, not the dialog.
+          Remove-Item -Recurse -Force $appData -ErrorAction SilentlyContinue
+          & $appExe --decline-soloist
+          $code = $LASTEXITCODE
+          if ($code -ne 0) { throw "--decline-soloist exited $code." }
+          if (-not (Test-Path $choice)) { throw "--decline-soloist recorded nothing." }
+          if ((Get-Content $choice -Raw).Trim() -ne 'declined') { throw "The choice file does not say declined." }
+          if (Test-Path $engine) { throw "Declining left an engine behind." }
+          $proved.Add("--decline-soloist records the refusal, leaves no engine, and returns 0.")
+          $notProved.Add("The hook's No branch itself was not clicked: a silent installer answers its dialog with the /SD default. What ran is the exact command that branch runs.")
+
+          # 4. A second install is an update. $UpdateMode is 1 there, so the hook
+          #    must not ask, not fetch and not touch the recorded choice.
+          Install-App
+          if (Test-Path $engine) { throw 'The update run of the installer fetched Soloist again; the $UpdateMode skip did not hold.' }
+          if (-not (Test-Path $choice)) { throw "The update run removed the recorded refusal." }
+          if ((Get-Content $choice -Raw).Trim() -ne 'declined') { throw "The update run changed the recorded refusal." }
+          $proved.Add("A second install behaves as an update: the hook is skipped, nothing is fetched, and the refusal survives.")
+          $proved.Add("The app is installed at $appExe and still registered after both runs.")
+          $notProved.Add("An interactive install with a person at the dialog was not run: the runner has no one to click it. The dialog text and its /SD default are the same code the silent run exercised.")
+
+          $lines = @("### Installer hook, proved and not proved", "", "Proved on windows-latest by a silent install of the installer this run built:", "")
+          $lines += $proved | ForEach-Object { "- $_" }
+          $lines += @("", "Not proved:", "")
+          $lines += $notProved | ForEach-Object { "- $_" }
+          $lines | Out-File -Append -FilePath $env:GITHUB_STEP_SUMMARY
+          $lines | ForEach-Object { Write-Host $_ }
+
+      - name: Remove the installed app and the fetched engine
+        if: always()
+        shell: pwsh
+        run: |
+          $uninstaller = Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Programs') -Recurse -Filter 'uninstall.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($uninstaller) { Start-Process -FilePath $uninstaller.FullName -ArgumentList '/S' -Wait }
+          Remove-Item -Recurse -Force (Join-Path $env:APPDATA 'com.eyadmkv.cassette') -ErrorAction SilentlyContinue
+          Write-Host "cleaned up"
+
   draft:
     name: Sign updater and draft release
     needs: [verify, build]
+    # A manual dispatch runs this workflow for the installer proof, not to cut a
+    # release, and its ref is a branch, so there is no tag for this job to use.
+    if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

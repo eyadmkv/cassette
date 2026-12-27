@@ -236,10 +236,20 @@ fn unpack_into(archive: &[u8], staging: &Path) -> Result<PathBuf, String> {
 fn verify_executable(path: &Path) -> Result<(), String> {
     let build = crate::soloist::read_build_info(path)
         .map_err(|error| format!("{VERIFY_FAILED} {error}"))?;
-    if build.build_date.is_none() {
+    // The download is refused only for reasons about the download: a file that
+    // will not answer at all. An unreadable build date only means the age is
+    // unknown, and the engine's own exit code 10 reports a real expiry.
+    if build.raw.trim().is_empty() && build.exit_code != Some(0) {
         return Err(format!(
-            "{VERIFY_FAILED} The downloaded file did not report a Soloist build date. Download it from {DOWNLOAD_URL}"
+            "{VERIFY_FAILED} The downloaded file exited with code {:?} and printed nothing at all. Download it from {DOWNLOAD_URL}",
+            build.exit_code
         ));
+    }
+    if build.build_date.is_none() {
+        eprintln!(
+            "Cassette accepted the downloaded Soloist without a readable build date. {}",
+            crate::soloist::describe_output(&build)
+        );
     }
     Ok(())
 }

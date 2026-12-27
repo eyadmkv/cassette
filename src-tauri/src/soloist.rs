@@ -175,6 +175,8 @@ pub struct BuildInfo {
     pub build_date: Option<String>,
     /// The trimmed output, kept short, so a support report can quote it.
     pub raw: String,
+    /// What the executable exited with, when it exited at all.
+    pub exit_code: Option<i32>,
 }
 
 impl BuildInfo {
@@ -201,6 +203,11 @@ pub fn today_in_days() -> i64 {
 /// build identifiers, platform and architecture, then exiting with code 0.
 pub fn read_build_info(executable: &Path) -> Result<BuildInfo, String> {
     let mut command = Command::new(executable);
+    // Run it where it lives: a release folder can carry DLLs beside the
+    // executable, and a relative load would fail from anywhere else.
+    if let Some(directory) = executable.parent() {
+        command.current_dir(directory);
+    }
     command
         .arg("--version")
         .stdin(Stdio::null())
@@ -243,18 +250,26 @@ pub fn read_build_info(executable: &Path) -> Result<BuildInfo, String> {
         .wait_with_output()
         .map_err(|error| format!("Cassette could not read the Soloist version: {error}"))?;
 
-    if !output.status.success() {
-        return Err(format!(
-            "Soloist did not report its version (exit code {:?}).",
-            output.status.code()
-        ));
-    }
-
     let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
     if text.trim().is_empty() {
         text = String::from_utf8_lossy(&output.stderr).into_owned();
     }
-    Ok(parse_build_info(&text))
+    let mut build = parse_build_info(&text);
+    build.exit_code = output.status.code();
+    Ok(build)
+}
+
+/// What the output actually said, for the message that refuses a file.
+///
+/// A refusal that only says what was expected leaves the person with nothing to
+/// check, so this quotes what came back instead.
+pub fn describe_output(build: &BuildInfo) -> String {
+    let seen = build.raw.trim();
+    if seen.is_empty() {
+        return "It printed nothing at all.".to_string();
+    }
+    let excerpt: String = seen.chars().take(300).collect();
+    format!("It printed: {excerpt}")
 }
 
 /// Read the version and build date out of `soloist --version` output.
@@ -271,6 +286,7 @@ pub fn parse_build_info(text: &str) -> BuildInfo {
         version,
         build_date,
         raw,
+        exit_code: None,
     }
 }
 
@@ -278,48 +294,152 @@ pub fn parse_build_info(text: &str) -> BuildInfo {
 ///
 /// A line that says "build" wins over any other date in the output, so a
 /// copyright year or a licence date can never be mistaken for the build date.
+/// Spotify documents version, build timestamp, platform and architecture, but
+/// the exact wording is theirs to change, so this accepts a date in the shapes
+/// a build stamp is written in and a bare Unix timestamp after the word build.
 fn find_build_date(text: &str) -> Option<(i64, i64, i64)> {
     let mut fallback = None;
+    let mut stamped = None;
     for line in text.lines() {
-        let date = match find_date_in_line(line) {
-            Some(date) => date,
-            None => continue,
-        };
-        if line.to_ascii_lowercase().contains("build") {
-            return Some(date);
-        }
-        if fallback.is_none() {
-            fallback = Some(date);
+        let says_build = line.to_ascii_lowercase().contains("build");
+        match find_date_in_line(line) {
+            Some(date) if says_build => return Some(date),
+            Some(date) => {
+                if fallback.is_none() {
+                    fallback = Some(date);
+                }
+            }
+            None if says_build && stamped.is_none() => {
+                stamped = find_timestamp_in_line(line);
+            }
+            None => {}
         }
     }
-    fallback
+    fallback.or(stamped)
 }
 
-/// Find the first `YYYY-MM-DD` date in one line.
+/// Find the first date in one line, in any shape a build stamp uses.
 fn find_date_in_line(line: &str) -> Option<(i64, i64, i64)> {
     let bytes = line.as_bytes();
-    if bytes.len() < 10 {
-        return None;
+    // 2026-11-20, 2026/11/20, 2026.11.20, and the same followed by a time.
+    if bytes.len() >= 10 {
+        for start in 0..=bytes.len() - 10 {
+            let window = &bytes[start..start + 10];
+            let separator = window[4];
+            let separated = matches!(separator, b'-' | b'/' | b'.')
+                && window[7] == separator
+                && window[..4].iter().all(u8::is_ascii_digit)
+                && window[5..7].iter().all(u8::is_ascii_digit)
+                && window[8..].iter().all(u8::is_ascii_digit);
+            if separated {
+                if let Some(date) = checked_date(
+                    digits(&window[..4]),
+                    digits(&window[5..7]),
+                    digits(&window[8..]),
+                ) {
+                    return Some(date);
+                }
+            }
+        }
     }
-    for start in 0..=bytes.len() - 10 {
-        let window = &bytes[start..start + 10];
-        let shaped = window[4] == b'-'
-            && window[7] == b'-'
-            && window[..4].iter().all(u8::is_ascii_digit)
-            && window[5..7].iter().all(u8::is_ascii_digit)
-            && window[8..].iter().all(u8::is_ascii_digit);
-        if !shaped {
+    // 20261120, as long as it is a whole number of its own.
+    if bytes.len() >= 8 {
+        for start in 0..=bytes.len() - 8 {
+            let window = &bytes[start..start + 8];
+            if !window.iter().all(u8::is_ascii_digit) {
+                continue;
+            }
+            let whole = (start == 0 || !bytes[start - 1].is_ascii_digit())
+                && (start + 8 == bytes.len() || !bytes[start + 8].is_ascii_digit());
+            if !whole {
+                continue;
+            }
+            if let Some(date) = checked_date(
+                digits(&window[..4]),
+                digits(&window[4..6]),
+                digits(&window[6..]),
+            ) {
+                return Some(date);
+            }
+        }
+    }
+    find_named_date(line)
+}
+
+/// Find a date written with a month name: 20 Nov 2026, Nov 20 2026, 20 November 2026.
+fn find_named_date(line: &str) -> Option<(i64, i64, i64)> {
+    let words: String = line
+        .chars()
+        .map(|character| {
+            if character.is_ascii_alphanumeric() {
+                character
+            } else {
+                ' '
+            }
+        })
+        .collect();
+    let tokens: Vec<&str> = words.split_whitespace().collect();
+    let month = tokens.iter().find_map(|token| month_number(token))?;
+    let day = tokens
+        .iter()
+        .filter(|token| token.len() <= 2 && token.chars().all(|c| c.is_ascii_digit()))
+        .filter_map(|token| token.parse::<i64>().ok())
+        .find(|day| (1..=31).contains(day))?;
+    let year = tokens
+        .iter()
+        .filter(|token| token.len() == 4 && token.chars().all(|c| c.is_ascii_digit()))
+        .filter_map(|token| token.parse::<i64>().ok())
+        .find(|year| (1990..=2100).contains(year))?;
+    checked_date(year, month, day)
+}
+
+fn month_number(token: &str) -> Option<i64> {
+    const MONTHS: [&str; 12] = [
+        "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
+    ];
+    let lowered = token.to_ascii_lowercase();
+    MONTHS
+        .iter()
+        .position(|month| lowered.starts_with(month))
+        .map(|index| index as i64 + 1)
+}
+
+/// A build stamp is often literally a Unix timestamp, in seconds or millis.
+fn find_timestamp_in_line(line: &str) -> Option<(i64, i64, i64)> {
+    for run in line.split(|character: char| !character.is_ascii_digit()) {
+        if run.len() < 9 || run.len() > 13 {
             continue;
         }
-        let year = digits(&window[..4]);
-        let month = digits(&window[5..7]);
-        let day = digits(&window[8..]);
-        let last_day = days_in_month(year, month);
-        if last_day > 0 && day >= 1 && day <= last_day {
-            return Some((year, month, day));
+        let value: i64 = match run.parse() {
+            Ok(value) => value,
+            Err(_) => continue,
+        };
+        // Ten digits is seconds, thirteen is milliseconds. Decide by size, so a
+        // ten-digit stamp can never be read as milliseconds and land in 1970.
+        let seconds = if value >= 100_000_000_000 {
+            value / 1_000
+        } else {
+            value
+        };
+        let days = seconds.div_euclid(SECONDS_PER_DAY as i64);
+        let (year, month, day) = civil_from_days(days);
+        if let Some(date) = checked_date(year, month, day) {
+            return Some(date);
         }
     }
     None
+}
+
+/// A date that a person would recognise as a build date, or nothing.
+fn checked_date(year: i64, month: i64, day: i64) -> Option<(i64, i64, i64)> {
+    if !(1990..=2100).contains(&year) {
+        return None;
+    }
+    let last_day = days_in_month(year, month);
+    if last_day == 0 || day < 1 || day > last_day {
+        return None;
+    }
+    Some((year, month, day))
 }
 
 /// The last day of a month, or zero when the month is not a month.
@@ -335,6 +455,29 @@ fn days_in_month(year: i64, month: i64) -> i64 {
 
 fn is_leap_year(year: i64) -> bool {
     (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
+}
+
+/// The calendar date for a day number since the Unix epoch.
+fn civil_from_days(days: i64) -> (i64, i64, i64) {
+    let shifted = days + 719_468;
+    let era = if shifted >= 0 {
+        shifted
+    } else {
+        shifted - 146_096
+    } / 146_097;
+    let day_of_era = shifted - era * 146_097;
+    let year_of_era =
+        (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let year = year_of_era + era * 400;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_position = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * month_position + 2) / 5 + 1;
+    let month = if month_position < 10 {
+        month_position + 3
+    } else {
+        month_position - 9
+    };
+    (if month <= 2 { year + 1 } else { year }, month, day)
 }
 
 fn format_build_date((year, month, day): (i64, i64, i64)) -> String {
@@ -472,6 +615,90 @@ mod build_tests {
         let build = parse_build_info("released 2026-13-40 and 2026-11-20");
 
         assert_eq!(build.build_date.as_deref(), Some("2026-11-20"));
+    }
+
+    #[test]
+    fn reads_a_build_stamp_however_spotify_writes_it() {
+        let cases = [
+            (
+                "Spotify Soloist 1.4.2\nBuild: 2026-11-20T09:31:44Z\n",
+                "2026-11-20",
+            ),
+            (
+                "version 1.4.2\r\nbuild date: 2026/11/20\r\nplatform: windows\r\n",
+                "2026-11-20",
+            ),
+            ("build 20261120\nplatform x86_64\n", "2026-11-20"),
+            (
+                "Spotify Soloist 1.4.2\nbuilt on 20 Nov 2026 09:31\n",
+                "2026-11-20",
+            ),
+            (
+                "Spotify Soloist 1.4.2\nbuild timestamp: Nov 20, 2026\n",
+                "2026-11-20",
+            ),
+            ("Soloist 1.4.2\nbuild timestamp: 1795174304\n", "2026-11-20"),
+        ];
+        for (text, expected) in cases {
+            assert_eq!(
+                parse_build_info(text).build_date.as_deref(),
+                Some(expected),
+                "output was {text:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn reads_the_line_the_real_soloist_prints() {
+        // Verbatim from soloist 2.1.1.16 on Windows. The stamp is in seconds.
+        let text = "soloist 2.1.1.16 build 1798221707 (20261225) (gf827bc67b2) (windows/x86_64)\n";
+        let build = parse_build_info(text);
+
+        assert_eq!(build.build_date.as_deref(), Some("2026-12-25"));
+        // The git hash starts with g and the platform says x86_64; neither is a date.
+        assert_eq!(find_date_in_line("(gf827bc67b2) (windows/x86_64)"), None);
+        // The real timestamp decodes to the day the archive was published.
+        assert_eq!(civil_from_days(1_798_221_707 / 86_400), (2026, 12, 25));
+    }
+
+    #[test]
+    fn a_ten_digit_stamp_is_seconds_not_milliseconds() {
+        let build = parse_build_info("soloist 2.1.1.16 build 1798221707 (windows/x86_64)");
+
+        assert_eq!(build.build_date.as_deref(), Some("2026-12-25"));
+    }
+
+    #[test]
+    fn still_refuses_output_with_no_date_in_it() {
+        for text in [
+            "Spotify Soloist 1.4.2\nplatform: windows\narchitecture: x86_64\n",
+            "Soloist\n",
+            "build timestamp: tomorrow\n",
+        ] {
+            assert_eq!(
+                parse_build_info(text).build_date,
+                None,
+                "output was {text:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_refusal_quotes_what_the_binary_said() {
+        let build = parse_build_info("Spotify Soloist 1.4.2\nplatform: windows\n");
+
+        let described = describe_output(&build);
+        assert!(described.contains("Spotify Soloist 1.4.2"), "{described}");
+        assert!(described.contains("platform: windows"), "{described}");
+    }
+
+    #[test]
+    fn timestamp_days_convert_back_to_the_same_date() {
+        assert_eq!(
+            civil_from_days(days_from_civil(2026, 12, 27)),
+            (2026, 12, 27)
+        );
+        assert_eq!(civil_from_days(0), (1970, 1, 1));
     }
 
     #[test]

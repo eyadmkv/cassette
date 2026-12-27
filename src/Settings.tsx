@@ -503,8 +503,8 @@ export function Settings({
             Choose
           </button>
         </div>
-        <div className="row">
-          <button className="key" onClick={() => void downloadSoloist()}>
+        <div className="row soloist-actions">
+          <button className="key soloist-download" onClick={() => void downloadSoloist()}>
             Download Soloist
           </button>
           <button className="text" onClick={() => void applySoloistPath(null)}>
@@ -512,13 +512,16 @@ export function Settings({
           </button>
         </div>
         <p role="status">{soloistNote || buildLine}</p>
+      </div>
+
+      <div className="panel">
         <h2>Discord</h2>
         <p>
           Shows what you are playing in your Discord profile: the track, the artist, the album cover
           and a progress bar. Off unless you turn it on, and nothing is shown while Cassette is
           paused.
         </p>
-        <label>
+        <label className="discord-toggle">
           <input
             type="checkbox"
             checked={discord.enabled}
