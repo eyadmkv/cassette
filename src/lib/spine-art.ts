@@ -1,66 +1,52 @@
 import {
   DEFAULT_PALETTE,
-  inkOn,
+  hslToHex,
+  hexToRgb,
   paletteFromSamples,
+  rgbToHsl,
   type Palette,
   type Rgb,
 } from "./palette";
 
 const SPINE_WIDTH = 44;
 const SPINE_HEIGHT = 200;
-const TITLE_LENGTH = 132;
-
-/** Wrap only between words. A long single word stays whole and scales to fit. */
-export function wrapSpineTitle(title: string, maxChars = 14): string[] {
-  const words = title.trim().split(/\s+/).filter(Boolean);
-  if (!words.length) return ["UNTITLED"];
-  const lines: string[] = [];
-  let line = "";
-  for (const word of words) {
-    if (!line) {
-      line = word;
-    } else if (line.length + word.length + 1 <= maxChars) {
-      line += ` ${word}`;
-    } else {
-      lines.push(line);
-      line = word;
-    }
-  }
-  if (line) lines.push(line);
-  return lines;
-}
+export type SpineSide = "A" | "B";
 
 const xmlText = (value: string): string =>
   value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-const catalogueMark = (id: string): string => {
-  const suffix = id.replace(/[^a-z0-9]/gi, "").slice(-5).toUpperCase();
-  return suffix || "00001";
-};
+const xmlAttribute = (value: string): string =>
+  xmlText(value).replace(/"/g, "&quot;").replace(/'/g, "&apos;");
 
+/**
+ * Build the artwork area of a cassette spine. The case frame belongs to the
+ * containing shelf component, not this SVG.
+ */
 export function generatedSpineSvg(
-  title: string,
-  albumId: string,
+  coverUrl: string | undefined,
+  side: SpineSide = "A",
   palette: Palette = DEFAULT_PALETTE,
 ): string {
-  const lines = wrapSpineTitle(title);
-  const lane = 36 / lines.length;
-  const titleElements = lines
-    .map((line, index) => {
-      const fontSize = Math.max(5, Math.min(10, lane * 0.72, TITLE_LENGTH / (line.length * 0.7)));
-      const estimatedLength = Math.max(34, Math.min(TITLE_LENGTH, line.length * fontSize * 0.62));
-      const offset = (index - (lines.length - 1) / 2) * lane;
-      const baselineY = 100 + offset;
-      return `<text x="22" y="${baselineY.toFixed(1)}" transform="rotate(-90 22 100)" text-anchor="middle" dominant-baseline="central" font-family="Archivo,Segoe UI,sans-serif" font-size="${fontSize.toFixed(1)}" font-weight="700" fill="${palette.onAccent}" textLength="${estimatedLength.toFixed(1)}" lengthAdjust="spacingAndGlyphs">${xmlText(line)}</text>`;
-    })
-    .join("");
-  const mark = catalogueMark(albumId);
-  const smallInk = inkOn(palette.accentDeep);
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${SPINE_WIDTH}" height="${SPINE_HEIGHT}" viewBox="0 0 ${SPINE_WIDTH} ${SPINE_HEIGHT}"><rect width="44" height="200" fill="${palette.shellTint}"/><rect x="2" y="2" width="40" height="20" rx="1" fill="${palette.accent}"/><text x="22" y="14" text-anchor="middle" font-family="Archivo,Segoe UI,sans-serif" font-size="5" font-weight="700" letter-spacing=".3" fill="${palette.onAccent}">CAT. ${mark}</text><rect x="4" y="27" width="36" height="144" rx="1" fill="${palette.accentDeep}"/><rect x="6" y="29" width="32" height="140" fill="${palette.accent}"/>${titleElements}<rect x="2" y="176" width="40" height="22" rx="1" fill="${palette.accentDeep}"/><text x="22" y="190" text-anchor="middle" font-family="Archivo,Segoe UI,sans-serif" font-size="5" font-weight="600" fill="${smallInk}">SIDE ${mark}</text></svg>`;
+  const [hue, saturation] = rgbToHsl(hexToRgb(palette.accentDeep));
+  const bottomShade = hslToHex(hue, saturation, 0.12);
+  // Album art is square, so slice crops horizontally here; the 34% vertical
+  // object-position used in the mock does not shift square covers.
+  const background = coverUrl
+    ? `<image x="0" y="0" width="${SPINE_WIDTH}" height="${SPINE_HEIGHT}" preserveAspectRatio="xMidYMid slice" href="${xmlAttribute(coverUrl)}"/>`
+    : `<rect width="${SPINE_WIDTH}" height="${SPINE_HEIGHT}" fill="${palette.accentDeep}"/>`;
+  const scrims = coverUrl
+    ? `<defs><linearGradient id="spine-top-scrim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${palette.accentDeep}" stop-opacity=".92"/><stop offset="1" stop-color="${palette.accentDeep}" stop-opacity="0"/></linearGradient><linearGradient id="spine-bottom-scrim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${bottomShade}" stop-opacity="0"/><stop offset="1" stop-color="${bottomShade}" stop-opacity=".97"/></linearGradient></defs><rect width="${SPINE_WIDTH}" height="54" fill="url(#spine-top-scrim)"/><rect y="114" width="${SPINE_WIDTH}" height="86" fill="url(#spine-bottom-scrim)"/>`
+    : "";
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${SPINE_WIDTH}" height="${SPINE_HEIGHT}" viewBox="0 0 ${SPINE_WIDTH} ${SPINE_HEIGHT}">${background}${scrims}<text x="22" y="194" text-anchor="middle" font-family="Archivo,Segoe UI,sans-serif" font-size="4" font-weight="700" letter-spacing=".4" fill="#eef4f8">SIDE ${side}</text></svg>`;
 }
 
-export function generatedSpineDataUri(title: string, albumId: string, palette: Palette): string {
-  return `data:image/svg+xml,${encodeURIComponent(generatedSpineSvg(title, albumId, palette))}`;
+export function generatedSpineDataUri(
+  coverUrl: string | undefined,
+  side: SpineSide = "A",
+  palette: Palette = DEFAULT_PALETTE,
+): string {
+  return `data:image/svg+xml,${encodeURIComponent(generatedSpineSvg(coverUrl, side, palette))}`;
 }
 
 /** Sample the cover through a CORS-enabled image, then use the existing palette logic. */
