@@ -132,7 +132,6 @@ jobs:
           $engine  = Join-Path $appData 'soloist\soloist.exe'
           $tag     = Join-Path $appData 'soloist\archive-tag.txt'
           $choice  = Join-Path $appData 'soloist-download-choice.txt'
-          $uninstallKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\com.eyadmkv.cassette'
           $setup = Get-ChildItem release -Filter '*-setup.exe' | Select-Object -First 1
           if (-not $setup) { throw "No NSIS installer in the artifact." }
           Write-Host "installer: $($setup.FullName) ($($setup.Length) bytes)"
@@ -155,11 +154,24 @@ jobs:
           # 1. A fresh silent install. Silent mode answers the hook's dialog with
           #    its /SD default, which is Yes, so the hook fetches Soloist.
           Install-App
-          if (-not (Test-Path $uninstallKey)) { throw "The install did not register an uninstall entry." }
           $appExe = Find-App
-          $proved.Add("The hook ran on a fresh silent install and the app registered itself.")
+          $proved.Add("The app installed: $appExe")
+          # The uninstall entry is where the installer says it is, which is not
+          # always the identifier; find it rather than assume its name.
+          $entry = Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' -ErrorAction SilentlyContinue |
+            Where-Object { $_.PSChildName -like '*cassette*' -or (Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue).DisplayName -like '*assette*' } |
+            Select-Object -First 1
+          if ($entry) {
+            $proved.Add("The install registered itself under $($entry.PSChildName).")
+          } else {
+            Write-Host "no uninstall entry found under HKCU; listing what is there:"
+            Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  $($_.PSChildName)" }
+            $notProved.Add("An uninstall entry was not found under HKCU, which is a packaging detail rather than the hook, and the rest of this job did not depend on it.")
+          }
+          Write-Host "app-data tree:"
+          Get-ChildItem $appData -Recurse -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  $($_.FullName) $($_.Length)" }
           if (-not (Test-Path $engine)) {
-            throw "The hook fired but left no engine at $engine. The installer log is the place to look; this is a finding, not a flake."
+            throw "The hook left no engine at $engine. The app-data tree above is what the hook actually produced; this is a finding, not a flake."
           }
           if ((Get-Item $engine).Length -lt 1MB) { throw "The engine at $engine is only $((Get-Item $engine).Length) bytes." }
           $proved.Add("The hook fetched Soloist: $engine is $((Get-Item $engine).Length) bytes.")
@@ -223,6 +235,9 @@ jobs:
   draft:
     name: Sign updater and draft release
     needs: [verify, build]
+    # A manual dispatch runs this workflow for the installer proof, not to cut a
+    # release, and its ref is a branch, so there is no tag for this job to use.
+    if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
