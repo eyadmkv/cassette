@@ -68,34 +68,14 @@ fn secure_clear(app: tauri::AppHandle) -> Result<(), String> {
 
 /// Save the user's Soloist API key in native credential storage.
 /// The secret is never returned to the WebView.
+///
+/// The key is stored for the dormant Soloist path only. Saving it no longer
+/// starts an engine and no longer waits for one: playback runs on Spotify's own
+/// player, so a key cannot decide whether the app plays.
 #[tauri::command]
 async fn soloist_key_set(app: tauri::AppHandle, value: String) -> Result<(), String> {
-    use tauri::Manager;
-
     secure::soloist_key_write(&app, &value)?;
-    // Restart through the key-changed path so the engine is given the new key
-    // rather than continuing with the one it already holds.
-    app.state::<soloist_runtime::Supervisor>()
-        .key_changed(app.clone());
-    // Saving ends in one of two states the interface can show: connected, or
-    // failed with the reason. It used to answer before anything had tried the
-    // key, so "saved" could mean an engine that never plays.
-    //
-    // With no Spotify token of its own the app is signed out, and the engine
-    // will be too. That is not a bad key, so it is not reported as one.
-    let signed_in = secure::read(&app)?.is_some();
-    let handle = app.clone();
-    let outcome = tauri::async_runtime::spawn_blocking(move || {
-        wait_for_engine(&handle, std::time::Duration::from_secs(25))
-    })
-    .await
-    .map_err(|error| format!("Cassette could not wait for Soloist: {error}"))?;
-    match outcome {
-        // Signed out of Spotify itself is a different problem from a key
-        // Spotify will not take, and the interface already says which.
-        Err(error) if !signed_in && error.contains("has not accepted the key") => Ok(()),
-        other => other,
-    }
+    Ok(())
 }
 
 /// Wait for the engine to say whether it is playing, and report that.
@@ -176,7 +156,6 @@ fn soloist_use_existing_key(
         .map_err(|error| format!("Cassette could not locate its app data folder: {error}"))?;
     soloist_fetch::set_manual_key(&app_data_dir, manual)?;
     supervisor.shutdown();
-    supervisor.start(app);
     Ok(())
 }
 
@@ -355,7 +334,6 @@ async fn soloist_executable_path_set(
     }
     soloist::save_configured_executable_path(&app, chosen.as_deref())?;
     supervisor.shutdown();
-    supervisor.start(app);
     Ok(())
 }
 
@@ -787,8 +765,10 @@ pub fn run() {
         .manage(soloist_runtime::Supervisor::default())
         .manage(discord::Presence::default())
         .setup(|app| {
-            app.state::<soloist_runtime::Supervisor>()
-                .start(app.handle().clone());
+            // Soloist is dormant: playback runs on Spotify's own player, which
+            // the interface starts. Nothing starts a second Spotify device at
+            // launch any more, because with a key saved it came up as a device
+            // called Cassette that play could be routed to.
 
             // Look for a newer Soloist after the app is usable, never in front
             // of it. A failure is silent: the installed build still works.
