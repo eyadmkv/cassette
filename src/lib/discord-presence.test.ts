@@ -55,6 +55,8 @@ describe("discord presence", () => {
       assets: {
         large_image: "https://i.scdn.co/image/cover",
         large_text: "Night Buses",
+        small_image: "small",
+        small_text: "Cassette",
       },
     });
     expect(activity?.timestamps).toEqual({ start: 970, end: 1150 });
