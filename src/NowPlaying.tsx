@@ -4,6 +4,7 @@ import { VolumeKnob } from "./VolumeKnob";
 import { formatTime } from "./lib/format";
 import { throttle } from "./lib/throttle";
 import { SpineArt } from "./SpineArt";
+import { LyricsPanel } from "./LyricsPanel";
 import { useTrackTransition } from "./useTrackTransition";
 import "./shelf.css";
 import "./deck.css";
@@ -176,6 +177,11 @@ export function NowPlaying({
           <span className="ledge-caption">Now playing</span>
           <div className="ledge-plank wood" />
         </div>
+        <LyricsPanel
+          track={track}
+          positionMs={position}
+          onSeek={(positionMs) => void run(engine?.seek(positionMs))}
+        />
       </section>
   );
 }

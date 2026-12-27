@@ -110,6 +110,44 @@ export function onSoloistState(
   return listen<SoloistStatePayload>("soloist://state", (event) => handler(event.payload));
 }
 
+export type LyricsProvider =
+  | "lrc.red"
+  | "BiniLyrics"
+  | "BetterLyrics"
+  | "BetterLyrics Portato"
+  | "LyricsPlus"
+  | "Unison"
+  | "LRCLIB";
+
+export type LyricsProviderResult = {
+  source: string;
+  sourceHref: string;
+  format: string;
+  lyrics: string;
+  title?: string | null;
+  artist?: string | null;
+  durationSeconds?: number | null;
+  isrc?: string | null;
+  submitterName?: string | null;
+  submitterHref?: string | null;
+  videoId?: string | null;
+};
+
+export async function fetchLyricsProvider(
+  provider: LyricsProvider,
+  track: { title: string; artist: string; album: string; durationMs: number; isrc?: string },
+): Promise<LyricsProviderResult | null> {
+  if (!isTauri()) return null;
+  return invoke<LyricsProviderResult | null>("fetch_lyrics_provider", {
+    provider,
+    title: track.title,
+    artist: track.artist,
+    album: track.album,
+    durationMs: track.durationMs,
+    isrc: track.isrc ?? null,
+  });
+}
+
 /** Ask the native client so MusicBrainz receives Cassette's real User-Agent. */
 export async function findCoverArtSpine(title: string, artist: string): Promise<string | null> {
   if (!isTauri()) return null;

@@ -11,6 +11,8 @@ export type Track = {
   /** Spotify's own web URL, when present in the source payload. */
   spotifyUrl?: string;
   durationMs: number;
+  /** Spotify's International Standard Recording Code when present. */
+  isrc?: string;
   /** Spotify's 0-100 popularity, when the endpoint returns it. */
   popularity?: number;
 };

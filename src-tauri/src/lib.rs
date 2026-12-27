@@ -14,6 +14,7 @@
 //! Every command takes primitives and returns primitives, so the IPC surface
 //! stays narrow and there is no serialisable model to keep in sync with TypeScript.
 
+mod lyrics;
 mod secure;
 mod soloist;
 mod soloist_runtime;
@@ -152,6 +153,35 @@ fn soloist_resolve_executable(
     };
     soloist::resolve_executable(configured.as_deref(), &app_data_dir)
         .map(|path| path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+async fn fetch_lyrics_provider(
+    provider: String,
+    title: String,
+    artist: String,
+    album: String,
+    duration_ms: f64,
+    isrc: Option<String>,
+) -> Result<Option<serde_json::Value>, String> {
+    if !duration_ms.is_finite()
+        || duration_ms <= 0.0
+        || title.trim().is_empty()
+        || artist.trim().is_empty()
+    {
+        return Ok(None);
+    }
+    lyrics::fetch(
+        &provider,
+        lyrics::TrackQuery {
+            title: &title,
+            artist: &artist,
+            album: &album,
+            duration_seconds: duration_ms / 1000.0,
+            isrc: isrc.as_deref(),
+        },
+    )
+    .await
 }
 
 #[tauri::command]
@@ -465,6 +495,7 @@ pub fn run() {
             soloist_send,
             soloist_executable_path_set,
             soloist_resolve_executable,
+            fetch_lyrics_provider,
             find_cover_art_spine,
             open_external,
             oauth_start,

@@ -108,6 +108,7 @@ export function toTrack(raw: unknown, fallbackAlbum?: unknown): Track | null {
   if (!id || !title) return null;
   const album = isRecord(raw.album) ? raw.album : fallbackAlbum;
   const externalUrls = isRecord(raw.external_urls) ? raw.external_urls : undefined;
+  const externalIds = isRecord(raw.external_ids) ? raw.external_ids : undefined;
   const durationMs = num(raw.duration_ms) ?? 0;
   const discNumber = num(raw.disc_number);
   return {
@@ -120,6 +121,7 @@ export function toTrack(raw: unknown, fallbackAlbum?: unknown): Track | null {
     artworkUrl: isRecord(album) ? bestImage(album.images) : undefined,
     spotifyUrl: spotifyContentUrl(externalUrls?.spotify),
     durationMs,
+    isrc: text(externalIds?.isrc),
     popularity: num(raw.popularity),
   };
 }
