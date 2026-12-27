@@ -63,6 +63,10 @@ export function activityFor(
     assets: {
       ...(track.artworkUrl ? { large_image: track.artworkUrl } : {}),
       large_text: track.album || track.title,
+      // The badge is the app's own small image asset. Discord leaves out an
+      // asset key it does not recognise, so an app without it still shows the
+      // presence, just without the badge.
+      small_image: "small",
       small_text: "Cassette",
     },
   };
