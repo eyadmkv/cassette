@@ -82,6 +82,15 @@ fn end_previous_engine(app_data_dir: &Path) {
     thread::sleep(Duration::from_millis(300));
 }
 
+/// End the engine this app started, so its file can be replaced.
+///
+/// Windows will not replace a running executable, and a download that only
+/// reports success is worse than one that fails: the build stays expired and
+/// Settings says it is installed.
+pub fn end_engine_for_replace(app_data_dir: &Path) {
+    end_previous_engine(app_data_dir);
+}
+
 /// The key a start needs, or why there is none.
 ///
 /// A key saved in Cassette is what provisioning writes, but the manual path

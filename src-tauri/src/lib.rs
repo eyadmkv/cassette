@@ -213,11 +213,20 @@ async fn soloist_install(app: tauri::AppHandle, force: Option<bool>) -> Result<S
     // Recorded before the attempt: a failed download must not leave an earlier
     // refusal in place.
     soloist_fetch::clear_choice(&app_data_dir);
+    // A replacement cannot happen under a running engine, so end it first and
+    // start it again on whatever build the download leaves behind.
+    if replace {
+        app.state::<soloist_runtime::Supervisor>().shutdown();
+    }
     let installed = tauri::async_runtime::spawn_blocking(move || {
         soloist_fetch::ensure_installed(&directory, replace)
     })
     .await
     .map_err(|error| format!("Cassette could not finish the Soloist download: {error}"))?;
+    if replace {
+        app.state::<soloist_runtime::Supervisor>()
+            .start(app.clone());
+    }
     let path = installed?;
     Ok(path.display().to_string())
 }
@@ -677,16 +686,20 @@ const APP_DATA_FOLDER: &str = "com.eyadmkv.cassette";
 
 /// Fetch Soloist without starting the interface, for the installer step.
 /// Returns a process exit code: zero when Soloist is ready to run.
-pub fn install_soloist_headless() -> i32 {
+pub fn install_soloist_headless(force: bool) -> i32 {
     let directory = match app_data_directory() {
         Some(directory) => directory,
         None => return 1,
     };
+    // A replacement needs the engine out of the way first.
+    if force {
+        soloist_runtime::end_engine_for_replace(&directory);
+    }
     // Record the yes before the attempt: a download that fails here is retried
     // on the next start without asking again. A failure to record it is no
     // reason to skip a download the person just agreed to.
     let _ = soloist_fetch::record_choice(&directory, true);
-    match soloist_fetch::ensure_installed(&directory, false) {
+    match soloist_fetch::ensure_installed(&directory, force) {
         Ok(_) => 0,
         Err(error) => {
             // Nothing is watching a silent installer, so leave a trail.

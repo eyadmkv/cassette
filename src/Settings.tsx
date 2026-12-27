@@ -166,8 +166,10 @@ export function Settings({
   const downloadSoloist = async () => {
     setSoloistNote("Downloading Spotify Soloist…");
     try {
-      await soloistInstall();
-      setSoloistNote("Soloist is installed. Cassette will use it the next time it starts.");
+      // Pressing Download is a request for a fresh build: an installed but
+      // expired or broken one is exactly what sends people here.
+      await soloistInstall(true);
+      setSoloistNote("Soloist is downloaded. Cassette is restarting it with this build.");
       await refreshSoloist();
     } catch (error) {
       setSoloistNote(describe(error));

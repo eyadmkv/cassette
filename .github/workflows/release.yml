@@ -554,6 +554,68 @@ jobs:
           "Not proved: the Settings panel itself was not opened, because the runner has no display. What is proved is the failure the panel hangs off, and that the start gate its button feeds now passes with no saved key." | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
           Remove-Item $manual -Force -ErrorAction SilentlyContinue
 
+      # P1: Download has to replace an installed but expired or broken build.
+      # Without a force flag it resolved as done and downloaded nothing, which
+      # is exactly the dead end the expiry message sends people to.
+      - name: Prove Download replaces a broken build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $appData = Join-Path $env:APPDATA 'com.eyadmkv.cassette'
+          $engine = Join-Path $appData 'soloist\soloist.exe'
+          $pidFile = Join-Path $appData 'soloist\engine.pid'
+          $appExe = Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Cassette') -Recurse -Filter 'cassette.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $appExe) { throw "The app is not installed; the Download case cannot be tested." }
+          if (-not (Test-Path $engine)) {
+            $fetch = Start-Process -FilePath $appExe -ArgumentList '--install-soloist' -Wait -PassThru
+            Write-Host "--install-soloist exited $($fetch.ExitCode) while preparing the Download case"
+          }
+          if (-not (Test-Path $engine)) { throw "No engine to replace; the Download case cannot be tested." }
+
+          # A build that is there but is not Soloist: present enough that an
+          # unforced download skips it, broken enough that nothing can run it.
+          Set-Content -Path $engine -Value 'not soloist' -NoNewline
+          $broken = (Get-Item $engine).Length
+          Write-Host "engine replaced with a $broken byte file that is not Soloist"
+
+          $plain = Start-Process -FilePath $appExe -ArgumentList '--install-soloist' -Wait -PassThru
+          Write-Host "--install-soloist without force exited $($plain.ExitCode)"
+          if ($plain.ExitCode -ne 0) { throw "The unforced install exited $($plain.ExitCode)." }
+          if ((Get-Item $engine).Length -ne $broken) {
+            throw "An unforced install replaced the build, so this case cannot show what force changes."
+          }
+          "DOWNLOAD-FORCE: the reported dead end is real — without force the broken build is left in place and the command still reports success." | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+
+          $forced = Start-Process -FilePath $appExe -ArgumentList @('--install-soloist', '--force') -Wait -PassThru
+          Write-Host "--install-soloist --force exited $($forced.ExitCode)"
+          if ($forced.ExitCode -ne 0) { throw "The forced install exited $($forced.ExitCode)." }
+          if ((Get-Item $engine).Length -lt 1MB) { throw "The forced install left a $((Get-Item $engine).Length) byte file at $engine." }
+          $versionOut = Join-Path $env:TEMP "soloist-force-version.txt"
+          $versionRun = Start-Process -FilePath $engine -ArgumentList '--version' -Wait -PassThru -RedirectStandardOutput $versionOut
+          if ($versionRun.ExitCode -ne 0) { throw "The replaced engine exited $($versionRun.ExitCode) for --version." }
+          "DOWNLOAD-FORCE: proved — a forced download replaces the broken build with a working one ($((Get-Item $engine).Length) bytes)." | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+
+          # Windows will not replace a running executable, so a forced download
+          # has to end the engine the app recorded first.
+          $running = Start-Process -FilePath $engine -ArgumentList '--version' -PassThru
+          Start-Sleep -Seconds 2
+          if ($running.HasExited) {
+            "DOWNLOAD-FORCE: not proved — the engine exited on its own, so a replacement under a running engine was not exercised." | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          } else {
+            New-Item -ItemType Directory -Force -Path (Split-Path $pidFile) | Out-Null
+            Set-Content -Path $pidFile -Value $running.Id
+            Write-Host "engine running as pid $($running.Id) and recorded; asking for a replacement under it"
+            $underLoad = Start-Process -FilePath $appExe -ArgumentList @('--install-soloist', '--force') -Wait -PassThru
+            Start-Sleep -Seconds 2
+            $running.Refresh()
+            if ($underLoad.ExitCode -ne 0) { throw "A forced install with the engine running exited $($underLoad.ExitCode)." }
+            if (-not $running.HasExited) { $running.Kill(); throw "The forced install left the engine running and replaced its file anyway." }
+            if ((Get-Item $engine).Length -lt 1MB) { throw "The forced install under a running engine left a $((Get-Item $engine).Length) byte file." }
+            "DOWNLOAD-FORCE: proved — a forced download ends the recorded engine first, then replaces the file." | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          }
+          Remove-Item $pidFile -Force -ErrorAction SilentlyContinue
+          "DOWNLOAD-FORCE: not proved — the Settings button itself was not pressed, because the runner has no display. The button now calls the same command with force." | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+
       - name: Remove the installed app and the fetched engine
         if: always()
         shell: pwsh

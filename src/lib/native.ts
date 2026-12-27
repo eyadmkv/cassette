@@ -115,10 +115,16 @@ export async function soloistSend(operation: Record<string, unknown>): Promise<v
   await invoke("soloist_send", { operation });
 }
 
-/** Download Spotify's current Soloist build, for a machine that has none. */
-export async function soloistInstall(): Promise<string> {
+/**
+ * Download Spotify's current Soloist build.
+ *
+ * `force` replaces a build that is already installed, which is what a person
+ * pressing Download wants when the installed one is expired or broken. Without
+ * it the download is skipped and the button reads as done.
+ */
+export async function soloistInstall(force = false): Promise<string> {
   if (!isTauri()) throw new Error("The native Soloist service is unavailable.");
-  return invoke<string>("soloist_install");
+  return invoke<string>("soloist_install", { force });
 }
 
 /** Save the Soloist API key. It is never read back into the interface. */
