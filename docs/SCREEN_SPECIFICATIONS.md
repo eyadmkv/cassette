@@ -61,7 +61,7 @@ Playlists, saved albums and followed artists stand as tapes, spines out, on wood
 
 Pulling a tape shows its J-card, with the title in full, the choice to send it to the deck, open it or put it back. The Shelf setting Play on pull defaults to On, which sends the saved album to the deck as it is pulled. Pull-then-press leaves the J-card up until Send to deck is pressed.
 
-Shelf order defaults to Recently played. Among saved albums, recent track history ranks albums newest-first; albums not present in that response retain Spotify's saved order. Artist A to Z sorts by artist, then album title. There is no Added choice until `added_at` is carried through the catalog.
+Shelf order defaults to Recently played. Among saved albums, recent track history ranks albums newest-first; albums not present in that response retain Spotify's saved order. Artist A to Z sorts by artist, then album title. The catalog keeps each saved album's `added_at`, but there is no Added choice yet.
 
 Remember shelf position defaults to On. Scroll and the nearest tape are saved locally and restored between launches; Off clears the saved position and starts at the beginning.
 
@@ -86,7 +86,7 @@ No editing controls while playlist write access is not there.
 The existing Settings screen has a Shelf section:
 
 - Colour intensity: Low, Medium or High. Low uses 35% of the sampled label saturation and moves the label surface 0.06 toward stronger text contrast; Medium uses 68% and moves 0.03; High uses the sampled saturation with no extra shift. Each result keeps at least 4.5:1 contrast. The default is Medium.
-- Shelf order: Recently played or Artist A to Z. The default is Recently played. Recent tracks place their saved albums newest-first; saved albums not found in the recent-track response keep their original Spotify order. If recent history is unavailable, Cassette keeps that saved order and says so. Added is not offered because `added_at` is not carried through the catalog.
+- Shelf order: Recently played or Artist A to Z. The default is Recently played. Recent tracks place their saved albums newest-first; saved albums not found in the recent-track response keep their original Spotify order. If recent history is unavailable, Cassette keeps that saved order and says so. Added is not offered yet, although the catalog keeps `added_at` for saved albums.
 - Play on pull: On or Pull-then-press. On is the default. With it on, pulling a saved album sends it to the deck; with it off, the pull reveals the J-card and the user presses Send to deck.
 - Remember shelf position: On or Off. On is the default and saves the scroll and nearest tape locally between launches. Off clears that saved position and starts at the beginning.
 
