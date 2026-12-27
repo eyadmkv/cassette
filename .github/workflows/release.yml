@@ -124,12 +124,30 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The artifact is named after the commit that built it, which is not the
+      # run id and not this commit, so it has to be asked for.
+      - name: Work out which artifact to test
+        id: artifact
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -n "${{ inputs.artifact_run_id }}" ]; then
+            sha="$(gh api "repos/${{ github.repository }}/actions/runs/${{ inputs.artifact_run_id }}" --jq .head_sha)"
+            echo "run=${{ inputs.artifact_run_id }}" >> "$GITHUB_OUTPUT"
+          else
+            sha="${{ github.sha }}"
+            echo "run=${{ github.run_id }}" >> "$GITHUB_OUTPUT"
+          fi
+          echo "name=cassette-windows-x64-$sha" >> "$GITHUB_OUTPUT"
+          echo "Testing artifact cassette-windows-x64-$sha"
+
       - name: Download the installer to test
         uses: actions/download-artifact@v4
         with:
-          name: cassette-windows-x64-${{ inputs.artifact_run_id != '' && inputs.artifact_run_id || github.sha }}
+          name: ${{ steps.artifact.outputs.name }}
           path: release
-          run-id: ${{ inputs.artifact_run_id != '' && inputs.artifact_run_id || github.run_id }}
+          run-id: ${{ steps.artifact.outputs.run }}
           github-token: ${{ github.token }}
 
       # This is the only place the installer hook is executed. The Checks
