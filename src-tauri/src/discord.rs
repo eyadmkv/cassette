@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 
 /// Cassette's Discord application ID. Public, not a secret, and the one line to
 /// change when the real application is created.
-pub const APPLICATION_ID: &str = "000000000000000000";
+pub const APPLICATION_ID: &str = "1586684875077984372";
 
 /// Discord allows a handful of presence updates per twenty seconds. One every
 /// fifteen seconds is inside that and still feels immediate on a track change.
