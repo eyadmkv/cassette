@@ -7,6 +7,11 @@ on:
   # Spotify, so it runs with a release or when someone asks for it by hand,
   # never on an ordinary push.
   workflow_dispatch:
+    inputs:
+      artifact_run_id:
+        description: "Run id whose Windows artifact to test instead of building again"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -44,6 +49,7 @@ jobs:
   build:
     name: Build tag-only Windows installers
     needs: verify
+    if: inputs.artifact_run_id == '' || inputs.artifact_run_id == null
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -110,16 +116,21 @@ jobs:
   installer-hook:
     name: Prove the installer hook on Windows
     needs: [verify, build]
+    # A dispatch may test an installer that an earlier run already built, which
+    # is how a fix to this job gets proved without another full build.
+    if: always() && (needs.build.result == 'success' || inputs.artifact_run_id != '')
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
-      - name: Download the installer built by this run
+      - name: Download the installer to test
         uses: actions/download-artifact@v4
         with:
-          name: cassette-windows-x64-${{ github.sha }}
+          name: cassette-windows-x64-${{ inputs.artifact_run_id != '' && inputs.artifact_run_id || github.sha }}
           path: release
+          run-id: ${{ inputs.artifact_run_id != '' && inputs.artifact_run_id || github.run_id }}
+          github-token: ${{ github.token }}
 
       # This is the only place the installer hook is executed. The Checks
       # workflow builds with --no-bundle, so before this job ran, nothing had
@@ -142,9 +153,20 @@ jobs:
             if ($process.ExitCode -ne 0) { throw "The installer exited $($process.ExitCode)." }
           }
           function Find-App {
-            $found = Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Programs') -Recurse -Filter 'cassette.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
-            if (-not $found) { throw "The app is not installed where the installer puts it." }
-            return $found.FullName
+            # The installer decides where the app goes, and that is not always
+            # %LOCALAPPDATA%\Programs. Ask the registry first, then look widely.
+            $locations = @()
+            Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' -ErrorAction SilentlyContinue | ForEach-Object {
+              $props = Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue
+              if ($props.DisplayName -like '*assette*' -and $props.InstallLocation) { $locations += $props.InstallLocation }
+            }
+            $roots = @($env:LOCALAPPDATA, $env:ProgramFiles, ${env:ProgramFiles(x86)}) + $locations
+            foreach ($root in ($roots | Where-Object { $_ -and (Test-Path $_) } | Select-Object -Unique)) {
+              $found = Get-ChildItem $root -Recurse -Filter 'cassette.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+              if ($found) { Write-Host "app found under $root"; return $found.FullName }
+            }
+            Write-Host "no cassette.exe anywhere under: $($roots -join ', ')"
+            throw "The app is not installed where the installer puts it."
           }
 
           Remove-Item -Recurse -Force $appData -ErrorAction SilentlyContinue
