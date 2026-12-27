@@ -8,25 +8,41 @@
 .explore-play:hover:enabled strong, .explore-play:active:enabled strong { text-decoration: underline; }
 .explore-play[aria-current] strong { font-weight: 800; }
 .explore-play:disabled { cursor: default; }
-.explore-grid .text:disabled { color: var(--color-text-secondary); text-decoration: none; }
-.explore [role="alert"] .key, .explore [role="status"] .key { display: inline-grid; margin-right: 8px; }
-.explore-more { display: flex; min-width: 0; }
-.explore-more a {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  justify-content: center;
+.explore-grid .text {
+  display: inline-flex;
   align-items: center;
-  gap: 22px;
-  min-height: 160px;
-  padding: 22px;
+  margin-top: 6px;
+  padding: 5px 9px;
   border: 1px solid var(--color-border);
-  border-radius: 4px;
+  border-radius: 3px;
+  background: transparent;
   color: var(--color-text-secondary);
-  text-align: center;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+.explore-grid .text:hover:not(:disabled) {
+  border-color: var(--color-text-secondary);
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
+.explore-grid .text:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
+.explore-grid .text:disabled { color: var(--color-text-secondary); cursor: default; opacity: .68; }
+.explore [role="alert"] .key, .explore [role="status"] .key { display: inline-grid; margin-right: 8px; }
+.explore-more { margin-top: 8px; }
+.explore-more a {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 3px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
   text-decoration: none;
 }
-.explore-more img { display: block; width: 90px; max-width: 100%; height: auto; }
-.explore-more span { font-size: 12px; line-height: 1.4; }
-.explore-more a:hover { background: var(--color-surface); color: var(--color-ink); }
-.explore-more a:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 3px; }
+.explore-more img { display: block; width: 72px; height: auto; }
+.explore-more a:hover { background: var(--color-surface); color: var(--color-ink); text-decoration: underline; }
+.explore-more a:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }

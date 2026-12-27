@@ -73,6 +73,9 @@ function Section({
     setPending(key);
     void action.finally(() => setPending(null));
   };
+  const continueUrl = state.phase === "ready"
+    ? state.tracks[state.tracks.length - 1]?.spotifyUrl
+    : undefined;
 
   return (
     <section className="explore-set" aria-label={title}>
@@ -104,67 +107,65 @@ function Section({
 
       )}
       {state.phase === "ready" && state.tracks.length > 0 && (
-        <ul className="explore-grid">
-          {state.tracks.map((track, index) => {
-            // The same song can be in the history twice, so the position is part of the key.
-            const key = `${index}:${track.id}`;
-            const uris = state.tracks.map((entry) => entry.id);
-            return (
-              <li key={key}>
-                <button
-                  className="explore-play"
-                  disabled={!ready || pending !== null}
-                  aria-busy={pending === `play:${key}`}
-                  aria-current={track.id === currentUri ? "true" : undefined}
-                  onClick={() => during(`play:${key}`, onPlay(uris, track.id))}
-                >
-
-                  {track.artworkUrl ? (
-                    <img src={track.artworkUrl} alt="" loading="lazy" />
-                  ) : (
-                    <span className="explore-blank" />
-                  )}
-                  <strong dir="auto">{track.title}</strong>
-                  <span dir="auto">{track.artist}</span>
-                  {track.album && <span dir="auto">{track.album}</span>}
-                  <span>
-                    {formatTime(track.durationMs)}
-                    {track.id === currentUri && " · Current track"}
-                    {pending === `play:${key}` && " · Starting…"}
-                  </span>
-                </button>
-                <button
-                  className="text"
-
-                  disabled={!ready || pending !== null}
-                  aria-label={`Add ${track.title} to the queue`}
-                  onClick={() => during(`queue:${key}`, onQueue(track.id))}
-                >
-                  {pending === `queue:${key}` ? "Adding…" : "Queue"}
-                </button>
-              </li>
-            );
-          })}
-          {state.tracks[state.tracks.length - 1]?.spotifyUrl && (
-            <li className="explore-more">
+        <>
+          <ul className="explore-grid">
+            {state.tracks.map((track, index) => {
+              // The same song can be in the history twice, so the position is part of the key.
+              const key = `${index}:${track.id}`;
+              const uris = state.tracks.map((entry) => entry.id);
+              return (
+                <li key={key}>
+                  <button
+                    className="explore-play"
+                    disabled={!ready || pending !== null}
+                    aria-busy={pending === `play:${key}`}
+                    aria-current={track.id === currentUri ? "true" : undefined}
+                    onClick={() => during(`play:${key}`, onPlay(uris, track.id))}
+                  >
+                    {track.artworkUrl ? (
+                      <img src={track.artworkUrl} alt="" loading="lazy" />
+                    ) : (
+                      <span className="explore-blank" />
+                    )}
+                    <strong dir="auto">{track.title}</strong>
+                    <span dir="auto">{track.artist}</span>
+                    {track.album && <span dir="auto">{track.album}</span>}
+                    <span>
+                      {formatTime(track.durationMs)}
+                      {track.id === currentUri && " · Current track"}
+                      {pending === `play:${key}` && " · Starting…"}
+                    </span>
+                  </button>
+                  <button
+                    className="text"
+                    disabled={!ready || pending !== null}
+                    aria-label={`Add ${track.title} to the queue`}
+                    onClick={() => during(`queue:${key}`, onQueue(track.id))}
+                  >
+                    {pending === `queue:${key}` ? "Adding…" : "Queue"}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          {continueUrl && (
+            <div className="explore-more">
               <a
-                href={state.tracks[state.tracks.length - 1].spotifyUrl}
+                href={continueUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={`Continue exploring ${title} in Spotify`}
                 onClick={(event) => {
-                  const url = state.tracks[state.tracks.length - 1]?.spotifyUrl;
-                  if (!url) return;
                   event.preventDefault();
-                  void onOpenSpotify(url);
+                  void onOpenSpotify(continueUrl);
                 }}
               >
                 <img src={spotifyLogo} alt="" />
                 <span>Continue in Spotify</span>
               </a>
-            </li>
+            </div>
           )}
-        </ul>
+        </>
       )}
     </section>
   );
