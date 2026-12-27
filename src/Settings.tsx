@@ -262,6 +262,16 @@ export function Settings({
               />
               Artist A to Z
             </label>
+            <label>
+              <input
+                type="radio"
+                name="shelf-order"
+                value="added"
+                checked={shelfSettings.shelfOrder === "added"}
+                onChange={() => onShelfSettingsChange({ ...shelfSettings, shelfOrder: "added" })}
+              />
+              Added
+            </label>
           </div>
         </fieldset>
 
