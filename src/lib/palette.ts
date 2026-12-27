@@ -1,10 +1,9 @@
 /**
  * The shell takes its colour from the cover on the label.
  *
- * One accent per screen: the cover chooses the hue and the rest of the deck stays the
- * tape it already is. The label paper and its ink do not move, because they are what
- * keeps the title readable over any cover. Everything here is arithmetic on sampled
- * pixels, so the choice can be tested without a canvas.
+ * The cover chooses the deck hue and the spine's label surface. Spine text uses the
+ * better of white or black at 4.5:1 contrast; grayscale covers keep their own dark grey.
+ * Everything here is arithmetic on sampled pixels, so the choice can be tested without a canvas.
  */
 export type Palette = {
   /** The one accent: the label stripe and the knob's filled arc. */
@@ -14,10 +13,12 @@ export type Palette = {
   /** A wash of the same hue for the shell, so the case belongs to the cover. */
   shellTint: string;
   /** What reads on top of the accent: white on a dark one, ink on a light one. */
-
   onAccent: string;
   /** The same hue, moved until it reads on the deck's dark control strip. */
   onDark: string;
+  /** Contrast-safe, artwork-derived label surface and text ink for the spine. */
+  spineSurface: string;
+  spineInk: string;
 };
 
 export const DEFAULT_PALETTE: Palette = {
@@ -26,6 +27,8 @@ export const DEFAULT_PALETTE: Palette = {
   shellTint: "#41464d",
   onAccent: "#ffffff",
   onDark: "#e0604a",
+  spineSurface: "#3f3f3f",
+  spineInk: "#ffffff",
 };
 
 const INK = "#15171a";
@@ -198,14 +201,49 @@ export function dominantHue(samples: Rgb[]): { hue: number; saturation: number }
   };
 }
 
-/**
- * The accent keeps enough saturation to read as a colour on the dark shell, and the
- * deep tone is dark enough to sit under the cream label without competing with it.
+function spineSurface(samples: Rgb[], dominant: { hue: number; saturation: number } | null): { spineSurface: string; spineInk: string } {
+  let sampled: string;
+  if (!samples.length) return { spineSurface: "#3f3f3f", spineInk: "#ffffff" };
+  if (!dominant) {
+    const mean = Math.round(samples.reduce((sum, [r, g, b]) => sum + (r + g + b) / 3, 0) / samples.length);
+    const lightness = Math.min(0.38, Math.max(0.12, mean / 255));
+    sampled = hslToHex(0, 0, lightness);
+  } else {
+    let weightedLightness = 0;
+    let totalWeight = 0;
+    for (const sample of samples) {
+      const [hue, saturation, lightness] = rgbToHsl(sample);
+      const delta = Math.abs(((hue - dominant.hue + 540) % 360) - 180);
+      if (saturation < 0.18 || delta > 30) continue;
+      const weight = saturation * (1 - Math.abs(lightness - 0.5));
+      weightedLightness += lightness * weight;
+      totalWeight += weight;
+    }
+    // Cap lightness so pale artwork stays a colour rather than turning into beige paper.
+    const lightness = totalWeight ? Math.min(0.58, weightedLightness / totalWeight) : 0.4;
+    sampled = hslToHex(dominant.hue, Math.max(0.48, dominant.saturation), lightness);
+  }
 
+  let candidate = sampled;
+  for (let step = 0; step < 80; step += 1) {
+    const ink = inkOn(candidate);
+    if (contrast(candidate, ink) >= 4.5) return { spineSurface: candidate, spineInk: ink };
+    const [hue, saturation, lightness] = rgbToHsl(hexToRgb(candidate));
+    const direction = ink === "#ffffff" ? -0.02 : 0.02;
+    candidate = hslToHex(hue, saturation, Math.min(0.98, Math.max(0.04, lightness + direction)));
+  }
+  const ink = inkOn(candidate);
+  return { spineSurface: candidate, spineInk: ink };
+}
+
+/**
+ * Palette for shell/controls plus a contrast-safe label surface from the same cover samples.
  */
 export function paletteFromSamples(samples: Rgb[]): Palette {
+  if (!samples.length) return DEFAULT_PALETTE;
   const dominant = dominantHue(samples);
-  if (!dominant) return DEFAULT_PALETTE;
+  const label = spineSurface(samples, dominant);
+  if (!dominant) return { ...DEFAULT_PALETTE, ...label };
   const saturation = Math.max(0.42, dominant.saturation);
   const base = hslToHex(dominant.hue, saturation, 0.54);
   const accent = accentOn(base, LABEL_PAPER);
@@ -215,5 +253,6 @@ export function paletteFromSamples(samples: Rgb[]): Palette {
     shellTint: hslToHex(dominant.hue, saturation * 0.85, 0.27),
     onAccent: inkOn(accent),
     onDark: accentOn(base, DECK_STRIP, ACCENT_MIN_CONTRAST, 0),
+    ...label,
   };
 }

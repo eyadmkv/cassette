@@ -81,8 +81,27 @@ describe("the accent floor", () => {
     }
   });
 
-  it("gives a pale sleeve an accent that is visible", () => {
+  it("keeps every artwork-derived surface at readable contrast", () => {
+    for (let hue = 0; hue < 360; hue += 30) {
+      for (const lightness of [0.08, 0.18, 0.35, 0.52, 0.7, 0.9, 0.98]) {
+        const samples = many(hexToRgb(hslToHex(hue, 0.72, lightness)), 20);
+        const palette = paletteFromSamples(samples);
+        expect(contrast(palette.spineSurface, palette.spineInk)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    for (const value of [20, 70, 128, 190, 240]) {
+      const palette = paletteFromSamples(many([value, value, value], 20));
+      expect(contrast(palette.spineSurface, palette.spineInk)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("gives a pale cover a colourful, contrast-safe spine label", () => {
     const pale = paletteFromSamples(many([245, 224, 74], 60));
+    expect(contrast(pale.spineSurface, pale.spineInk)).toBeGreaterThanOrEqual(4.5);
+    expect(pale.spineSurface).not.toBe("#f2efe4");
+    const [,, lightness] = rgbToHsl(hexToRgb(pale.spineSurface));
+    expect(lightness).toBeLessThanOrEqual(0.581);
+    expect(rgbToHsl(hexToRgb(pale.spineSurface))[1]).toBeGreaterThanOrEqual(0.48);
     expect(contrast(pale.accent, LABEL_PAPER)).toBeGreaterThanOrEqual(ACCENT_MIN_CONTRAST);
   });
 });
@@ -100,9 +119,20 @@ describe("a palette from a cover", () => {
     expect(dominant?.hue).toBeLessThan(60);
   });
 
-  it("keeps the default deck when the cover has no colour", () => {
-    expect(paletteFromSamples(many([128, 128, 128], 50))).toEqual(DEFAULT_PALETTE);
-    expect(paletteFromSamples([])).toEqual(DEFAULT_PALETTE);
+  it("keeps a grayscale cover as a dark sampled grey with white type", () => {
+    const gray = paletteFromSamples(many([128, 128, 128], 50));
+    expect(gray.spineSurface).toMatch(/^#[0-9a-f]{6}$/);
+    expect(rgbToHsl(hexToRgb(gray.spineSurface))[1]).toBe(0);
+    expect(gray.spineSurface).not.toBe("#f2efe4");
+    expect(gray.spineInk).toBe("#ffffff");
+    expect(contrast(gray.spineSurface, gray.spineInk)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("uses a dark neutral when no pixels can be sampled", () => {
+    const empty = paletteFromSamples([]);
+    expect(empty.spineSurface).toBe("#3f3f3f");
+    expect(empty.spineInk).toBe("#ffffff");
+    expect(empty).toEqual(DEFAULT_PALETTE);
   });
 
   it("gives the accent the cover's hue and a darker tone of it", () => {

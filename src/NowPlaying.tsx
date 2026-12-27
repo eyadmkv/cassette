@@ -1,16 +1,20 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 import { Cassette } from "./Cassette";
 import { VolumeKnob } from "./VolumeKnob";
 import { formatTime } from "./lib/format";
-import { paletteFromArtwork } from "./lib/artwork-color";
-import { DEFAULT_PALETTE, type Palette } from "./lib/palette";
+import { mixColour } from "./lib/oklch";
 import { throttle } from "./lib/throttle";
+import { SpineArt } from "./SpineArt";
+import { useTrackTransition } from "./useTrackTransition";
+import "./shelf.css";
+import "./deck.css";
 import { shouldOfferPlayHere, type PlaybackEngine, type PlaybackSnapshot, type Track } from "./lib/playback";
 
 /** The deck. It reads its own palette from the cover on the label. */
 export function NowPlaying({
   track, playing, position, duration, snapshot, engine, draft, setDraft, run, toggle,
 }: {
+
   track: Track | null;
   playing: boolean;
   position: number;
@@ -23,26 +27,11 @@ export function NowPlaying({
   run: (action: Promise<unknown> | undefined) => Promise<void>;
   toggle: () => void;
 }) {
-  const [palette, setPalette] = useState<Palette>(DEFAULT_PALETTE);
+  const { current, previous, palette } = useTrackTransition(track);
   const ready = snapshot.connection === "ready";
-  const artworkUrl = track?.artworkUrl;
-
-  useEffect(() => {
-    if (!artworkUrl) {
-      setPalette(DEFAULT_PALETTE);
-      return;
-
-    }
-    let live = true;
-    void paletteFromArtwork(artworkUrl).then((next) => {
-      if (live) setPalette(next ?? DEFAULT_PALETTE);
-    });
-    return () => {
-      live = false;
-    };
-  }, [artworkUrl]);
 
   // Space out volume commands while the knob is dragged; the last one always lands.
+
   const volume = useMemo(
     () => throttle<number>((value) => void run(engine?.setVolume(value)), 150),
     [engine, run],
@@ -59,20 +48,24 @@ export function NowPlaying({
             "--color-accent": palette.accent,
             "--color-accent-hover": palette.accentDeep,
             "--color-accent-deep": palette.accentDeep,
+
             "--color-accent-ondark": palette.onDark,
             "--on-accent": palette.onAccent,
+            "--wood": mixColour("#8a4524", palette.accentDeep, 0.22),
           } as React.CSSProperties
         }
       >
         <div className="well">
 
           <Cassette
-            track={track}
+            track={current}
+            previous={previous}
             progress={duration ? Math.min(position / duration, 1) : 0}
             playing={playing}
             palette={palette}
             volume={
               <VolumeKnob
+
                 value={snapshot.volume}
                 disabled={!ready}
                 onChange={volume.push}
@@ -89,6 +82,7 @@ export function NowPlaying({
 
         {shouldOfferPlayHere(snapshot.activeDevice) && (
           <p className="notice" role="status">
+
             Spotify is playing on {snapshot.activeDevice?.name}.{" "}
             <button className="text" onClick={() => void run(engine?.playHere())}>
               Play here instead
@@ -105,6 +99,7 @@ export function NowPlaying({
             max={Math.max(duration, 1)}
             step={1000}
             value={Math.min(position, Math.max(duration, 1))}
+
             disabled={!track || !ready}
             aria-label="Seek"
             aria-valuetext={`${formatTime(position)} of ${formatTime(duration)}`}
@@ -121,6 +116,7 @@ export function NowPlaying({
             }}
             onBlur={() => {
               if (draft !== null) void run(engine?.seek(draft));
+
               setDraft(null);
             }}
           />
@@ -138,6 +134,7 @@ export function NowPlaying({
             Shuffle
           </button>
 
+
           <button
             className="key"
             aria-label="Previous track"
@@ -153,6 +150,7 @@ export function NowPlaying({
             onClick={toggle}
           >
             {playing ? "Pause" : "Play"}
+
           </button>
           <button
             className="key"
@@ -169,6 +167,7 @@ export function NowPlaying({
             disabled={!ready}
             onClick={() =>
               void run(
+
                 engine?.setRepeat(
 
                   snapshot.repeat === "off" ? "all" : snapshot.repeat === "all" ? "one" : "off",
@@ -178,6 +177,23 @@ export function NowPlaying({
           >
             {snapshot.repeat === "one" ? "Repeat 1" : snapshot.repeat === "all" ? "Repeat all" : "Repeat"}
           </button>
+        </div>
+
+        {/* The playing tape's case, on a ledge of the same wood as the shelf. */}
+        <div className="ledge" aria-hidden="true">
+          <div className="ledge-case">
+            {[previous, current].map((side, index) =>
+              side && (index === 1 || side.artworkUrl !== current?.artworkUrl) ? (
+                <span
+                  key={side.id ?? `blank-${index}`}
+                  className={`ledge-spine ${index ? "is-entering" : "is-leaving"}`}
+                >
+                  <SpineArt url={side.artworkUrl} title={side.title} artist={side.artist} />
+                </span>
+              ) : null,
+            )}
+          </div>
+          <div className="ledge-plank wood" />
         </div>
       </section>
   );

@@ -1,0 +1,27 @@
+/* The change from one track to the next. These outrank styles.css on specificity. */
+.label-stack { display: grid; height: 100%; }
+.label-stack .label-text { grid-area: 1 / 1; min-height: 0; animation: text-in 320ms cubic-bezier(.2, .7, .3, 1) 120ms both; }
+.label-stack .label-text.is-leaving { animation: text-out 120ms ease-in both; }
+@keyframes text-in { from { opacity: 0; transform: translateY(10px); } }
+@keyframes text-out { to { opacity: 0; transform: translateY(-8px); } }
+
+.cover-in { transform-box: fill-box; transform-origin: center; animation: cover-in 700ms ease-in-out both; }
+@keyframes cover-in { from { opacity: 0; transform: scale(1.04); } }
+.reel-pack { transition: r 700ms ease-in-out; }
+
+/* Room for the ledge, so the keys stay where they were. */
+.shell .deck { max-width: min(880px, max(480px, calc((100vh - 350px) * 1.57))); }
+.ledge { width: min(300px, 70%); margin: 14px auto 0; }
+.ledge-case { position: relative; overflow: hidden; height: 40px; }
+.ledge-spine { position: absolute; inset: 0 14px; box-shadow: inset 0 2px 2px #ffffff59, inset 0 -3px 4px #0005, 0 0 0 1px #0004; }
+
+.ledge-spine.is-entering { animation: spine-in 500ms cubic-bezier(.2, .7, .3, 1) 180ms both; }
+.ledge-spine.is-leaving { animation: spine-out 320ms ease-in both; }
+@keyframes spine-in { from { transform: translateX(110%); } }
+@keyframes spine-out { to { transform: translateX(-110%); } }
+.ledge-plank { height: 10px; box-shadow: inset 0 1px 0 #ffffff59, 0 9px 10px -2px #0006; }
+
+@media (prefers-reduced-motion: reduce) {
+  .label-stack .label-text, .cover-in, .ledge-spine.is-entering, .reel-pack { animation: none; transition: none; }
+  .label-stack .label-text.is-leaving, .ledge-spine.is-leaving { display: none; }
+}

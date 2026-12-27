@@ -3,6 +3,7 @@ import type { Catalog } from "./lib/spotify/catalog";
 import type { Album, Artist, Playlist } from "./lib/spotify/types";
 import type { Track } from "./lib/playback";
 import type { Route } from "./App";
+import { Shelf } from "./Shelf";
 import { TrackList } from "./TrackList";
 import { formatRelease, plural } from "./lib/format";
 import {
@@ -336,7 +337,7 @@ export function Browse({
   if (route.name === "playlist") return <PlaylistView id={route.id} {...shared} />;
 
   return (
-    <section className="page">
+    <section className={tab === "Albums" ? "page shelf-page" : "page"}>
 
       <h1>Library</h1>
       <div className="tabs" role="tablist" aria-label="Library section">
@@ -447,23 +448,27 @@ function AlbumShelf({
   if (loaded.state === "loading") return <p role="status">Loading your albums…</p>;
   if (loaded.state === "error") return <PageError loaded={loaded} />;
   if (isEmpty(loaded.data)) return <p>No saved albums yet.</p>;
+
+  const items = loaded.data.items.map((album: Album) => ({
+    id: album.id,
+    name: album.name,
+    by: album.artists,
+    image: album.image,
+    uri: album.uri,
+  }));
+
   return (
     <>
-      <div className="cards">
-        {loaded.data.items.map((album: Album) => (
-          <Card
-            key={album.id}
-            image={album.image}
-            title={album.name}
-            subtitle={[album.artists, formatRelease(album.releaseDate, album.releasePrecision)]
-
-              .filter(Boolean)
-              .join(" · ")}
-            onOpen={() => onOpen({ name: "album", id: album.id })}
-            onPlay={() => onPlayContext(album.uri)}
-          />
-        ))}
-      </div>
+      <Shelf
+        label="Saved albums"
+        items={items}
+        onPlay={onPlayContext}
+        onOpen={(item) => onOpen({ name: "album", id: item.id })}
+        onNearEnd={() => {
+          if (loaded.data.next !== null && !loaded.loadingMore) void loaded.loadMore();
+        }}
+        openDeck={() => onOpen({ name: "now" })}
+      />
       <PageControls loaded={loaded} label="albums" />
     </>
   );
