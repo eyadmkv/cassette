@@ -175,6 +175,8 @@ pub struct BuildInfo {
     pub build_date: Option<String>,
     /// The trimmed output, kept short, so a support report can quote it.
     pub raw: String,
+    /// What the executable exited with, when it exited at all.
+    pub exit_code: Option<i32>,
 }
 
 impl BuildInfo {
@@ -252,24 +254,8 @@ pub fn read_build_info(executable: &Path) -> Result<BuildInfo, String> {
     if text.trim().is_empty() {
         text = String::from_utf8_lossy(&output.stderr).into_owned();
     }
-    if text.trim().is_empty() {
-        return Err(format!(
-            "Soloist exited with code {:?} and printed nothing at all for --version.",
-            output.status.code()
-        ));
-    }
-
-    let build = parse_build_info(&text);
-    // A build that prints a real date is a real build, even if it left with a
-    // code it should not have. Refusing a valid engine is worse than taking a
-    // date at face value, because the date only sets the expiry warning.
-    if !output.status.success() && build.build_date.is_none() {
-        return Err(format!(
-            "Soloist exited with code {:?} and did not report a build date. {}",
-            output.status.code(),
-            describe_output(&build)
-        ));
-    }
+    let mut build = parse_build_info(&text);
+    build.exit_code = output.status.code();
     Ok(build)
 }
 
@@ -300,6 +286,7 @@ pub fn parse_build_info(text: &str) -> BuildInfo {
         version,
         build_date,
         raw,
+        exit_code: None,
     }
 }
 
@@ -427,7 +414,9 @@ fn find_timestamp_in_line(line: &str) -> Option<(i64, i64, i64)> {
             Ok(value) => value,
             Err(_) => continue,
         };
-        let seconds = if run.len() >= 11 {
+        // Ten digits is seconds, thirteen is milliseconds. Decide by size, so a
+        // ten-digit stamp can never be read as milliseconds and land in 1970.
+        let seconds = if value >= 100_000_000_000 {
             value / 1_000
         } else {
             value
@@ -657,6 +646,26 @@ mod build_tests {
                 "output was {text:?}"
             );
         }
+    }
+
+    #[test]
+    fn reads_the_line_the_real_soloist_prints() {
+        // Verbatim from soloist 2.1.1.16 on Windows. The stamp is in seconds.
+        let text = "soloist 2.1.1.16 build 1798221707 (20261225) (gf827bc67b2) (windows/x86_64)\n";
+        let build = parse_build_info(text);
+
+        assert_eq!(build.build_date.as_deref(), Some("2026-12-25"));
+        // The git hash starts with g and the platform says x86_64; neither is a date.
+        assert_eq!(find_date_in_line("(gf827bc67b2) (windows/x86_64)"), None);
+        // The real timestamp decodes to the day the archive was published.
+        assert_eq!(civil_from_days(1_798_221_707 / 86_400), (2026, 12, 25));
+    }
+
+    #[test]
+    fn a_ten_digit_stamp_is_seconds_not_milliseconds() {
+        let build = parse_build_info("soloist 2.1.1.16 build 1798221707 (windows/x86_64)");
+
+        assert_eq!(build.build_date.as_deref(), Some("2026-12-25"));
     }
 
     #[test]

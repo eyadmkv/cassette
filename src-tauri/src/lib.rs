@@ -186,12 +186,22 @@ pub fn verify_executable_choice(path: &std::path::Path) -> Result<(), String> {
         }
     }
     let build = soloist::read_build_info(path)?;
-    if build.build_date.is_none() {
+    // Refuse only what cannot be an engine at all. A build whose date cannot be
+    // read is an engine of unknown age, not an invalid file: the runtime's own
+    // exit code 10 reports a real expiry, which beats our guess at a string.
+    if build.raw.trim().is_empty() && build.exit_code != Some(0) {
         return Err(format!(
-            "{} did not report a Spotify Soloist build date, so Cassette cannot tell when it expires. {}",
+            "{} exited with code {:?} and printed nothing at all, so Cassette cannot use it.",
+            path.display(),
+            build.exit_code
+        ));
+    }
+    if build.build_date.is_none() {
+        eprintln!(
+            "Cassette accepted {} without a readable build date, so its expiry is unknown. {}",
             path.display(),
             soloist::describe_output(&build)
-        ));
+        );
     }
     Ok(())
 }
