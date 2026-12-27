@@ -111,6 +111,12 @@ export function onSoloistState(
 }
 
 /** Ask the native client so MusicBrainz receives Cassette's real User-Agent. */
+/** Hand Discord what should be showing, or null to clear it. */
+export async function discordPresenceSet(activity: Record<string, unknown> | null): Promise<void> {
+  if (!isTauri()) return;
+  await invoke("discord_presence_set", { activity });
+}
+
 export async function findCoverArtSpine(title: string, artist: string): Promise<string | null> {
   if (!isTauri()) return null;
   return invoke<string | null>("find_cover_art_spine", { title, artist });

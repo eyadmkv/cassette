@@ -5,6 +5,7 @@ import type { UpdateState } from "./lib/update";
 import { clientIdPattern, redirectUri } from "./lib/spotify/auth";
 import { openExternal } from "./lib/native";
 import type { ShelfSettings } from "./lib/shelf-settings";
+import type { DiscordSettings } from "./lib/discord-presence";
 
 const DASHBOARD = "https://developer.spotify.com/dashboard";
 
@@ -22,6 +23,8 @@ export function Settings({
   onRestart,
   shelfSettings,
   onShelfSettingsChange,
+  discord,
+  onDiscordChange,
 }: {
   auth: AuthState;
   snapshot: PlaybackSnapshot;
@@ -36,6 +39,8 @@ export function Settings({
   onRestart: () => void;
   shelfSettings: ShelfSettings;
   onShelfSettingsChange: (settings: ShelfSettings) => void;
+  discord: DiscordSettings;
+  onDiscordChange: (settings: DiscordSettings) => void;
 }) {
   const [id, setId] = useState(auth.clientId);
   const [note, setNote] = useState("");
@@ -344,6 +349,23 @@ export function Settings({
             Check for updates now
           </button>
         )}
+      </div>
+
+      <div className="panel">
+        <h2>Discord</h2>
+        <p>
+          Shows what you are playing in your Discord profile: the track, the artist, the album cover
+          and a progress bar. Off unless you turn it on, and nothing is shown while Cassette is
+          paused.
+        </p>
+        <label>
+          <input
+            type="checkbox"
+            checked={discord.enabled}
+            onChange={() => onDiscordChange({ ...discord, enabled: !discord.enabled })}
+          />
+          Show what I am playing in Discord
+        </label>
       </div>
 
       <div className="panel">

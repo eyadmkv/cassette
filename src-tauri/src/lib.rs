@@ -14,6 +14,7 @@
 //! Every command takes primitives and returns primitives, so the IPC surface
 //! stays narrow and there is no serialisable model to keep in sync with TypeScript.
 
+mod discord;
 mod secure;
 mod soloist;
 mod soloist_runtime;
@@ -423,6 +424,18 @@ fn probe_target() -> Option<String> {
         .filter(|path| !path.is_empty())
 }
 
+/// Carry what is playing to Discord, or clear it with a null activity.
+///
+/// This never runs on the playback path: a missing Discord, a closed socket or
+/// a failed write changes nothing about the audio.
+#[tauri::command]
+fn discord_presence_set(
+    presence: tauri::State<'_, discord::Presence>,
+    activity: Option<serde_json::Value>,
+) {
+    presence.set(activity);
+}
+
 #[tauri::command]
 fn probe_result(app: tauri::AppHandle, payload: String) -> Result<(), String> {
     let path =
@@ -439,6 +452,7 @@ pub fn run() {
     let builder = tauri::Builder::default()
         .manage(Loopback::default())
         .manage(soloist_runtime::Supervisor::default())
+        .manage(discord::Presence::default())
         .setup(|app| {
             app.state::<soloist_runtime::Supervisor>()
                 .start(app.handle().clone());
@@ -465,6 +479,7 @@ pub fn run() {
             soloist_send,
             soloist_executable_path_set,
             soloist_resolve_executable,
+            discord_presence_set,
             find_cover_art_spine,
             open_external,
             oauth_start,
