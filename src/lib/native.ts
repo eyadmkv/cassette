@@ -192,6 +192,12 @@ export async function fetchLyricsProvider(
   });
 }
 
+/** Hand Discord what should be showing, or null to clear it. */
+export async function discordPresenceSet(activity: Record<string, unknown> | null): Promise<void> {
+  if (!isTauri()) return;
+  await invoke("discord_presence_set", { activity });
+}
+
 /** An image the archive types as Spine or Back. */
 export type SpineCandidate = { url: string; types: string[] };
 

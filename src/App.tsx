@@ -14,6 +14,12 @@ import type { ShelfItem } from "./Shelf";
 import { emptySnapshot } from "./lib/playback";
 import { readShelfSettings, writeShelfSettings, type ShelfSettings } from "./lib/shelf-settings";
 import { syncMediaSession } from "./lib/media-session";
+import {
+  createDiscordPresence,
+  readDiscordSettings,
+  writeDiscordSettings,
+  type DiscordSettings,
+} from "./lib/discord-presence";
 
 export type Route =
   | { name: "now" }
@@ -47,6 +53,8 @@ export default function App() {
   const [history, setHistory] = useState<Route[]>([]);
   const [notice, setNotice] = useState<string>("");
   const [shelfSettings, setShelfSettings] = useState<ShelfSettings>(() => readShelfSettings());
+  const [discord, setDiscord] = useState<DiscordSettings>(() => readDiscordSettings());
+  const presence = useMemo(() => createDiscordPresence(), []);
   const [draft, setDraft] = useState<number | null>(null);
   const startupStarted = useRef(false);
   const [update, setUpdate] = useState<UpdateState>({ phase: "idle" });
@@ -66,6 +74,15 @@ export default function App() {
     syncMediaSession(snapshot);
   }, [snapshot]);
 
+  // Off until someone turns it on, and out of the playback path entirely: the
+  // engine never waits on Discord, and a failure there changes nothing audible.
+  useEffect(() => {
+    presence.setEnabled(discord.enabled);
+  }, [presence, discord.enabled]);
+
+  useEffect(() => {
+    presence.sync(snapshot);
+  }, [presence, snapshot]);
 
   useEffect(() => {
     let stop: (() => void) | undefined;
@@ -110,6 +127,11 @@ export default function App() {
     setShelfSettings(next);
     writeShelfSettings(next);
   }, []);
+
+  const updateDiscord = (next: DiscordSettings) => {
+    setDiscord(next);
+    writeDiscordSettings(next);
+  };
 
   const run = useCallback(async (action: Promise<unknown> | undefined) => {
     if (!action) return;
@@ -229,6 +251,8 @@ export default function App() {
         onRestart={() => void updater.restart()}
         shelfSettings={shelfSettings}
         onShelfSettingsChange={updateShelfSettings}
+        discord={discord}
+        onDiscordChange={updateDiscord}
       />
     );
   } else if (route.name === "search") {
