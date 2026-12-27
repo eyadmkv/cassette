@@ -86,7 +86,7 @@ export function Cassette({
       <rect x="4" y="4" width="592" height="366" rx="18" fill="url(#shell)" stroke="#0e1012" />
       <rect x="10" y="10" width="580" height="354" rx="13" fill="none" stroke="#ffffff" strokeOpacity=".16" />
 
-      <rect x="34" y="28" width="532" height="250" rx="8" fill="#f7f8f8" />
+      <rect x="34" y="28" width="532" height="250" rx="8" style={{ fill: "var(--paper)" }} />
 
       <g clipPath="url(#cover)">
 
@@ -145,7 +145,7 @@ export function Cassette({
       {/* The window is cut into a printed band that runs the width of the label. */}
       <rect x="34" y="184" width="532" height="60" style={{ fill: "var(--color-accent-deep)" }} />
       <rect x="34" y="252" width="532" height="5" style={{ fill: "var(--color-accent)" }} />
-      <rect x="145" y="177" width="310" height="74" rx="37" style={{ fill: "var(--color-accent-deep)" }} stroke="#f7f8f8" strokeWidth="3" />
+      <rect x="145" y="177" width="310" height="74" rx="37" style={{ fill: "var(--color-accent-deep)", stroke: "var(--paper)" }} strokeWidth="3" />
       <g clipPath="url(#window)">
         <rect x="150" y="182" width="300" height="64" fill="#292c29" />
         <Reel x={200} share={1 - progress} period={2.9 - progress * 1.2} />
@@ -156,7 +156,7 @@ export function Cassette({
       <rect x="150" y="182" width="300" height="64" rx="32" fill="none" stroke="#171917" strokeWidth="3" />
 
 
-      <path d="M128 370L150 298Q153 290 162 290H438Q447 290 450 298L472 370Z" style={{ fill: "color-mix(in srgb, var(--shell-tint) 45%, #1c1f23)" }} stroke="#0e1012" />
+      <path d="M128 370L150 298Q153 290 162 290H438Q447 290 450 298L472 370Z" style={{ fill: "color-mix(in srgb, var(--shell-tint) 45%, var(--strip-base))" }} stroke="#0e1012" />
       <path d="M166 344H434" stroke="#4a362b" strokeWidth="3" />
       {[[186, 9], [226, 6], [374, 6]].map(([x, r]) => <circle key={x} cx={x} cy="332" r={r} fill="#0e1012" stroke="#737a82" />)}
       <rect x="264" y="342" width="72" height="26" rx="3" fill="#292c29" />

@@ -6,6 +6,7 @@
  * Everything here is arithmetic on sampled pixels, so the choice can be tested without a canvas.
  */
 import type { LabelIntensity } from "./shelf-settings";
+import { currentTheme, type Theme } from "./theme";
 
 export type Palette = {
   /** The one accent: the label stripe and the knob's filled arc. */
@@ -37,9 +38,9 @@ const INK = "#15171a";
 const PAPER = "#ffffff";
 
 
-/** The label paper the accent is printed on, and the floor it has to clear there. */
-export const LABEL_PAPER = "#f7f8f8";
-export const DECK_STRIP = "#2b2f35";
+/** The label paper the accent is printed on (--paper), the deck strip, and the floor to clear on both. */
+export const LABEL_PAPER: Record<Theme, string> = { light: "#f7f8f8", dark: "#d6dadc" };
+export const DECK_STRIP: Record<Theme, string> = { light: "#2b2f35", dark: "#1f2327" };
 export const ACCENT_MIN_CONTRAST = 3;
 
 export function hexToRgb(hex: string): Rgb {
@@ -261,7 +262,7 @@ export function labelPaletteForIntensity(palette: Palette, intensity: LabelInten
 }
 
 /** Palette for shell/controls plus a contrast-safe label surface from the same cover samples. */
-export function paletteFromSamples(samples: Rgb[]): Palette {
+export function paletteFromSamples(samples: Rgb[], theme: Theme = currentTheme()): Palette {
   if (!samples.length) return DEFAULT_PALETTE;
   const dominant = dominantHue(samples);
   const colouredShare = samples.filter((sample) => {
@@ -274,13 +275,13 @@ export function paletteFromSamples(samples: Rgb[]): Palette {
   if (!dominant) return { ...DEFAULT_PALETTE, ...label };
   const saturation = Math.max(0.42, dominant.saturation);
   const base = hslToHex(dominant.hue, saturation, 0.54);
-  const accent = accentOn(base, LABEL_PAPER);
+  const accent = accentOn(base, LABEL_PAPER[theme]);
   return {
     accent,
     accentDeep: hslToHex(dominant.hue, saturation, 0.3),
     shellTint: hslToHex(dominant.hue, saturation * 0.85, 0.27),
     onAccent: inkOn(accent),
-    onDark: accentOn(base, DECK_STRIP, ACCENT_MIN_CONTRAST, 0),
+    onDark: accentOn(base, DECK_STRIP[theme], ACCENT_MIN_CONTRAST, 0),
     ...label,
   };
 }

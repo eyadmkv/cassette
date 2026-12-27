@@ -1,3 +1,6 @@
+import { paletteFromArtwork } from "./artwork-color";
+import { DEFAULT_PALETTE, type Palette } from "./palette";
+
 type FlightDetails = { title: string; artist: string; artworkUrl?: string };
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -10,7 +13,7 @@ function shape(tag: string, attributes: Record<string, string>, text?: string): 
   return node;
 }
 
-function buildCassette(details: FlightDetails, source: HTMLElement): HTMLDivElement {
+function buildCassette(details: FlightDetails, source: HTMLElement, palette: Palette): HTMLDivElement {
   const body = document.createElement("div");
   body.className = "flight-cassette";
 
@@ -22,17 +25,17 @@ function buildCassette(details: FlightDetails, source: HTMLElement): HTMLDivElem
   art.classList.add("flight-cassette-art");
   art.append(shape("rect", {x:"4",y:"4",width:"592",height:"366",rx:"18",fill:"#20252b",stroke:"#0e1012","stroke-width":"8"}));
   art.append(shape("rect", {x:"16",y:"16",width:"568",height:"342",rx:"12",fill:"none",stroke:"#ffffff","stroke-opacity":".2","stroke-width":"2"}));
-  art.append(shape("rect", {x:"34",y:"28",width:"532",height:"250",rx:"8",fill:"#f7f8f8"}));
+  art.append(shape("rect", {x:"34",y:"28",width:"532",height:"250",rx:"8",fill:"var(--paper)"}));
   art.append(shape("rect", {x:"42",y:"32",width:"144",height:"144",rx:"3",fill:"#273b45"}));
   if (details.artworkUrl) {
     art.append(shape("image", {href:details.artworkUrl,x:"42",y:"32",width:"144",height:"144","preserveAspectRatio":"xMidYMid slice"}));
   }
-  art.append(shape("text", {x:"202",y:"81",fill:"#15171a","font-family":"Archivo,Segoe UI,sans-serif","font-size":"15","font-weight":"700"}, "SIDE A · C-90"));
-  art.append(shape("text", {x:"202",y:"116",fill:"#15171a","font-family":"Archivo,Segoe UI,sans-serif","font-size":"29","font-weight":"800"}, details.title));
-  art.append(shape("text", {x:"202",y:"146",fill:"#424a50","font-family":"Archivo,Segoe UI,sans-serif","font-size":"17","font-weight":"500"}, details.artist));
-  art.append(shape("rect", {x:"34",y:"184",width:"532",height:"60",fill:"#c8321f"}));
-  art.append(shape("rect", {x:"34",y:"252",width:"532",height:"5",fill:"#7d1f14"}));
-  art.append(shape("rect", {x:"145",y:"177",width:"310",height:"74",rx:"37",fill:"#7d1f14",stroke:"#f7f8f8","stroke-width":"3"}));
+  art.append(shape("text", {x:"202",y:"81",fill:"var(--paper-ink)","font-family":"Archivo,Segoe UI,sans-serif","font-size":"15","font-weight":"700"}, "SIDE A · C-90"));
+  art.append(shape("text", {x:"202",y:"116",fill:"var(--paper-ink)","font-family":"Archivo,Segoe UI,sans-serif","font-size":"29","font-weight":"800"}, details.title));
+  art.append(shape("text", {x:"202",y:"146",fill:"var(--paper-ink-secondary)","font-family":"Archivo,Segoe UI,sans-serif","font-size":"17","font-weight":"500"}, details.artist));
+  art.append(shape("rect", {x:"34",y:"184",width:"532",height:"60",fill:palette.accent}));
+  art.append(shape("rect", {x:"34",y:"252",width:"532",height:"5",fill:palette.accentDeep}));
+  art.append(shape("rect", {x:"145",y:"177",width:"310",height:"74",rx:"37",fill:palette.accentDeep,stroke:"var(--paper)","stroke-width":"3"}));
   art.append(shape("rect", {x:"150",y:"182",width:"300",height:"64",rx:"32",fill:"#292c29"}));
   for (const x of [200,400]) {
     art.append(shape("circle", {cx:String(x),cy:"214",r:"31",fill:"#4a362b",stroke:"#927257","stroke-width":"3"}));
@@ -86,6 +89,9 @@ export async function flyToDeck(
   }
   flying = true;
 
+  const palette = details.artworkUrl
+    ? (await paletteFromArtwork(details.artworkUrl)) ?? DEFAULT_PALETTE
+    : DEFAULT_PALETTE;
   const sourceRect = source.getBoundingClientRect();
   const startX = sourceRect.left + sourceRect.width / 2;
   const startY = sourceRect.top + sourceRect.height / 2;
@@ -103,7 +109,7 @@ export async function flyToDeck(
   stage.setAttribute("aria-hidden", "true");
   const shadow = document.createElement("div");
   shadow.className = "flight-shadow";
-  const box = buildCassette(details, source);
+  const box = buildCassette(details, source, palette);
   const shelf = source.closest<HTMLElement>(".shelf");
 
   try {

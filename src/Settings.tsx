@@ -17,6 +17,7 @@ import {
 } from "./lib/native";
 import type { ShelfSettings } from "./lib/shelf-settings";
 import type { DiscordSettings } from "./lib/discord-presence";
+import { setThemePreference, useTheme } from "./lib/theme";
 
 const DASHBOARD = "https://developer.spotify.com/dashboard";
 
@@ -53,6 +54,7 @@ export function Settings({
   discord: DiscordSettings;
   onDiscordChange: (settings: DiscordSettings) => void;
 }) {
+  const { preference } = useTheme();
   const [id, setId] = useState(auth.clientId);
   const [note, setNote] = useState("");
   const [confirming, setConfirming] = useState<"disconnect" | "reset" | null>(null);
@@ -178,6 +180,28 @@ export function Settings({
   return (
     <section className="page">
       <h1>Settings</h1>
+
+      <div className="panel shelf-settings">
+        <h2>Appearance</h2>
+        <fieldset className="shelf-setting">
+          <legend>Theme</legend>
+          <p className="fine">System follows the Windows setting.</p>
+          <div className="setting-options">
+            {(["system", "light", "dark"] as const).map((value) => (
+              <label key={value}>
+                <input
+                  type="radio"
+                  name="theme"
+                  value={value}
+                  checked={preference === value}
+                  onChange={() => setThemePreference(value)}
+                />
+                {value[0].toUpperCase() + value.slice(1)}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      </div>
 
       <div className="panel shelf-settings">
         <h2>Shelf</h2>
@@ -504,7 +528,7 @@ export function Settings({
           </button>
         </div>
         <div className="row">
-          <button className="key" onClick={() => void downloadSoloist()}>
+          <button className="key soloist-download" onClick={() => void downloadSoloist()}>
             Download Soloist
           </button>
           <button className="text" onClick={() => void applySoloistPath(null)}>

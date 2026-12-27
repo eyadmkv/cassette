@@ -11,40 +11,41 @@
   gap: 6px;
   margin-top: 14px;
   padding: 8px 10px;
-  border: 1px solid #51595f;
+  border: 1px solid var(--tray-edge);
   border-radius: 4px 4px 7px 7px;
-  background: linear-gradient(180deg, #737b83, #555d64 70%, #41484e);
-  box-shadow: inset 0 1px 3px #0008, 0 5px 9px #0004;
+  background: linear-gradient(180deg, var(--tray-top), var(--tray-face) 70%, var(--tray-foot));
+  box-shadow: inset 0 1px 3px rgb(var(--shade) / .533), 0 5px 9px rgb(var(--shade) / .267);
 }
 .deck .keys .key {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
   width: 84px;
   height: 48px;
-  border: 1px solid #586169;
+  border: 1px solid var(--deck-key-edge);
   border-radius: 2px 2px 5px 5px;
-  background: linear-gradient(180deg, #f5f6f7, #c8cdd1 65%, #adb4ba);
+  background: linear-gradient(180deg, var(--deck-key-top), var(--deck-key-face) 65%, var(--deck-key-foot));
   color: var(--color-ink);
-  box-shadow: 0 4px 0 #646c73, 0 6px 8px #0005, inset 0 1px 0 #ffffffb3;
+  box-shadow: 0 4px 0 var(--deck-key-ledge), 0 6px 8px rgb(var(--shade) / .333), inset 0 1px 0 rgb(var(--shine) / .702);
   transition: transform var(--motion-fast) ease-out, box-shadow var(--motion-fast) ease-out, filter var(--motion-fast) ease-out;
 }
 .deck .keys .key:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.04); }
-.deck .keys .key:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 #646c73, 0 2px 4px #0005, inset 0 1px 0 #ffffff80; }
-.deck .keys .key:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+.deck .keys .key:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 var(--deck-key-ledge), 0 2px 4px rgb(var(--shade) / .333), inset 0 1px 0 rgb(var(--shine) / .502); }
+.deck .keys .key:focus-visible { outline: 2px solid var(--case-ink); outline-offset: 3px; }
 .deck .keys .key:disabled { opacity: 1; filter: saturate(.42) brightness(.92); cursor: default; }
 .deck .keys .key.primary {
   width: 120px;
   border-color: var(--color-accent-hover);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--color-accent) 82%, #fff 18%), var(--color-accent-hover) 74%, var(--color-accent));
-  color: var(--on-accent, #fff);
-  box-shadow: 0 4px 0 var(--color-accent-hover), 0 6px 8px #0005, inset 0 1px 0 #ffffff66;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--color-accent) 82%, rgb(var(--gloss)) 18%), var(--color-accent-hover) 74%, var(--color-accent));
+  color: var(--on-accent);
+  box-shadow: 0 4px 0 var(--color-accent-hover), 0 6px 8px rgb(var(--shade) / .333), inset 0 1px 0 rgb(var(--gloss) / .400);
 }
 .deck .keys .key.primary:hover:not(:disabled) { filter: brightness(1.08); }
-.deck .keys .key.primary:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 var(--color-accent-hover), 0 2px 4px #0005; }
+.deck .keys .key.primary:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 var(--color-accent-hover), 0 2px 4px rgb(var(--shade) / .333); }
 .deck .keys .key.primary:disabled { filter: saturate(.58) brightness(.9); }
 .deck .keys .key[aria-pressed="true"]:not(.primary) {
-  background: linear-gradient(180deg, #535b62, #252a2f 80%);
-  color: #fff;
-  box-shadow: 0 4px 0 #1b1e22, 0 6px 8px #0005, inset 0 1px 0 #ffffff35;
+  background: linear-gradient(180deg, var(--key-down-top), var(--key-down-face) 80%);
+  color: var(--key-down-ink);
+  box-shadow: 0 4px 0 var(--key-down-ledge), 0 6px 8px rgb(var(--shade) / .333), inset 0 1px 0 rgb(var(--shine) / .208);
 }
 
 /* A small tape spine settles onto the deck's tinted wooden ledge. */
@@ -59,10 +60,10 @@
   width: 34px;
   height: 46px;
   overflow: hidden;
-  border: 1px solid #141618;
+  border: 1px solid var(--spine-edge);
   border-radius: 2px;
-  background: #272b2f;
-  box-shadow: 0 2px 5px #0008, inset 0 1px 0 #ffffff45;
+  background: var(--spine-back);
+  box-shadow: 0 2px 5px rgb(var(--shade) / .533), inset 0 1px 0 rgb(var(--gloss) / .271);
   transform: translateX(-50%);
   transform-origin: 50% 100%;
 }
@@ -80,13 +81,13 @@
   left: calc(50% - 124px);
   bottom: 8px;
   width: 96px;
-  color: var(--color-surface);
-  font-size: 9px;
+  color: var(--ledge-print);
+  font-size: 10px;
   font-weight: 800;
   letter-spacing: .08em;
   line-height: 1;
   text-align: right;
-  text-shadow: 0 1px 2px #000b;
+  text-shadow: 0 1px 2px rgb(var(--shade) / .733);
   text-transform: uppercase;
 }
 @keyframes ledge-spine-in {
@@ -100,16 +101,18 @@
   position: absolute;
   inset: auto 0 4px;
   height: 24px;
-  border-top: 1px solid #f3d2a264;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--wood, #87502e) 82%, #fff 18%), var(--wood, #87502e) 44%, color-mix(in srgb, var(--wood, #87502e) 58%, #000));
-  box-shadow: inset 0 2px 0 #ffffff35, inset 0 -5px 7px #170b0780, 0 7px 10px -5px #090504b3;
+  border-top: 1px solid var(--wood-arris);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--wood, var(--wood-base)) 82%, rgb(var(--gloss)) 18%), var(--wood, var(--wood-base)) 44%, color-mix(in srgb, var(--wood, var(--wood-base)) 58%, rgb(var(--shade))));
+  box-shadow: inset 0 2px 0 rgb(var(--shine) / .208), inset 0 -5px 7px var(--wood-shade), 0 7px 10px -5px rgb(var(--cast) / .702);
   pointer-events: none;
 }
+/* The ledge is tinted from the cover at runtime, so it dims as a whole instead of by token. */
+:root[data-theme="dark"] .ledge-plank.wood { filter: brightness(.6); }
 .ledge-plank.wood::before {
   content: "";
   position: absolute;
   inset: 2px 0 0;
-  background: repeating-linear-gradient(2deg, transparent 0 7px, #2612082b 8px, #f1c18b16 10px, transparent 12px);
+  background: repeating-linear-gradient(2deg, transparent 0 7px, var(--ledge-grain) 8px, var(--ledge-streak) 10px, transparent 12px);
   pointer-events: none;
 }
 

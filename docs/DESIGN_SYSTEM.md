@@ -4,21 +4,30 @@ Aluminium, smoked plastic, paper label. The cassette is the most detailed thing 
 
 ## Colour
 
-These are the variables in `src/styles.css` today.
+Every colour is a variable in the token blocks at the top of `src/styles.css`. The theme is `data-theme` on `<html>`: set in `index.html` before first paint, changed by `src/lib/theme.ts`. A new panel that uses these names gets both themes.
 
-| Variable | Value | Where it goes |
-|---|---|---|
-| --color-canvas | #C5C9CC | Application background |
-| --color-surface | #E9EBEC | Panels and inputs |
-| --color-surface-inset | #959CA3 | Recessed surfaces |
-| --color-ink | #15171A | Text and dark controls |
-| --color-text-secondary | #3D434A | Supporting text |
-| --color-border | #9AA0A6 | Borders and separators |
-| --color-accent | #C8321F | Primary action |
-| --color-accent-hover | #A82716 | Its hover |
-| --wood | #8A4524, tinted on the deck | Shelf planks and the deck's ledge |
+| Variable | Light | Dark | Where it goes |
+|---|---|---|---|
+| --color-canvas | #C5C9CC | #1B1E21 | Application background |
+| --color-surface | #E9EBEC | #272B2F | Panels and inputs |
+| --color-surface-inset | #959CA3 | #0F1113 | Recessed surfaces |
+| --color-ink | #15171A | #E9EBEC | Text, and pressed controls |
+| --color-on-ink | #FFFFFF | #15171A | Text on an ink background |
+| --color-text-secondary | #3D434A | #C0C7CD | Supporting text |
+| --color-border | #9AA0A6 | #4B5259 | Borders and separators |
+| --color-accent | #C8321F | #D53F2B | Primary action |
+| --color-accent-hover | #A82716 | #B02C1B | Its hover |
+| --color-accent-text | #A82716 | #FF8F7C | Accent used as text |
+| --paper | #F7F8F8 | #D6DADC | Label paper; `LABEL_PAPER` in `palette.ts` must match |
+| --paper-ink | #15171A | #15171A | Print on paper |
+| --case, --case-ink | #15171A, #E9EBEC | #0D0F11, #E9EBEC | The dark shell around Search |
+| --key-*, --deck-key-*, --tray-* | aluminium | black-faced | Keys and their tray |
+| --board-*, --wood-*, --lip-*, --front-* | oak | the same oak at 60% | The shelf |
+| --shade, --shine, --wash | channels | channels | Shadow, caught light and translucent panels: `rgb(var(--shade) / .3)` |
 
-The cassette's label, tape window and reel detail keep fixed colours, matching the SVG in `src/Cassette.tsx`. Its shell, bands and the deck's accent are sampled from the playing cover.
+The first block (`--gloss`, `--tape-*`, `--flight-*`, `--shell-*`, `--readout`) is the same in both themes. Tapes use only that block, so a theme never changes a cover's colours.
+
+The cassette's tape window and reel detail keep fixed colours, matching the SVG in `src/Cassette.tsx`; its label is `--paper`. Its shell, bands and the deck's accent are sampled from the playing cover.
 
 No screen gets a palette of its own. The exceptions are colours taken from a cover: the deck's, and each shelf label's. A new semantic colour goes into the root variables and gets a line in this table.
 

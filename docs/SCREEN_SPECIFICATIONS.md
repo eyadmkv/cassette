@@ -107,4 +107,4 @@ Other Settings sections hold the connection state, saved Client ID, connect/canc
 
 ## Not built yet
 
-A Mixtapes destination, a dark theme, a tray icon and window-state memory, Windows media transport, and a second playback engine.
+A Mixtapes destination, a tray icon and window-state memory, Windows media transport, and a second playback engine.

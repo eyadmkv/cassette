@@ -4,12 +4,13 @@ import type { Track } from "./lib/playback";
 import { paletteFromArtwork } from "./lib/artwork-color";
 import { DEFAULT_PALETTE, type Palette } from "./lib/palette";
 import { mixColour, mixPalette } from "./lib/oklch";
+import { currentTheme, useTheme, type Theme } from "./lib/theme";
 
-type Side = { track: Track | null; palette: Palette };
+type Side = { track: Track | null; palette: Palette; theme: Theme };
 
 const DURATION = 700;
 /** What the deck last showed, so coming back to it does not start from blank. */
-let remembered: Side = { track: null, palette: DEFAULT_PALETTE };
+let remembered: Side = { track: null, palette: DEFAULT_PALETTE, theme: currentTheme() };
 
 const wait = (ms: number) => new Promise<null>((resolve) => window.setTimeout(resolve, ms, null));
 
@@ -38,7 +39,7 @@ async function prepare(url: string): Promise<Palette> {
 
 export function useTrackTransition(track: Track | null, surface: RefObject<HTMLElement | null>) {
   const [sides, setSides] = useState<{ current: Side; previous: Side | null }>(() => ({
-    current: track ? { track, palette: remembered.palette } : remembered,
+    current: track ? { ...remembered, track } : remembered,
     previous: null,
   }));
   const painted = useRef(remembered.palette);
@@ -53,6 +54,7 @@ export function useTrackTransition(track: Track | null, surface: RefObject<HTMLE
     if (surface.current) paintOn(surface.current, painted.current);
   }, [surface]);
 
+  const { theme } = useTheme();
   const id = track?.id;
   const url = track?.artworkUrl;
   useEffect(() => {
@@ -61,10 +63,11 @@ export function useTrackTransition(track: Track | null, surface: RefObject<HTMLE
       // Spotify can report no track for a moment between two. Do not blank the label for that.
       if (!id) await wait(500);
       if (!live) return;
-      if (remembered.track?.id === id && remembered.track?.artworkUrl === url) return;
+      if (remembered.track?.id === id && remembered.track?.artworkUrl === url && remembered.theme === theme) return;
       const next: Side = {
         track: latest.current,
         palette: url ? await prepare(url) : DEFAULT_PALETTE,
+        theme,
       };
       if (!live) return;
       remembered = next;
@@ -100,7 +103,7 @@ export function useTrackTransition(track: Track | null, surface: RefObject<HTMLE
     return () => {
       live = false;
     };
-  }, [id, url, surface]);
+  }, [id, url, surface, theme]);
 
   return { current: sides.current.track, previous: sides.previous?.track ?? null };
 }

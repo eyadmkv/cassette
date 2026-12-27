@@ -46,9 +46,9 @@ describe("the text ink never comes from the cover", () => {
   // These are the two pairs the interface actually draws. Both are fixed tokens, so
   // the same line measures the same on every cover.
   const pairs: [string, string, string, number][] = [
-    ["label title on label paper", "#15171a", LABEL_PAPER, 4.5],
+    ["label title on label paper", "#15171a", LABEL_PAPER.light, 4.5],
     ["bar title on the deck background", "#3d434a", "#c5c9cc", 4.5],
-    ["label artist on label paper", "#3d434a", LABEL_PAPER, 4.5],
+    ["label artist on label paper", "#3d434a", LABEL_PAPER.light, 4.5],
   ];
 
   it("clears body-text contrast on its own background", () => {
@@ -61,23 +61,23 @@ describe("the text ink never comes from the cover", () => {
 describe("the accent floor", () => {
   it("darkens a pale hue until it prints", () => {
     const pale = hslToHex(52, 0.8, 0.72);
-    expect(contrast(pale, LABEL_PAPER)).toBeLessThan(ACCENT_MIN_CONTRAST);
-    const floored = accentOn(pale, LABEL_PAPER);
-    expect(contrast(floored, LABEL_PAPER)).toBeGreaterThanOrEqual(ACCENT_MIN_CONTRAST);
+    expect(contrast(pale, LABEL_PAPER.light)).toBeLessThan(ACCENT_MIN_CONTRAST);
+    const floored = accentOn(pale, LABEL_PAPER.light);
+    expect(contrast(floored, LABEL_PAPER.light)).toBeGreaterThanOrEqual(ACCENT_MIN_CONTRAST);
   });
 
   it("leaves a colour that already prints alone", () => {
     const deep = hslToHex(210, 0.8, 0.34);
-    expect(accentOn(deep, LABEL_PAPER)).toBe(deep);
+    expect(accentOn(deep, LABEL_PAPER.light)).toBe(deep);
   });
 
-  it("holds for every hue a cover can hand back", () => {
+  it.each(["light", "dark"] as const)("holds for every hue a cover can hand back in %s", (theme) => {
     for (let hue = 0; hue < 360; hue += 15) {
-      const accent = accentOn(hslToHex(hue, 0.85, 0.62), LABEL_PAPER);
-      expect(contrast(accent, LABEL_PAPER)).toBeGreaterThanOrEqual(ACCENT_MIN_CONTRAST);
+      const accent = accentOn(hslToHex(hue, 0.85, 0.62), LABEL_PAPER[theme]);
+      expect(contrast(accent, LABEL_PAPER[theme])).toBeGreaterThanOrEqual(ACCENT_MIN_CONTRAST);
       expect(contrast(accent, inkOn(accent))).toBeGreaterThanOrEqual(4.5);
-      const onDark = accentOn(hslToHex(hue, 0.85, 0.62), DECK_STRIP, ACCENT_MIN_CONTRAST, 0);
-      expect(contrast(onDark, DECK_STRIP)).toBeGreaterThanOrEqual(ACCENT_MIN_CONTRAST);
+      const onDark = accentOn(hslToHex(hue, 0.85, 0.62), DECK_STRIP[theme], ACCENT_MIN_CONTRAST, 0);
+      expect(contrast(onDark, DECK_STRIP[theme])).toBeGreaterThanOrEqual(ACCENT_MIN_CONTRAST);
     }
   });
 
@@ -110,7 +110,7 @@ describe("the accent floor", () => {
     const [,, lightness] = rgbToHsl(hexToRgb(pale.spineSurface));
     expect(lightness).toBeLessThanOrEqual(0.581);
     expect(rgbToHsl(hexToRgb(pale.spineSurface))[1]).toBeGreaterThanOrEqual(0.48);
-    expect(contrast(pale.accent, LABEL_PAPER)).toBeGreaterThanOrEqual(ACCENT_MIN_CONTRAST);
+    expect(contrast(pale.accent, LABEL_PAPER.light)).toBeGreaterThanOrEqual(ACCENT_MIN_CONTRAST);
   });
 });
 

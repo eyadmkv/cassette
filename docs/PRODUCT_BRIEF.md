@@ -36,7 +36,7 @@ People who listen to Spotify at a Windows PC and would rather have one dedicated
 
 Now Playing, Explore, Search, Library, album pages, artist pages, playlist pages and Settings.
 
-Still to come: Windows media keys, a tray icon, a dark theme, remembering the window position, and a Mixtapes destination.
+Still to come: Windows media keys, a tray icon, remembering the window position, and a Mixtapes destination.
 
 ## What Cassette is not
 
