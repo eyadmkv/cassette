@@ -540,6 +540,15 @@ pub fn run() {
         .setup(|app| {
             app.state::<soloist_runtime::Supervisor>()
                 .start(app.handle().clone());
+
+            // Look for a newer Soloist after the app is usable, never in front
+            // of it. A failure is silent: the installed build still works.
+            if let Ok(app_data_dir) = app.path().app_data_dir() {
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(10));
+                    let _ = soloist_fetch::stage_update(&app_data_dir);
+                });
+            }
             Ok(())
         })
         .plugin(tauri_plugin_process::init())

@@ -187,6 +187,114 @@ fn nonce() -> u128 {
         .unwrap_or(0)
 }
 
+/// The build Spotify is serving right now, read from the archive's own
+/// headers. A HEAD request costs a few hundred bytes, so this is cheap enough
+/// to ask on every launch.
+pub fn latest_build_date() -> Result<Option<String>, String> {
+    let client = reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(20))
+        .build()
+        .map_err(|error| format!("{DOWNLOAD_FAILED} {error}"))?;
+    let response = client
+        .head(DOWNLOAD_URL)
+        .send()
+        .map_err(|error| format!("{DOWNLOAD_FAILED} {error}"))?;
+    if !response.status().is_success() {
+        return Err(format!(
+            "{DOWNLOAD_FAILED} Spotify answered {}.",
+            response.status()
+        ));
+    }
+    let host = response.url().host_str().unwrap_or("").to_string();
+    if !is_spotify_host(&host) {
+        return Err(format!("{VERIFY_FAILED} The answer came from {host}."));
+    }
+    let header = match response.headers().get(reqwest::header::LAST_MODIFIED) {
+        Some(value) => value,
+        None => return Ok(None),
+    };
+    let text = header.to_str().unwrap_or("");
+    Ok(parse_http_date(text))
+}
+
+/// Read the day out of an HTTP date such as `Fri, 25 Dec 2026 18:25:07 GMT`.
+fn parse_http_date(text: &str) -> Option<String> {
+    let mut parts = text.split_whitespace();
+    let _weekday = parts.next()?;
+    let day: i64 = parts.next()?.parse().ok()?;
+    let month = match parts.next()? {
+        "Jan" => 1,
+        "Feb" => 2,
+        "Mar" => 3,
+        "Apr" => 4,
+        "May" => 5,
+        "Jun" => 6,
+        "Jul" => 7,
+        "Aug" => 8,
+        "Sep" => 9,
+        "Oct" => 10,
+        "Nov" => 11,
+        "Dec" => 12,
+        _ => return None,
+    };
+    let year: i64 = parts.next()?.parse().ok()?;
+    if !(1..=31).contains(&day) {
+        return None;
+    }
+    Some(format!("{year:04}-{month:02}-{day:02}"))
+}
+
+/// Download a newer build into a staging folder when Spotify is serving one.
+/// Nothing is swapped in here: a running executable cannot be replaced on
+/// Windows, so the swap waits for the next start.
+pub fn stage_update(app_data_dir: &Path) -> Result<(), String> {
+    let installed = installed_build_date(app_data_dir);
+    let remote = latest_build_date()?;
+    let (installed, remote) = match (installed, remote) {
+        (Some(installed), Some(remote)) => (installed, remote),
+        _ => return Ok(()),
+    };
+    if remote <= installed {
+        return Ok(());
+    }
+
+    let archive = download()?;
+    verify_archive(&archive)?;
+    let staging = install_dir(app_data_dir).join("update");
+    remove_quietly(&staging);
+    let staged = unpack_into(&archive, &staging)?;
+    if let Err(error) = verify_executable(&staged) {
+        remove_quietly(&staging);
+        return Err(error);
+    }
+    Ok(())
+}
+
+/// Swap a staged build in. Called before the daemon starts, when no process is
+/// holding the executable open.
+pub fn apply_staged_update(app_data_dir: &Path) -> Result<(), String> {
+    let directory = install_dir(app_data_dir);
+    let staged = directory.join("update").join(EXECUTABLE_NAME);
+    if !staged.is_file() {
+        return Ok(());
+    }
+    verify_executable(&staged)?;
+    let destination = directory.join(EXECUTABLE_NAME);
+    if destination.exists() {
+        let _ = fs::remove_file(&destination);
+    }
+    fs::rename(&staged, &destination)
+        .map_err(|error| format!("Cassette could not install the Soloist update: {error}"))?;
+    remove_quietly(&directory.join("update"));
+    Ok(())
+}
+
+fn installed_build_date(app_data_dir: &Path) -> Option<String> {
+    let executable = install_dir(app_data_dir).join(EXECUTABLE_NAME);
+    let build = crate::soloist::read_build_info(&executable).ok()?;
+    build.build_date
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -203,6 +311,16 @@ mod tests {
         assert!(!is_spotify_host("spotifycdn.com.example.test"));
         assert!(!is_spotify_host("notspotifycdn.com"));
         assert!(!is_spotify_host(""));
+    }
+
+    #[test]
+    fn reads_the_day_out_of_an_http_date() {
+        assert_eq!(
+            parse_http_date("Fri, 25 Dec 2026 18:25:07 GMT"),
+            Some("2026-12-25".to_string())
+        );
+        assert_eq!(parse_http_date("nonsense"), None);
+        assert_eq!(parse_http_date("Fri, 25 Foo 2026 18:25:07 GMT"), None);
     }
 
     #[test]

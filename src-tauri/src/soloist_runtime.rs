@@ -370,6 +370,10 @@ fn supervise(app: AppHandle, inner: Arc<Inner>, generation: u64) -> Result<(), S
         .app_data_dir()
         .map_err(|error| format!("Cassette could not locate its app data folder: {error}"))?;
 
+    // A build staged by the last launch is swapped in here, before any
+    // process holds the executable open.
+    let _ = crate::soloist_fetch::apply_staged_update(&app_data_dir);
+
     let configured_path = crate::soloist::read_configured_executable_path(&app)?;
     let executable = resolve_or_install(&app_data_dir, configured_path.as_deref())?;
     let build_warning = check_installed_build(&app, &executable)?;
