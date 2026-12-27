@@ -52,6 +52,12 @@ Playlists, saved albums, followed artists, liked tracks.
 
 Order and identity come from Spotify. The interface does not invent a track count, a release date, artwork or a description.
 
+### The spine label
+
+On the shelf, each tape carries a printed label with the artist, the title and SIDE A. The label takes its colour from the tape's own cover, never from a fixed neutral: no cream, beige or parchment anywhere on the shelf.
+
+The type is white or black, whichever reads better on the sampled colour, at a contrast of at least 4.5:1. If neither clears it, the colour is darkened or lightened until one does. A greyscale cover gives a dark grey of its own, with white type.
+
 ## Album, artist, playlist
 
 The metadata and the items Spotify returned. Play and queue appear when the provider can do them.
