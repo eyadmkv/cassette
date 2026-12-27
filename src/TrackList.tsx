@@ -39,7 +39,8 @@ export function TrackList({
             </button>
             {onQueue && (
               <button
-                className="text"
+                type="button"
+                className="queue-button"
                 aria-label={`Add ${track.title} to the queue`}
                 onClick={() => onQueue(track.id)}
               >

@@ -10,6 +10,7 @@ describe("track mapping", () => {
       artists: [{ name: "A" }, { name: "B" }],
       album: { name: "Late", images: [{ url: "small.jpg", width: 64 }, { url: "big.jpg", width: 640 }] },
       popularity: 55,
+      disc_number: 2,
       external_urls: { spotify: "https://open.spotify.com/track/1" },
     });
     expect(track).toMatchObject({
@@ -20,8 +21,15 @@ describe("track mapping", () => {
       artworkUrl: "big.jpg",
       durationMs: 210000,
       popularity: 55,
+      discNumber: 2,
       spotifyUrl: "https://open.spotify.com/track/1",
     });
+  });
+
+  it("ignores absent or invalid disc numbers", () => {
+    expect(toTrack({ uri: "spotify:track:6", name: "No disc" })?.discNumber).toBeUndefined();
+    expect(toTrack({ uri: "spotify:track:7", name: "Invalid disc", disc_number: 0 })?.discNumber).toBeUndefined();
+    expect(toTrack({ uri: "spotify:track:8", name: "Fractional disc", disc_number: 1.5 })?.discNumber).toBeUndefined();
   });
 
   it("accepts only Spotify's official web host for links", () => {

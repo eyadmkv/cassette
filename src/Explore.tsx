@@ -137,7 +137,8 @@ function Section({
                     </span>
                   </button>
                   <button
-                    className="text"
+                    type="button"
+                    className="queue-button"
                     disabled={!ready || pending !== null}
                     aria-label={`Add ${track.title} to the queue`}
                     onClick={() => during(`queue:${key}`, onQueue(track.id))}

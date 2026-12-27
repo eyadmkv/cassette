@@ -61,7 +61,7 @@ The reels turn while the player reports playback, on a 2.2 second linear cycle. 
 
 On the shelf, tapes settle once on load, a pulled tape comes forward in about 200ms and goes back in about 220ms, and a tape sent to the deck travels there in one move. A track change on the deck takes about 700ms.
 
-Under `prefers-reduced-motion` the rotation stops and the inessential transitions come out.
+Under `prefers-reduced-motion` the rotation stops and the inessential transitions come out. A side change on Album detail rotates the cover briefly, then settles; it is silent. The active side is confirmed from playback, not from a click. The other side groups sit slightly recessed.
 
 ## Shelf settings
 

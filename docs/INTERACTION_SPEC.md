@@ -73,6 +73,12 @@ On the shelf:
 
 Shelf order is Recently played by default. The recent track response ranks matching saved albums newest-first, with other saved albums left in Spotify's saved order. Artist A to Z sorts by artist, then album title. Remember shelf position is On by default and keeps scroll and focused tape locally between launches; Off clears that stored position.
 
+## Album sides
+
+On Album detail, multiple Spotify disc numbers make sides, lettered A, B, C… by ascending disc number. A complete track list is loaded for the album the user opened before side playback is enabled. The cover starts side A; a side marker starts the tracks for that disc. The current side follows the confirmed playing track, defaulting to A when that album is not playing. Other groups are slightly recessed. A confirmed change of side triggers one short, silent flip and settle. A single-disc album or a list without disc numbers has no markers and no flip. No midpoint side is inferred.
+
+The Library shelf remains one standard-width tape per saved album. It does not fetch track lists for every saved album to discover disc counts; on a large library that would add thousands of requests and risk rate limits.
+
 ## Accessibility
 
 - Real buttons and real form controls.

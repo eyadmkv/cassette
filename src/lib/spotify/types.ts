@@ -109,12 +109,14 @@ export function toTrack(raw: unknown, fallbackAlbum?: unknown): Track | null {
   const album = isRecord(raw.album) ? raw.album : fallbackAlbum;
   const externalUrls = isRecord(raw.external_urls) ? raw.external_urls : undefined;
   const durationMs = num(raw.duration_ms) ?? 0;
+  const discNumber = num(raw.disc_number);
   return {
     id,
     title,
     artist: namesOf(raw.artists) || "Unknown artist",
     album: isRecord(album) ? (text(album.name) ?? "") : "",
     albumId: isRecord(album) && text(album.uri) ? text(album.uri) : undefined,
+    discNumber: Number.isInteger(discNumber) && (discNumber ?? 0) >= 1 ? discNumber : undefined,
     artworkUrl: isRecord(album) ? bestImage(album.images) : undefined,
     spotifyUrl: spotifyContentUrl(externalUrls?.spotify),
     durationMs,

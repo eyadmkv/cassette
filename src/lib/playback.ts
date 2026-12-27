@@ -5,6 +5,8 @@ export type Track = {
   artist: string;
   album: string;
   albumId?: string;
+  /** The source album's disc number, when supplied. */
+  discNumber?: number;
   artworkUrl?: string;
   /** Spotify's own web URL, when present in the source payload. */
   spotifyUrl?: string;

@@ -75,6 +75,10 @@ The type is white or black, whichever reads better on the sampled colour, at a c
 
 The metadata and the items Spotify returned. Play and queue appear when the provider can do them.
 
+On Album detail, tracks group by Spotify disc number when every track has one and the album has more than one disc. Disc groups become sides A, B, C… in ascending disc order. The cover starts side A; a side marker starts its side. The current side is open and the others sit slightly recessed. A confirmed change of side flips the cover once, then settles, with no sound. A single-disc album, or an album whose tracks have no disc numbers, keeps the existing layout with no side markers or flip. Cassette never splits a list at the midpoint because that would invent a side boundary the album did not have.
+
+Album detail loads the selected album's track pages before enabling side playback, so a marker plays the whole disc. This paging is limited to the album the user opened. The Library shelf stays unchanged at one standard-width spine per saved album; it does not fetch every album's tracks to discover disc count, which would turn thousands of saved albums into thousands of extra requests and risk Spotify rate limits.
+
 No editing controls while playlist write access is not there.
 
 ## Settings

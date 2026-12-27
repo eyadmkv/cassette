@@ -9,6 +9,7 @@ import { TrackList } from "./TrackList";
 import { formatRelease, plural } from "./lib/format";
 import { appendLetterIndex } from "./lib/shelf-index";
 import { sortShelfAlbums } from "./lib/shelf-order";
+import { groupAlbumSides } from "./lib/album-sides";
 import type { ShelfSettings } from "./lib/shelf-settings";
 import {
   addPage,
@@ -605,8 +606,43 @@ function AlbumView({
   onQueue,
 }: DetailProps & { id: string }) {
   const album = useLoad(`album:${id}`, (signal) => catalog.album(id, signal));
-
   const tracks = usePagedLoad(`album-tracks:${id}`, (offset, signal) => catalog.albumTracks(id, offset, signal));
+  const previousSide = useRef<string | null>(null);
+  const [sideFlipping, setSideFlipping] = useState(false);
+
+  // A side marker must cover the whole album, so finish this album's track paging
+  // before exposing side groups. This is one detail page, not a library-wide scan.
+  useEffect(() => {
+    if (tracks.state !== "ready" || tracks.data.next === null || tracks.loadingMore || tracks.message) return;
+    void tracks.loadMore();
+  }, [tracks]);
+
+  const sideGroups = tracks.state === "ready" && tracks.data.next === null
+    ? groupAlbumSides(tracks.data.items)
+    : null;
+  const playingSide = sideGroups?.find((side) => side.tracks.some((track) => track.id === currentUri));
+  const activeSide = playingSide ?? sideGroups?.[0];
+
+  useEffect(() => {
+    previousSide.current = null;
+    setSideFlipping(false);
+  }, [id]);
+
+  useEffect(() => {
+    const current = playingSide?.label ?? null;
+    const prior = previousSide.current;
+    if (current === null) {
+      previousSide.current = null;
+      setSideFlipping(false);
+      return;
+    }
+    previousSide.current = current;
+    if (prior === null || prior === current) return;
+    setSideFlipping(true);
+    const timer = window.setTimeout(() => setSideFlipping(false), 440);
+    return () => window.clearTimeout(timer);
+  }, [id, playingSide?.label]);
+
   if (album.state === "loading" || tracks.state === "loading") {
     return <section className="page"><p role="status">Loading the album…</p></section>;
   }
@@ -614,12 +650,47 @@ function AlbumView({
   if (tracks.state === "error") return <section className="page"><PageError loaded={tracks} /></section>;
   const data = album.data;
   if (!data) return <section className="page"><p>That album is not available.</p></section>;
+
+  const trackListIncomplete = tracks.data.next !== null;
+  const indexingSides = trackListIncomplete && !tracks.message;
+  const playSide = (side: NonNullable<typeof sideGroups>[number]) => {
+    const uris = side.tracks.map((track) => track.id);
+    if (uris.length) onPlayTracks(uris, uris[0]);
+  };
+
   return (
     <section className="page detail">
       <Header canGoBack={canGoBack} onBack={onBack} />
       <div className="detail-grid">
         <aside>
-          {data.image && <img src={data.image} alt="" />}
+          <button
+            type="button"
+            className={`album-cover-control${sideFlipping ? " is-flipping" : ""}`}
+            aria-label={sideGroups ? "Play side A" : "Play album"}
+            disabled={trackListIncomplete}
+            onClick={() => sideGroups ? playSide(sideGroups[0]) : onPlayContext(data.uri)}
+          >
+            {data.image ? <img src={data.image} alt="" /> : <span className="album-cover-placeholder" />}
+            <span className="album-cover-action-label">
+              {trackListIncomplete ? "Loading sides…" : sideGroups ? "Play side A" : "Play album"}
+            </span>
+          </button>
+          {sideGroups && (
+            <div className="album-side-markers" role="group" aria-label="Album sides">
+              {sideGroups.map((side) => (
+                <button
+                  key={side.discNumber}
+                  type="button"
+                  className="album-side-marker"
+                  aria-pressed={activeSide?.label === side.label}
+                  aria-label={`Play side ${side.label}, disc ${side.discNumber}`}
+                  onClick={() => playSide(side)}
+                >
+                  {side.label}
+                </button>
+              ))}
+            </div>
+          )}
           <h2 dir="auto">{data.name}</h2>
           <p>{data.artists}</p>
 
@@ -628,20 +699,40 @@ function AlbumView({
               .filter(Boolean)
               .join(" · ")}
           </p>
-          <button className="key primary" onClick={() => onPlayContext(data.uri)}>
-            Play album
-          </button>
+          {!sideGroups && (
+            <button className="key primary" disabled={trackListIncomplete} onClick={() => onPlayContext(data.uri)}>
+              Play album
+            </button>
+          )}
+          {trackListIncomplete && tracks.message && (
+            <p className="fine">Load the remaining tracks to enable disc sides and side playback.</p>
+          )}
         </aside>
         <div>
-          <TrackList
-            tracks={tracks.data.items}
-            empty={tracks.data.next === null ? undefined : "Nothing to show yet. Load more."}
-            currentUri={currentUri}
-            onPlay={(list, startUri) => onPlayTracks(list.map((t) => t.id), startUri)}
-            onQueue={onQueue}
-
-          />
-          <PageControls loaded={tracks} label="tracks" />
+          {indexingSides && <p role="status">Loading the full track list to identify album sides…</p>}
+          {sideGroups ? sideGroups.map((side) => {
+            const currentSide = activeSide?.label === side.label;
+            return (
+              <section key={side.discNumber} className={`album-side-group${currentSide ? " is-current" : " is-recessed"}`}>
+                <h3>Side {side.label} <span>· Disc {side.discNumber}</span></h3>
+                <TrackList
+                  tracks={side.tracks}
+                  currentUri={currentUri}
+                  onPlay={(list, startUri) => onPlayTracks(list.map((track) => track.id), startUri)}
+                  onQueue={onQueue}
+                />
+              </section>
+            );
+          }) : !indexingSides && (
+            <TrackList
+              tracks={tracks.data.items}
+              empty={tracks.data.next === null ? undefined : "Nothing to show yet. Load more."}
+              currentUri={currentUri}
+              onPlay={(list, startUri) => onPlayTracks(list.map((track) => track.id), startUri)}
+              onQueue={onQueue}
+            />
+          )}
+          {!indexingSides && <PageControls loaded={tracks} label="tracks" />}
         </div>
       </div>
     </section>
