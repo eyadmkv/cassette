@@ -1,7 +1,7 @@
 use std::io::{Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use std::sync::{Arc, Mutex};
@@ -17,6 +17,79 @@ use tauri::{AppHandle, Emitter, Manager};
 const DEVICE_NAME: &str = "Cassette";
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(20);
 const RESTART_LIMIT: usize = 3;
+
+/// Where we record the engine we started, so a later run can end it instead of
+/// finding its data directory locked by a process nobody tracks.
+const ENGINE_PID_FILE: &str = "engine.pid";
+
+fn engine_pid_path(app_data_dir: &Path) -> PathBuf {
+    app_data_dir.join("soloist").join(ENGINE_PID_FILE)
+}
+
+fn remember_engine(app_data_dir: &Path, pid: u32) {
+    let path = engine_pid_path(app_data_dir);
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::write(path, pid.to_string());
+}
+
+/// End an engine a previous run left behind.
+///
+/// Dropping a child handle does not end the process on Windows, and the engine
+/// outlives a parent that is killed, so a stale one can hold the data directory
+/// and make every later start fail with a lock error.
+fn end_previous_engine(app_data_dir: &Path) {
+    let path = engine_pid_path(app_data_dir);
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return;
+    };
+    let _ = std::fs::remove_file(&path);
+    let Ok(pid) = text.trim().parse::<u32>() else {
+        return;
+    };
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let _ = Command::new("taskkill")
+            .args(["/F", "/PID", &pid.to_string()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW)
+            .status();
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = Command::new("kill")
+            .args(["-9", &pid.to_string()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+    thread::sleep(Duration::from_millis(300));
+}
+
+/// Provision the key, and if the data directory is locked, end the engine we
+/// left behind and try once more rather than reporting a dead end.
+fn provision_with_retry(
+    app_data_dir: &Path,
+    executable: &Path,
+    data_dir: &Path,
+    key: &str,
+) -> Result<(), String> {
+    match provision_api_key(executable, data_dir, key) {
+        Ok(()) => Ok(()),
+        Err(error) if error.to_ascii_lowercase().contains("lock") => {
+            eprintln!("Soloist's data folder was locked; ending the engine we left behind and trying once more.");
+            end_previous_engine(app_data_dir);
+            provision_api_key(executable, data_dir, key)
+        }
+        Err(error) => Err(error),
+    }
+}
 
 /// What Soloist says when it never came up. It is the one error that means the
 /// engine needs something more than another try.
@@ -383,6 +456,10 @@ fn supervise(app: AppHandle, inner: Arc<Inner>, generation: u64) -> Result<(), S
     // process holds the executable open.
     let _ = crate::soloist_fetch::apply_staged_update(&app_data_dir);
 
+    // Anything still running from an earlier run of Cassette owns the data
+    // directory, and provisioning cannot lock it while that is true.
+    end_previous_engine(&app_data_dir);
+
     let configured_path = crate::soloist::read_configured_executable_path(&app)?;
     let executable = resolve_or_install(&app, &inner, &app_data_dir, configured_path.as_deref())?;
     let build_warning = check_installed_build(&app, &executable)?;
@@ -608,7 +685,8 @@ fn launch(
         Err(error) if manual || !error.starts_with(STARTUP_EXIT_PREFIX) => Err(error),
         Err(first) => {
             eprintln!("Cassette is writing the Soloist key, then trying the engine again.");
-            provision_api_key(executable, &app_data_dir.join("soloist").join("data"), key)
+            let data_dir = app_data_dir.join("soloist").join("data");
+            provision_with_retry(app_data_dir, executable, &data_dir, key)
                 .map_err(|error| {
                     format!(
                         "{error} The key can be set by hand; Settings shows the command and where it goes."
@@ -679,6 +757,7 @@ fn launch_once(
             .stderr(Stdio::null())
             .spawn()
             .map_err(|error| format!("Cassette could not start Soloist: {error}"))?;
+        remember_engine(app_data_dir, child.id());
         *slot = Some((generation, child));
     }
 
