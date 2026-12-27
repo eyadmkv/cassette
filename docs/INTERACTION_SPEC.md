@@ -71,7 +71,7 @@ On the shelf:
 - Enter or Space pulls a tape. With Play on pull On, that sends the saved album to the deck. With Pull-then-press, the pull reveals the J-card; a second Enter or the Send to deck button sends it.
 - Escape puts it back.
 
-Shelf order is Recently played by default. The recent track response ranks matching saved albums newest-first, with other saved albums left in Spotify's saved order. Artist A to Z sorts by artist, then album title. Remember shelf position is On by default and keeps scroll and focused tape locally between launches; Off clears that stored position.
+Shelf order is Recently played by default. The recent track response ranks matching saved albums newest-first, with other saved albums left in Spotify's saved order. Artist A to Z sorts by artist, then album title. Added sorts by the date each album was saved, newest first, with undated albums last; ties and undated albums keep Spotify's saved order. Remember shelf position is On by default and keeps scroll and focused tape locally between launches; Off clears that stored position.
 
 ## Album sides
 
