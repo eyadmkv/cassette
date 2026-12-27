@@ -35,7 +35,7 @@ Controls are disabled when the player is not ready. On failure the last confirme
 
 Linear rotation while playback is confirmed. The two radii follow roughly how much tape is on each hub, so the take-up reel fills as the track runs.
 
-All of it is CSS. No React render loop per frame.
+The rotation is CSS, and the browser's animation API only changes its rate, so a reel never jumps. No React render loop per frame: the colour change between tracks writes CSS variables to the deck directly.
 
 With reduced motion on, rotation stops and everything else still reads.
 
@@ -63,6 +63,22 @@ Cancelling comes back without pretending to be connected. A callback error or a 
 
 None of them fire while you are typing.
 
+On the shelf:
+
+- The shelf is one Tab stop.
+- Left and Right move along the tapes, Up and Down between planks.
+- Home and End go to the first and last loaded tape. Page Up and Page Down jump a screen.
+- Enter or Space pulls a tape. With Play on pull On, that sends the saved album to the deck. With Pull-then-press, the pull reveals the J-card; a second Enter or the Send to deck button sends it.
+- Escape puts it back.
+
+Shelf order is Recently played by default. The recent track response ranks matching saved albums newest-first, with other saved albums left in Spotify's saved order. Artist A to Z sorts by artist, then album title. Remember shelf position is On by default and keeps scroll and focused tape locally between launches; Off clears that stored position.
+
+## Album sides
+
+On Album detail, multiple Spotify disc numbers make sides, lettered A, B, C… by ascending disc number. A complete track list is loaded for the album the user opened before side playback is enabled. The cover starts side A; a side marker starts the tracks for that disc. The current side follows the confirmed playing track, defaulting to A when that album is not playing. Other groups are slightly recessed. A confirmed change of side triggers one short, silent flip and settle. A single-disc album or a list without disc numbers has no markers and no flip. No midpoint side is inferred.
+
+The Library shelf remains one standard-width tape per saved album. It does not fetch track lists for every saved album to discover disc counts; on a large library that would add thousands of requests and risk rate limits.
+
 ## Accessibility
 
 - Real buttons and real form controls.
@@ -71,4 +87,4 @@ None of them fire while you are typing.
 - Sliders that expose their value to assistive technology.
 - Progress updates that are not announced every frame.
 - Connection and playback state in words, not only in colour or motion.
-- Reduced motion respected throughout.
+- Reduced motion follows the operating system throughout. There is no in-app toggle.

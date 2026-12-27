@@ -24,8 +24,8 @@ Windows users who already pay for Spotify and would rather listen from a dedicat
 - A cassette that draws the current track and its playback state.
 - Search across tracks, artists, albums and playlists, with filters, sorting and paging.
 - Explore and Library.
-- Album, artist and playlist pages.
-- Settings for connecting, changing the Client ID, disconnecting and clearing the local session.
+- Album detail groups tracks by confirmed Spotify disc numbers and supports side playback. It never invents a midpoint. The Library shelf stays at one standard-width spine per saved album and does not fetch every saved album's tracks.
+- Settings for connecting, changing the Client ID, disconnecting and clearing the local session, plus shelf colour intensity, order, pull behavior and remembered position.
 - Linux and Windows CI, including the Windows installer.
 
 No one has yet played audio from the packaged app with a Premium account. A green build and a DRM probe are not that test.

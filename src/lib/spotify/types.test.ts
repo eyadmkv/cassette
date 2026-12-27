@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bestImage, pageOf, toAlbum, toArtist, toPlaylist, toTrack, unwrapEntry } from "./types";
+import { bestImage, pageOf, spineImage, toAlbum, toArtist, toPlaylist, toTrack, unwrapEntry } from "./types";
 
 describe("track mapping", () => {
   it("maps a complete track", () => {
@@ -10,6 +10,8 @@ describe("track mapping", () => {
       artists: [{ name: "A" }, { name: "B" }],
       album: { name: "Late", images: [{ url: "small.jpg", width: 64 }, { url: "big.jpg", width: 640 }] },
       popularity: 55,
+      disc_number: 2,
+      external_urls: { spotify: "https://open.spotify.com/track/1" },
     });
     expect(track).toMatchObject({
       id: "spotify:track:1",
@@ -19,7 +21,24 @@ describe("track mapping", () => {
       artworkUrl: "big.jpg",
       durationMs: 210000,
       popularity: 55,
+      discNumber: 2,
+      spotifyUrl: "https://open.spotify.com/track/1",
     });
+  });
+
+  it("ignores absent or invalid disc numbers", () => {
+    expect(toTrack({ uri: "spotify:track:6", name: "No disc" })?.discNumber).toBeUndefined();
+    expect(toTrack({ uri: "spotify:track:7", name: "Invalid disc", disc_number: 0 })?.discNumber).toBeUndefined();
+    expect(toTrack({ uri: "spotify:track:8", name: "Fractional disc", disc_number: 1.5 })?.discNumber).toBeUndefined();
+  });
+
+  it("accepts only Spotify's official web host for links", () => {
+    const track = toTrack({
+      uri: "spotify:track:4",
+      name: "Link test",
+      external_urls: { spotify: "https://open.spotify.com.evil.example/track/4" },
+    });
+    expect(track?.spotifyUrl).toBeUndefined();
   });
 
   it("refuses a payload with no identity rather than rendering an empty row", () => {
@@ -54,7 +73,11 @@ describe("album, artist and playlist mapping", () => {
       release_date_precision: "month",
       total_tracks: 9,
       artists: [{ name: "Mara Vale" }],
-      images: [{ url: "cover.jpg", width: 640 }],
+      images: [
+        { url: "small.jpg", width: 64, height: 64 },
+        { url: "spine.jpg", width: 300, height: 300 },
+        { url: "cover.jpg", width: 640, height: 640 },
+      ],
     });
     expect(album).toMatchObject({
       name: "Salt Air",
@@ -63,6 +86,8 @@ describe("album, artist and playlist mapping", () => {
       releasePrecision: "month",
       totalTracks: 9,
       artists: "Mara Vale",
+      image: "cover.jpg",
+      spineImage: "spine.jpg",
     });
   });
 
@@ -94,6 +119,16 @@ describe("images and pages", () => {
     ).toBe("b");
     expect(bestImage([])).toBeUndefined();
     expect(bestImage(undefined)).toBeUndefined();
+  });
+
+  it("picks the smallest cover large enough for the shelf and falls back when needed", () => {
+    expect(spineImage([
+      { url: "tiny.jpg", width: 64, height: 64 },
+      { url: "medium.jpg", width: 300, height: 300 },
+      { url: "large.jpg", width: 640, height: 640 },
+    ])).toBe("medium.jpg");
+    expect(spineImage([{ url: "only.jpg", width: 64, height: 64 }])).toBe("only.jpg");
+    expect(spineImage([])).toBeUndefined();
   });
 
   it("filters malformed rows out of a page instead of failing the page", () => {

@@ -166,10 +166,11 @@ async fn find_cover_art_spine(title: String, artist: String) -> Result<Option<St
 /// Only these destinations may be opened. The frontend cannot ask the OS to open
 /// anything else, which keeps this command from becoming a general-purpose
 /// launcher.
-const ALLOWED_PREFIXES: [&str; 3] = [
+const ALLOWED_PREFIXES: [&str; 4] = [
     "https://accounts.spotify.com/authorize",
     "https://developer.spotify.com/dashboard",
     "https://www.spotify.com/account/overview",
+    "https://open.spotify.com/",
 ];
 
 fn url_is_allowed(url: &str) -> bool {
@@ -524,6 +525,10 @@ mod tests {
             "https://accounts.spotify.com/authorize?client_id=1&response_type=code"
         ));
         assert!(url_is_allowed("https://developer.spotify.com/dashboard"));
+        assert!(url_is_allowed("https://open.spotify.com/track/4"));
+        assert!(!url_is_allowed(
+            "https://open.spotify.com.evil.example/track/4"
+        ));
         assert!(!url_is_allowed("https://example.com/"));
         assert!(!url_is_allowed(
             "https://accounts.spotify.com/authorize\" --flag"

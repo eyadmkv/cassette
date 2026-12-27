@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Cassette } from "./Cassette";
 import { VolumeKnob } from "./VolumeKnob";
 import { formatTime } from "./lib/format";
-import { paletteFromArtwork } from "./lib/artwork-color";
-import { DEFAULT_PALETTE, type Palette } from "./lib/palette";
 import { throttle } from "./lib/throttle";
+import { SpineArt } from "./SpineArt";
+import { useTrackTransition } from "./useTrackTransition";
+import "./shelf.css";
+import "./deck.css";
 import { shouldOfferPlayHere, type PlaybackEngine, type PlaybackSnapshot, type Track } from "./lib/playback";
 
 /** The deck. It reads its own palette from the cover on the label. */
@@ -23,24 +25,9 @@ export function NowPlaying({
   run: (action: Promise<unknown> | undefined) => Promise<void>;
   toggle: () => void;
 }) {
-  const [palette, setPalette] = useState<Palette>(DEFAULT_PALETTE);
+  const deck = useRef<HTMLElement>(null);
+  const { current, previous } = useTrackTransition(track, deck);
   const ready = snapshot.connection === "ready";
-  const artworkUrl = track?.artworkUrl;
-
-  useEffect(() => {
-    if (!artworkUrl) {
-      setPalette(DEFAULT_PALETTE);
-      return;
-
-    }
-    let live = true;
-    void paletteFromArtwork(artworkUrl).then((next) => {
-      if (live) setPalette(next ?? DEFAULT_PALETTE);
-    });
-    return () => {
-      live = false;
-    };
-  }, [artworkUrl]);
 
   // Space out volume commands while the knob is dragged; the last one always lands.
   const volume = useMemo(
@@ -54,23 +41,15 @@ export function NowPlaying({
     <section
         className="deck"
         aria-label="Cassette deck"
-        style={
-          {
-            "--color-accent": palette.accent,
-            "--color-accent-hover": palette.accentDeep,
-            "--color-accent-deep": palette.accentDeep,
-            "--color-accent-ondark": palette.onDark,
-            "--on-accent": palette.onAccent,
-          } as React.CSSProperties
-        }
+        ref={deck}
       >
         <div className="well">
 
           <Cassette
-            track={track}
+            track={current}
+            previous={previous}
             progress={duration ? Math.min(position / duration, 1) : 0}
             playing={playing}
-            palette={palette}
             volume={
               <VolumeKnob
                 value={snapshot.volume}
@@ -178,6 +157,24 @@ export function NowPlaying({
           >
             {snapshot.repeat === "one" ? "Repeat 1" : snapshot.repeat === "all" ? "Repeat all" : "Repeat"}
           </button>
+        </div>
+
+        {/* The playing tape's case, on a ledge of the same wood as the shelf. */}
+        <div className="ledge" aria-hidden="true">
+          <div className="ledge-case">
+            {[previous, current].map((side, index) =>
+              side?.artworkUrl && (index === 1 || side.artworkUrl !== current?.artworkUrl) ? (
+                <span
+                  key={side.artworkUrl}
+                  className={`ledge-spine ${index ? "is-entering" : "is-leaving"}`}
+                >
+                  <SpineArt url={side.artworkUrl} title={side.title} artist={side.artist} />
+                </span>
+              ) : null,
+            )}
+          </div>
+          <span className="ledge-caption">Now playing</span>
+          <div className="ledge-plank wood" />
         </div>
       </section>
   );

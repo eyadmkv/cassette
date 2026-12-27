@@ -1,0 +1,27 @@
+/* Artwork is Spotify's: whole, unfiltered, nothing on it, corners at its 4px. */
+.explore-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 24px 16px; margin: 0; padding: 0; list-style: none; }
+.explore-grid li { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+.explore-play { display: flex; flex-direction: column; gap: 4px; width: 100%; padding: 0; border: 0; background: none; font: inherit; font-size: 12px; text-align: left; color: var(--color-text-secondary); overflow-wrap: anywhere; }
+.explore-play img, .explore-blank { display: block; width: 100%; height: auto; border-radius: 4px; }
+.explore-blank { aspect-ratio: 1; background: var(--color-surface-inset); }
+.explore-play strong { margin-top: 4px; font-size: 14px; color: var(--color-ink); }
+.explore-play:hover:enabled strong, .explore-play:active:enabled strong { text-decoration: underline; }
+.explore-play[aria-current] strong { font-weight: 800; }
+.explore-play:disabled { cursor: default; }
+.explore-grid .queue-button { margin-top: 6px; }
+.explore [role="alert"] .key, .explore [role="status"] .key { display: inline-grid; margin-right: 8px; }
+.explore-more { margin-top: 8px; }
+.explore-more a {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 3px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.explore-more img { display: block; width: 72px; height: auto; }
+.explore-more a:hover { background: var(--color-surface); color: var(--color-ink); text-decoration: underline; }
+.explore-more a:focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }

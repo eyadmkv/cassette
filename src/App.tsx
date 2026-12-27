@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Browse } from "./Browse";
+import { Explore } from "./Explore";
 import { Search } from "./Search";
 import { Settings } from "./Settings";
 import { Setup } from "./Setup";
 import { createSession } from "./lib/session";
 import { NowPlaying } from "./NowPlaying";
-import { isTauri } from "./lib/native";
+import { isTauri, openExternal } from "./lib/native";
 import { createUpdater, tauriBackend, type UpdateState } from "./lib/update";
 import type { AuthState } from "./lib/session";
-import type { PlaybackSnapshot } from "./lib/playback";
+import type { PlaybackSnapshot, Track } from "./lib/playback";
+import type { ShelfItem } from "./Shelf";
 import { emptySnapshot } from "./lib/playback";
+import { readShelfSettings, writeShelfSettings, type ShelfSettings } from "./lib/shelf-settings";
 
 export type Route =
   | { name: "now" }
@@ -38,9 +41,11 @@ export default function App() {
   const session = useMemo(() => createSession(), []);
   const [auth, setAuth] = useState<AuthState>({ phase: "unconfigured", clientId: "" });
   const [snapshot, setSnapshot] = useState<PlaybackSnapshot>(emptySnapshot);
+  const [shelfPreview, setShelfPreview] = useState<{ track: Track; previousId: string | null } | null>(null);
   const [route, setRoute] = useState<Route>({ name: "now" });
   const [history, setHistory] = useState<Route[]>([]);
   const [notice, setNotice] = useState<string>("");
+  const [shelfSettings, setShelfSettings] = useState<ShelfSettings>(() => readShelfSettings());
   const [draft, setDraft] = useState<number | null>(null);
   const startupStarted = useRef(false);
   const [update, setUpdate] = useState<UpdateState>({ phase: "idle" });
@@ -93,6 +98,11 @@ export default function App() {
   const engine = session.getPlaybackEngine();
   const catalog = session.getCatalog();
 
+  const updateShelfSettings = useCallback((next: ShelfSettings) => {
+    setShelfSettings(next);
+    writeShelfSettings(next);
+  }, []);
+
   const run = useCallback(async (action: Promise<unknown> | undefined) => {
     if (!action) return;
     try {
@@ -101,8 +111,17 @@ export default function App() {
     } catch (error) {
 
       setNotice(error instanceof Error ? error.message : "That did not work. Try again.");
+      setShelfPreview(null);
     }
   }, []);
+
+  const openSpotify = useCallback(async (url: string) => {
+    if (isTauri()) {
+      await run(openExternal(url));
+      return;
+    }
+    window.open(url, "_blank", "noopener,noreferrer");
+  }, [run]);
 
   const go = useCallback((next: Route) => {
     setRoute((current) => {
@@ -122,6 +141,15 @@ export default function App() {
 
   const playing = snapshot.playing;
   const track = snapshot.track;
+  useEffect(() => {
+    if (!shelfPreview) return;
+    if (track && track.id !== shelfPreview.previousId) {
+      setShelfPreview(null);
+      return;
+    }
+    const timer = window.setTimeout(() => setShelfPreview(null), 12000);
+    return () => window.clearTimeout(timer);
+  }, [shelfPreview, track]);
   const duration = snapshot.durationMs || track?.durationMs || 0;
   const position = draft ?? snapshot.positionMs;
 
@@ -191,6 +219,8 @@ export default function App() {
         onCheckUpdate={() => void updater.check()}
         onInstallUpdate={() => void updater.install()}
         onRestart={() => void updater.restart()}
+        shelfSettings={shelfSettings}
+        onShelfSettingsChange={updateShelfSettings}
       />
     );
   } else if (route.name === "search") {
@@ -209,6 +239,18 @@ export default function App() {
         <p>Connect Spotify to search the catalogue.</p>
       </section>
     );
+  } else if (route.name === "explore" && catalog) {
+    screen = (
+      <Explore
+        catalog={catalog}
+        currentUri={track?.id}
+        ready={snapshot.connection === "ready"}
+        onPlay={(uris, startUri) => run(engine?.playTracks(uris, startUri))}
+        onQueue={(uri) => run(engine?.enqueue(uri))}
+        onOpenSettings={() => go({ name: "settings" })}
+        onOpenSpotify={openSpotify}
+      />
+    );
   } else if (route.name === "explore" || route.name === "library" || route.name === "album" || route.name === "artist" || route.name === "playlist") {
     screen = catalog ? (
       <Browse
@@ -222,6 +264,18 @@ export default function App() {
         onPlayTracks={(uris, startUri) => void run(engine?.playTracks(uris, startUri))}
         onPlayContext={(uri) => void run(engine?.playContext(uri))}
         onQueue={(uri) => void run(engine?.enqueue(uri))}
+        shelfSettings={shelfSettings}
+        onShelfTrack={(item: ShelfItem) => setShelfPreview({
+          previousId: track?.id ?? null,
+          track: {
+            id: item.uri ?? item.id,
+            title: item.name,
+            artist: item.by,
+            album: item.name,
+            artworkUrl: item.image,
+            durationMs: 0,
+          },
+        })}
       />
     ) : (
       <section className="page">
@@ -236,10 +290,10 @@ export default function App() {
     screen = (
       <NowPlaying
 
-        track={track}
-        playing={playing}
-        position={position}
-        duration={duration}
+        track={shelfPreview?.track ?? track}
+        playing={shelfPreview ? true : playing}
+        position={shelfPreview ? 0 : position}
+        duration={shelfPreview?.track.durationMs ?? duration}
         snapshot={snapshot}
         engine={engine}
         draft={draft}

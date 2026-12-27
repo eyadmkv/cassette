@@ -15,6 +15,7 @@ export type Album = {
   releasePrecision?: "year" | "month" | "day";
   totalTracks?: number;
   image?: string;
+  spineImage?: string;
 };
 
 export type Artist = {
@@ -62,11 +63,41 @@ export function bestImage(value: unknown): string | undefined {
   return images.sort((a, b) => b.w - a.w)[0].url;
 }
 
+/** Pick a cover variant that can fill the shelf's 120px cover crop at 2x. */
+export function spineImage(value: unknown): string | undefined {
+  const images = arr(value)
+    .map((entry) => {
+      if (!isRecord(entry)) return null;
+      const width = num(entry.width) ?? num(entry.height) ?? 0;
+      const height = num(entry.height) ?? width;
+      return { url: text(entry.url), width, height };
+    })
+    .filter((entry): entry is { url: string; width: number; height: number } =>
+      entry !== null && typeof entry.url === "string" && entry.width >= 240 && entry.height >= 240,
+    );
+  if (!images.length) return bestImage(value);
+  return images.sort((a, b) => a.width - b.width)[0].url;
+}
+
 const namesOf = (value: unknown): string =>
   arr(value)
     .map((entry) => (isRecord(entry) ? text(entry.name) : undefined))
     .filter((name): name is string => Boolean(name))
     .join(", ");
+
+const spotifyContentUrl = (value: unknown): string | undefined => {
+  const candidate = text(value);
+  if (!candidate || candidate !== candidate.trim()) return undefined;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.origin === "https://open.spotify.com" && !parsed.username && !parsed.password) {
+      return candidate;
+    }
+  } catch {
+    // A bad external link should not reach the UI or the native opener.
+  }
+  return undefined;
+};
 
 export function toTrack(raw: unknown, fallbackAlbum?: unknown): Track | null {
   if (!isRecord(raw)) return null;
@@ -76,14 +107,18 @@ export function toTrack(raw: unknown, fallbackAlbum?: unknown): Track | null {
   const title = text(raw.name);
   if (!id || !title) return null;
   const album = isRecord(raw.album) ? raw.album : fallbackAlbum;
+  const externalUrls = isRecord(raw.external_urls) ? raw.external_urls : undefined;
   const durationMs = num(raw.duration_ms) ?? 0;
+  const discNumber = num(raw.disc_number);
   return {
     id,
     title,
     artist: namesOf(raw.artists) || "Unknown artist",
     album: isRecord(album) ? (text(album.name) ?? "") : "",
     albumId: isRecord(album) && text(album.uri) ? text(album.uri) : undefined,
+    discNumber: Number.isInteger(discNumber) && (discNumber ?? 0) >= 1 ? discNumber : undefined,
     artworkUrl: isRecord(album) ? bestImage(album.images) : undefined,
+    spotifyUrl: spotifyContentUrl(externalUrls?.spotify),
     durationMs,
     popularity: num(raw.popularity),
   };
@@ -107,6 +142,7 @@ export function toAlbum(raw: unknown): Album | null {
       precision === "year" || precision === "month" || precision === "day" ? precision : undefined,
     totalTracks: num(raw.total_tracks),
     image: bestImage(raw.images),
+    spineImage: spineImage(raw.images),
   };
 }
 

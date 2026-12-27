@@ -4,6 +4,7 @@ import type { PlaybackSnapshot } from "./lib/playback";
 import type { UpdateState } from "./lib/update";
 import { clientIdPattern, redirectUri } from "./lib/spotify/auth";
 import { openExternal } from "./lib/native";
+import type { ShelfSettings } from "./lib/shelf-settings";
 
 const DASHBOARD = "https://developer.spotify.com/dashboard";
 
@@ -19,6 +20,8 @@ export function Settings({
   onCheckUpdate,
   onInstallUpdate,
   onRestart,
+  shelfSettings,
+  onShelfSettingsChange,
 }: {
   auth: AuthState;
   snapshot: PlaybackSnapshot;
@@ -31,6 +34,8 @@ export function Settings({
   onCheckUpdate: () => void;
   onInstallUpdate: () => void;
   onRestart: () => void;
+  shelfSettings: ShelfSettings;
+  onShelfSettingsChange: (settings: ShelfSettings) => void;
 }) {
   const [id, setId] = useState(auth.clientId);
   const [note, setNote] = useState("");
@@ -63,6 +68,104 @@ export function Settings({
   return (
     <section className="page">
       <h1>Settings</h1>
+
+      <div className="panel shelf-settings">
+        <h2>Shelf</h2>
+        <p>Choose how the saved-album shelf looks, sorts, and responds to a pull.</p>
+
+        <fieldset className="shelf-setting">
+          <legend>Colour intensity</legend>
+          <p className="fine">How strongly each tape label takes colour from its cover.</p>
+          <div className="setting-options">
+            {(["low", "medium", "high"] as const).map((value) => (
+              <label key={value}>
+                <input
+                  type="radio"
+                  name="label-intensity"
+                  value={value}
+                  checked={shelfSettings.labelIntensity === value}
+                  onChange={() => onShelfSettingsChange({ ...shelfSettings, labelIntensity: value })}
+                />
+                {value[0].toUpperCase() + value.slice(1)}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <fieldset className="shelf-setting">
+          <legend>Shelf order</legend>
+          <div className="setting-options">
+            <label>
+              <input
+                type="radio"
+                name="shelf-order"
+                value="recently-played"
+                checked={shelfSettings.shelfOrder === "recently-played"}
+                onChange={() => onShelfSettingsChange({ ...shelfSettings, shelfOrder: "recently-played" })}
+              />
+              Recently played
+            </label>
+            <label>
+              <input
+                type="radio"
+                name="shelf-order"
+                value="artist-a-z"
+                checked={shelfSettings.shelfOrder === "artist-a-z"}
+                onChange={() => onShelfSettingsChange({ ...shelfSettings, shelfOrder: "artist-a-z" })}
+              />
+              Artist A to Z
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset className="shelf-setting">
+          <legend>Play on pull</legend>
+          <div className="setting-options">
+            <label>
+              <input
+                type="radio"
+                name="play-on-pull"
+                checked={shelfSettings.playOnPull}
+                onChange={() => onShelfSettingsChange({ ...shelfSettings, playOnPull: true })}
+              />
+              On
+            </label>
+            <label>
+              <input
+                type="radio"
+                name="play-on-pull"
+                checked={!shelfSettings.playOnPull}
+                onChange={() => onShelfSettingsChange({ ...shelfSettings, playOnPull: false })}
+              />
+              Pull-then-press
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset className="shelf-setting">
+          <legend>Remember shelf position</legend>
+          <div className="setting-options">
+            <label>
+              <input
+                type="radio"
+                name="remember-position"
+                checked={shelfSettings.rememberPosition}
+                onChange={() => onShelfSettingsChange({ ...shelfSettings, rememberPosition: true })}
+              />
+              On
+            </label>
+            <label>
+              <input
+                type="radio"
+                name="remember-position"
+                checked={!shelfSettings.rememberPosition}
+                onChange={() => onShelfSettingsChange({ ...shelfSettings, rememberPosition: false })}
+              />
+              Off
+            </label>
+          </div>
+        </fieldset>
+      </div>
 
       <div className="panel">
         <h2>Spotify</h2>
@@ -245,7 +348,15 @@ export function Settings({
 
       <div className="panel">
         <h2>Keyboard</h2>
-        <p>Space: play or pause. Ctrl + Left or Right: previous or next track.</p>
+        <p>
+          Space: play or pause. Ctrl + Left or Right: previous or next track. Neither applies while a
+          button, a field or a tape has focus.
+        </p>
+        <p>
+          On the shelf: arrow keys move between tapes and planks, Home and End go to the first and last
+          loaded tape, and Page Up and Page Down jump a screen. Enter or Space pulls a tape; press again
+          to send it to the deck. Escape puts it back.
+        </p>
       </div>
 
       <div className="panel">
