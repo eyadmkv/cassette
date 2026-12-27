@@ -353,6 +353,17 @@ export function createSoloistEngine() {
     await soloistSend({ type: "command", command: name, ...fields });
   };
 
+  /**
+   * Cassette is a client, not a device to be picked on a phone: pressing play
+   * here has to play here. If Spotify's playback belongs to another device,
+   * take it before the command, or the engine is asked to play something it is
+   * not allowed to play.
+   */
+  const takePlayback = async () => {
+    if (snapshot.activeDevice?.isLocal) return;
+    await command("activate");
+  };
+
   const engine: PlaybackEngine = {
     async start() {
       if (started) return;
@@ -439,7 +450,10 @@ export function createSoloistEngine() {
       return () => listeners.delete(listener);
     },
 
-    play: () => command("play"),
+    play: async () => {
+      await takePlayback();
+      await command("play");
+    },
     playHere: () => command("activate"),
     pause: () => command("pause"),
     next: () => command("skip_next"),
@@ -481,6 +495,7 @@ export function createSoloistEngine() {
 
     async playTracks(uris, startUri) {
       if (!uris.length) return;
+      await takePlayback();
       const ordered = [...uris];
       const selected = startUri ? ordered.indexOf(startUri) : 0;
       if (selected > 0) ordered.push(...ordered.splice(0, selected));
@@ -490,7 +505,10 @@ export function createSoloistEngine() {
       }
     },
 
-    playContext: (uri) => command("play", { uri }),
+    playContext: async (uri) => {
+      await takePlayback();
+      await command("play", { uri });
+    },
     enqueue: (uri) => command("add_to_queue", { uri }),
     setShuffle: (on) => command("set_shuffle", { enabled: on }),
 
