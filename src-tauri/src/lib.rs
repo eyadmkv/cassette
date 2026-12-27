@@ -196,7 +196,7 @@ pub fn verify_executable_choice(path: &std::path::Path) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn soloist_executable_path_set(
+async fn soloist_executable_path_set(
     app: tauri::AppHandle,
     supervisor: tauri::State<'_, soloist_runtime::Supervisor>,
     path: Option<String>,
@@ -204,11 +204,17 @@ fn soloist_executable_path_set(
     let chosen = path
         .as_deref()
         .map(str::trim)
-        .filter(|value| !value.is_empty());
-    if let Some(chosen) = chosen {
-        verify_executable_choice(std::path::Path::new(chosen))?;
+        .filter(|value| !value.is_empty())
+        .map(str::to_string);
+    if let Some(chosen) = chosen.as_deref() {
+        let candidate = std::path::PathBuf::from(chosen);
+        // Checking the chosen file runs it, which is blocking work: off the
+        // runtime's threads, so the window cannot freeze while it happens.
+        tauri::async_runtime::spawn_blocking(move || verify_executable_choice(&candidate))
+            .await
+            .map_err(|error| format!("Cassette could not check that file: {error}"))??;
     }
-    soloist::save_configured_executable_path(&app, chosen)?;
+    soloist::save_configured_executable_path(&app, chosen.as_deref())?;
     supervisor.shutdown();
     supervisor.start(app);
     Ok(())
