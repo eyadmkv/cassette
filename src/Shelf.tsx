@@ -696,13 +696,11 @@ export function Shelf({
               {SHELF_LETTERS.map((letter) => {
                 const availability = letterAvailability(letterIndex, letterIndexStatus, letter);
                 const count = letterIndex[letter]?.count ?? 0;
-                const countLabel = availability === "unknown"
-                  ? "?"
-                  : availability === "empty"
-                    ? "0"
-                    : letterIndexStatus === "complete"
-                      ? String(count)
-                      : "";
+                const countLabel = availability === "empty"
+                  ? "0"
+                  : letterIndexStatus === "complete"
+                    ? String(count)
+                    : "";
                 const description = availability === "empty"
                   ? `No saved albums start with ${letter}.`
                   : availability === "unknown"
