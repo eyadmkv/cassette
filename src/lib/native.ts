@@ -79,6 +79,13 @@ export type SoloistStatePayload = {
   message?: string;
 };
 
+export type RecordedBuild = {
+  version?: string;
+  buildDate?: string;
+  daysRemaining?: number;
+  expired?: boolean;
+};
+
 export async function soloistIsConfigured(): Promise<boolean> {
   if (!isTauri()) return false;
   return invoke<boolean>("soloist_is_configured");
@@ -102,6 +109,40 @@ export async function soloistStop(): Promise<void> {
 export async function soloistSend(operation: Record<string, unknown>): Promise<void> {
   if (!isTauri()) throw new Error("The native Soloist service is unavailable.");
   await invoke("soloist_send", { operation });
+}
+
+/** Download Spotify's current Soloist build, for a machine that has none. */
+export async function soloistInstall(): Promise<string> {
+  if (!isTauri()) throw new Error("The native Soloist service is unavailable.");
+  return invoke<string>("soloist_install");
+}
+
+export async function soloistExecutablePathSet(path: string | null): Promise<void> {
+  if (!isTauri()) throw new Error("The native Soloist service is unavailable.");
+  await invoke("soloist_executable_path_set", { path });
+}
+
+export async function soloistResolveExecutable(): Promise<string> {
+  if (!isTauri()) throw new Error("The native Soloist service is unavailable.");
+  return invoke<string>("soloist_resolve_executable", { configuredPath: null });
+}
+
+export async function soloistBuildInfo(): Promise<RecordedBuild | null> {
+  if (!isTauri()) return null;
+  return invoke<RecordedBuild | null>("soloist_build_info");
+}
+
+/** Ask Windows for the Soloist executable the user wants Cassette to run. */
+export async function chooseSoloistExecutable(): Promise<string | null> {
+  if (!isTauri()) return null;
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const picked = await open({
+    multiple: false,
+    directory: false,
+    title: "Choose soloist.exe",
+    filters: [{ name: "Soloist", extensions: ["exe"] }],
+  });
+  return typeof picked === "string" ? picked : null;
 }
 
 export function onSoloistState(

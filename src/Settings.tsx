@@ -1,9 +1,17 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { AuthState } from "./lib/session";
 import type { PlaybackSnapshot } from "./lib/playback";
 import type { UpdateState } from "./lib/update";
 import { clientIdPattern, redirectUri } from "./lib/spotify/auth";
-import { openExternal } from "./lib/native";
+import {
+  chooseSoloistExecutable,
+  openExternal,
+  soloistBuildInfo,
+  soloistExecutablePathSet,
+  soloistInstall,
+  soloistResolveExecutable,
+  type RecordedBuild,
+} from "./lib/native";
 import type { ShelfSettings } from "./lib/shelf-settings";
 
 const DASHBOARD = "https://developer.spotify.com/dashboard";
@@ -47,6 +55,69 @@ export function Settings({
     const ok = await onSaveClientId(id);
     setNote(ok ? "Saved. Connect when you are ready." : "That is not a valid Client ID.");
   };
+
+  const [soloistPath, setSoloistPath] = useState("");
+  const [soloistNote, setSoloistNote] = useState("");
+  const [build, setBuild] = useState<RecordedBuild | null>(null);
+
+  const describe = (error: unknown) =>
+    error instanceof Error ? error.message : String(error);
+
+  const refreshSoloist = async () => {
+    const resolved = await soloistResolveExecutable().catch(() => "");
+    setSoloistPath(resolved);
+    setBuild(await soloistBuildInfo().catch(() => null));
+  };
+
+  useEffect(() => {
+    void refreshSoloist();
+  }, []);
+
+  const applySoloistPath = async (value: string | null) => {
+    try {
+      await soloistExecutablePathSet(value);
+      setSoloistNote(
+        value
+          ? "Saved. Cassette will use this copy of Soloist."
+          : "Back to the build Cassette downloaded.",
+      );
+      await refreshSoloist();
+    } catch (error) {
+      setSoloistNote(describe(error));
+    }
+  };
+
+  const downloadSoloist = async () => {
+    setSoloistNote("Downloading Spotify Soloist…");
+    try {
+      await soloistInstall();
+      setSoloistNote("Soloist is installed. Cassette will use it the next time it starts.");
+      await refreshSoloist();
+    } catch (error) {
+      setSoloistNote(describe(error));
+    }
+  };
+
+  const chooseSoloist = async () => {
+    const picked = await chooseSoloistExecutable().catch((error) => {
+      setSoloistNote(describe(error));
+      return null;
+    });
+    if (picked) await applySoloistPath(picked);
+  };
+
+  const engineLine = (() => {
+    if (auth.engine === "soloist") return "Playing through Spotify Soloist, on this computer.";
+    if (auth.engine === "sdk") {
+      const reason = auth.engineReason ? ` ${auth.engineReason}` : "";
+      return `Playing through Spotify's SDK player.${reason}`.trim();
+    }
+    return "Cassette has not chosen a playback engine yet.";
+  })();
+
+  const buildLine = build?.buildDate
+    ? `Installed build ${build.version ?? ""} built ${build.buildDate}`.trim()
+    : "";
 
   const status = snapshot.message ?? (() => {
     switch (snapshot.connection) {
@@ -344,6 +415,34 @@ export function Settings({
             Check for updates now
           </button>
         )}
+      </div>
+
+      <div className="panel">
+        <h2>Playback engine</h2>
+        <p role="status">{engineLine}</p>
+
+        <label htmlFor="soloist-path">Soloist executable</label>
+        <div className="row">
+          <input
+            id="soloist-path"
+            value={soloistPath}
+            readOnly
+            spellCheck={false}
+            placeholder="No Soloist installed yet"
+          />
+          <button className="key" onClick={() => void chooseSoloist()}>
+            Choose
+          </button>
+        </div>
+        <div className="row">
+          <button className="key" onClick={() => void downloadSoloist()}>
+            Download Soloist
+          </button>
+          <button className="text" onClick={() => void applySoloistPath(null)}>
+            Use the build Cassette downloaded
+          </button>
+        </div>
+        <p role="status">{soloistNote || buildLine}</p>
       </div>
 
       <div className="panel">

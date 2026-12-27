@@ -47,6 +47,9 @@ export type AuthState = {
   phase: AuthPhase;
   message?: string;
   clientId: string;
+  /** Which playback engine is running, and why when it is the fallback. */
+  engine?: "soloist" | "sdk";
+  engineReason?: string;
 };
 
 
@@ -92,6 +95,10 @@ export function createSession() {
   const setAuth = (patch: Partial<AuthState>) => {
     auth = { ...auth, ...patch };
     emit();
+  };
+
+  const recordEngine = (engine: "soloist" | "sdk", engineReason?: string) => {
+    setAuth({ engine, engineReason });
   };
 
   const clearAttempt = () => {
@@ -207,11 +214,13 @@ export function createSession() {
         detail
       ).trim();
       playback = withConnectionNotice(sdk, connectionNotice);
+      recordEngine("sdk", connectionNotice);
       playbackSelectionComplete = true;
       return false;
     }
 
     if (!configured) {
+      recordEngine("sdk", "No Soloist API key is saved yet.");
       playbackSelectionComplete = true;
       return false;
     }
@@ -225,6 +234,7 @@ export function createSession() {
         // Soloist pushes its own state; this asks it to push a fresh one.
         reconcile: () => soloistSend({ type: "command", command: "get_state" }),
       });
+      recordEngine("soloist");
       playbackSelectionComplete = true;
       return true;
     } catch (error) {
@@ -235,6 +245,7 @@ export function createSession() {
         "Soloist could not start: " + detail + " Using Spotify's SDK player instead."
       );
       playback = withConnectionNotice(sdk, connectionNotice);
+      recordEngine("sdk", connectionNotice);
 
       playbackSelectionComplete = true;
       return false;

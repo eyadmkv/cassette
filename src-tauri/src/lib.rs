@@ -17,11 +17,13 @@
 mod lyrics;
 mod secure;
 mod soloist;
+mod soloist_fetch;
 mod soloist_runtime;
 mod spines;
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -99,6 +101,34 @@ fn soloist_is_configured(app: tauri::AppHandle) -> Result<bool, String> {
     Ok(secure::soloist_key_read(&app)?.is_some())
 }
 
+/// Fetch Spotify's current Soloist build when the machine has none.
+///
+/// The download is blocking work, so it runs off the runtime's own threads:
+/// building a blocking client inside them would panic.
+#[tauri::command]
+async fn soloist_install(app: tauri::AppHandle) -> Result<String, String> {
+    use tauri::Manager;
+
+    let app_data_dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|error| format!("Cassette could not locate its app data folder: {error}"))?;
+    let directory = app_data_dir.clone();
+    let installed =
+        tauri::async_runtime::spawn_blocking(move || soloist_fetch::ensure_installed(&directory))
+            .await
+            .map_err(|error| format!("Cassette could not finish the Soloist download: {error}"))?;
+    let path = installed?;
+    soloist_fetch::clear_choice(&app_data_dir);
+    Ok(path.display().to_string())
+}
+
+/// Report the installed Soloist build Cassette last recorded, or null.
+#[tauri::command]
+fn soloist_build_info(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    soloist::read_recorded_build(&app)
+}
+
 #[tauri::command]
 fn soloist_start(
     app: tauri::AppHandle,
@@ -127,13 +157,53 @@ fn soloist_send(
     supervisor.send(&app, operation)
 }
 
+/// A chosen executable has to answer as a real Spotify Soloist build before
+/// Cassette will save it, so a bad path fails here instead of at playback.
+pub fn verify_executable_choice(path: &std::path::Path) -> Result<(), String> {
+    if !path.exists() {
+        return Err(format!("There is no file at {}.", path.display()));
+    }
+    if !path.is_file() {
+        return Err(format!("{} is not a file.", path.display()));
+    }
+    #[cfg(windows)]
+    {
+        let is_exe = path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("exe"));
+        if !is_exe {
+            return Err(format!(
+                "{} is not a Windows executable. Choose soloist.exe.",
+                path.display()
+            ));
+        }
+    }
+    let build = soloist::read_build_info(path)?;
+    if build.build_date.is_none() {
+        return Err(format!(
+            "{} did not answer with a Spotify Soloist build date, so it is not a Soloist executable.",
+            path.display()
+        ));
+    }
+    Ok(())
+}
+
 #[tauri::command]
 fn soloist_executable_path_set(
     app: tauri::AppHandle,
     supervisor: tauri::State<'_, soloist_runtime::Supervisor>,
     path: Option<String>,
 ) -> Result<(), String> {
-    soloist::save_configured_executable_path(&app, path.as_deref())?;
+    let chosen = path
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    if let Some(chosen) = chosen {
+        verify_executable_choice(std::path::Path::new(chosen))?;
+    }
+    soloist::save_configured_executable_path(&app, chosen)?;
+    supervisor.shutdown();
     supervisor.start(app);
     Ok(())
 }
@@ -464,6 +534,51 @@ fn probe_result(app: tauri::AppHandle, payload: String) -> Result<(), String> {
 
 // ---------------------------------------------------------------------------
 
+/// Cassette's app-data folder name, which is the bundle identifier from
+/// tauri.conf.json. The installer needs it before the interface has started.
+const APP_DATA_FOLDER: &str = "com.eyadmkv.cassette";
+
+/// Fetch Soloist without starting the interface, for the installer step.
+/// Returns a process exit code: zero when Soloist is ready to run.
+pub fn install_soloist_headless() -> i32 {
+    let directory = match app_data_directory() {
+        Some(directory) => directory,
+        None => return 1,
+    };
+    match soloist_fetch::ensure_installed(&directory) {
+        Ok(_) => {
+            soloist_fetch::clear_choice(&directory);
+            0
+        }
+        Err(_) => 1,
+    }
+}
+
+/// Record a declined download from the installer. The app then leaves the
+/// engine on the SDK and offers the download in Settings instead.
+pub fn decline_soloist_headless() -> i32 {
+    match app_data_directory() {
+        Some(directory) => match soloist_fetch::record_choice(&directory, false) {
+            Ok(()) => 0,
+            Err(_) => 1,
+        },
+        None => 1,
+    }
+}
+
+fn app_data_directory() -> Option<PathBuf> {
+    if cfg!(windows) {
+        let base = std::env::var_os("APPDATA")?;
+        return Some(PathBuf::from(base).join(APP_DATA_FOLDER));
+    }
+    if let Some(base) = std::env::var_os("XDG_DATA_HOME") {
+        return Some(PathBuf::from(base).join(APP_DATA_FOLDER));
+    }
+    let home = std::env::var_os("HOME")?;
+    let share = PathBuf::from(home).join(".local").join("share");
+    Some(share.join(APP_DATA_FOLDER))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default()
@@ -472,9 +587,19 @@ pub fn run() {
         .setup(|app| {
             app.state::<soloist_runtime::Supervisor>()
                 .start(app.handle().clone());
+
+            // Look for a newer Soloist after the app is usable, never in front
+            // of it. A failure is silent: the installed build still works.
+            if let Ok(app_data_dir) = app.path().app_data_dir() {
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(10));
+                    let _ = soloist_fetch::stage_update(&app_data_dir);
+                });
+            }
             Ok(())
         })
-        .plugin(tauri_plugin_process::init());
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_dialog::init());
 
     // The updater exists only on desktop, and its key is the one thing that must never
     // be lost: an app that cannot verify a signature can never be updated again.
@@ -496,6 +621,8 @@ pub fn run() {
             soloist_executable_path_set,
             soloist_resolve_executable,
             fetch_lyrics_provider,
+            soloist_build_info,
+            soloist_install,
             find_cover_art_spine,
             open_external,
             oauth_start,

@@ -13,6 +13,7 @@ import type { PlaybackSnapshot, Track } from "./lib/playback";
 import type { ShelfItem } from "./Shelf";
 import { emptySnapshot } from "./lib/playback";
 import { readShelfSettings, writeShelfSettings, type ShelfSettings } from "./lib/shelf-settings";
+import { syncMediaSession } from "./lib/media-session";
 
 export type Route =
   | { name: "now" }
@@ -58,6 +59,13 @@ export default function App() {
   );
 
   useEffect(() => session.subscribe(setAuth), [session]);
+
+  // The system's own media controls read the session, not the window, so they
+  // are driven from the snapshot every engine publishes.
+  useEffect(() => {
+    syncMediaSession(snapshot);
+  }, [snapshot]);
+
 
   useEffect(() => {
     let stop: (() => void) | undefined;
