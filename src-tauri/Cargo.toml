@@ -15,6 +15,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 tauri-plugin-process = "2"
+tauri-plugin-dialog = "2"
 serde_json = "1"
 reqwest = { version = "0.13", features = ["json", "blocking"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }

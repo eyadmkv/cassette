@@ -154,13 +154,53 @@ fn soloist_send(
     supervisor.send(&app, operation)
 }
 
+/// A chosen executable has to answer as a real Spotify Soloist build before
+/// Cassette will save it, so a bad path fails here instead of at playback.
+pub fn verify_executable_choice(path: &std::path::Path) -> Result<(), String> {
+    if !path.exists() {
+        return Err(format!("There is no file at {}.", path.display()));
+    }
+    if !path.is_file() {
+        return Err(format!("{} is not a file.", path.display()));
+    }
+    #[cfg(windows)]
+    {
+        let is_exe = path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("exe"));
+        if !is_exe {
+            return Err(format!(
+                "{} is not a Windows executable. Choose soloist.exe.",
+                path.display()
+            ));
+        }
+    }
+    let build = read_build_info(path)?;
+    if build.build_date.is_none() {
+        return Err(format!(
+            "{} did not answer with a Spotify Soloist build date, so it is not a Soloist executable.",
+            path.display()
+        ));
+    }
+    Ok(())
+}
+
 #[tauri::command]
 fn soloist_executable_path_set(
     app: tauri::AppHandle,
     supervisor: tauri::State<'_, soloist_runtime::Supervisor>,
     path: Option<String>,
 ) -> Result<(), String> {
-    soloist::save_configured_executable_path(&app, path.as_deref())?;
+    let chosen = path
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    if let Some(chosen) = chosen {
+        verify_executable_choice(std::path::Path::new(chosen))?;
+    }
+    soloist::save_configured_executable_path(&app, chosen)?;
+    supervisor.shutdown();
     supervisor.start(app);
     Ok(())
 }
@@ -502,7 +542,8 @@ pub fn run() {
                 .start(app.handle().clone());
             Ok(())
         })
-        .plugin(tauri_plugin_process::init());
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_dialog::init());
 
     // The updater exists only on desktop, and its key is the one thing that must never
     // be lost: an app that cannot verify a signature can never be updated again.
