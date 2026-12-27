@@ -61,6 +61,9 @@ const storage = {
   clear: () => secureClear(),
 };
 
+/** Where the dormant Soloist engine is turned back on, by hand only. */
+const SOLOIST_OPT_IN = "cassette.soloist.enabled";
+
 export function createSession() {
   let auth: AuthState = { phase: "unconfigured", clientId: readClientId() };
   const listeners = new Set<Listener>();
@@ -190,6 +193,24 @@ export function createSession() {
     setRepeat: (mode) => engine.setRepeat(mode),
   });
 
+  /**
+   * Soloist is dormant.
+   *
+   * ADR-010 is reversed. Soloist signs in only by pairing from a Spotify app,
+   * so it can never be the standalone client Cassette is for, and the app now
+   * starts Spotify's SDK player itself. The Soloist code stays in the tree
+   * because it is proven and this may be reversed again, but nothing selects it
+   * unless somebody opts in here by hand. There is deliberately no interface for
+   * it yet.
+   */
+  const soloistEnabled = (): boolean => {
+    try {
+      return globalThis.localStorage?.getItem(SOLOIST_OPT_IN) === "true";
+    } catch {
+      return false;
+    }
+  };
+
   const selectPlaybackEngine = async (): Promise<boolean> => {
 
     const sdk = spotify?.engine;
@@ -202,6 +223,15 @@ export function createSession() {
     soloist = null;
     connectionNotice = undefined;
     playbackSelectionComplete = false;
+
+    // Spotify's own player, started by Cassette, is the engine unless somebody
+    // turned Soloist back on. No key check, no fallback notice: this is the
+    // normal path now.
+    if (!soloistEnabled()) {
+      recordEngine("sdk");
+      playbackSelectionComplete = true;
+      return false;
+    }
 
     let configured = false;
     try {

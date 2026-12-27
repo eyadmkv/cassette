@@ -175,6 +175,7 @@ async function signInWith(listenerPort: number) {
   native.opened = [];
   native.callbacks = [];
   native.soloistConfigured = false;
+  vi.unstubAllGlobals();
 
   const bodies: URLSearchParams[] = [];
   vi.stubGlobal(
@@ -244,7 +245,24 @@ describe("startup", () => {
 });
 
 describe("playback engine selection", () => {
+  it("plays through Spotify's own player even when a Soloist key is configured", async () => {
+    const { createSession } = await import("./session");
+    native.soloistConfigured = true;
+    playbackRuntime.starts = 0;
+    soloistRuntime.instances = 0;
+
+    const session = createSession();
+    await session.saveClientId(CLIENT_ID);
+    await session.start();
+
+    // Soloist is dormant: a configured key is not a reason to use it.
+    expect(soloistRuntime.instances).toBe(0);
+    expect(session.getPlaybackEngine()).not.toBeNull();
+    expect(playbackRuntime.starts).toBe(1);
+  });
+
   it("selects Soloist when a key is configured and endpoint validation succeeds", async () => {
+    vi.stubGlobal("localStorage", { getItem: () => "true" });
     const { createSession } = await import("./session");
     native.soloistConfigured = true;
     playbackRuntime.starts = 0;
@@ -268,6 +286,7 @@ describe("playback engine selection", () => {
   });
 
   it("falls back to the SDK and exposes the Soloist connection failure", async () => {
+    vi.stubGlobal("localStorage", { getItem: () => "true" });
     const { createSession } = await import("./session");
 
     native.soloistConfigured = true;
@@ -288,6 +307,7 @@ describe("playback engine selection", () => {
 
 
   it("always retains the SDK engine when configured Soloist fails", async () => {
+    vi.stubGlobal("localStorage", { getItem: () => "true" });
     const { createSession } = await import("./session");
     native.soloistConfigured = true;
     soloistRuntime.failStart = true;

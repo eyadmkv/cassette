@@ -203,24 +203,24 @@ export function Settings({
    * and that state used to be invisible here.
    */
   const engineState = (() => {
-    if (!soloistPath && !build?.buildDate) {
-      return "Soloist is not installed. Download Soloist fetches Spotify's own build.";
-    }
-    if (snapshot.connection === "error") {
-      return `Soloist is not running: ${snapshot.message ?? "it stopped without saying why."}`;
-    }
-    if (snapshot.connection === "connecting") {
-      return "Soloist is starting.";
-    }
-    if (snapshot.connection === "signed-out") {
-      return auth.engine === "soloist"
-        ? "Soloist is running, but Spotify has not accepted the saved key. Saving the key again usually fixes it."
-        : "Soloist is not being used: Spotify is not connected.";
-    }
     if (snapshot.connection === "ready") {
       return auth.engine === "soloist"
         ? "Soloist is running and connected."
-        : "Spotify's SDK player is running and connected.";
+        : "Spotify's own player is running and connected.";
+    }
+    if (snapshot.connection === "connecting") {
+      return "Starting Spotify's player…";
+    }
+    if (snapshot.connection === "error") {
+      return `The player stopped: ${snapshot.message ?? "no reason given."}`;
+    }
+    if (snapshot.connection === "signed-out") {
+      return auth.engine === "soloist"
+        ? "Soloist is running, but Spotify has not accepted the key."
+        : "Not connected to Spotify. Sign in to play.";
+    }
+    if (!soloistPath && !build?.buildDate) {
+      return "Cassette has not started a player yet.";
     }
     return "Cassette has not started a player yet.";
   })();
