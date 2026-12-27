@@ -21,6 +21,11 @@ fn main() {
     if std::env::args().any(|argument| argument == "--consent-probe") {
         std::process::exit(cassette_lib::run_consent_probe());
     }
+    // The Windows proof job needs to see the single-instance lock without
+    // opening a window that would have to be closed by hand.
+    if std::env::args().any(|argument| argument == "--single-instance-probe") {
+        std::process::exit(cassette_lib::run_single_instance_probe());
+    }
 
     cassette_lib::run();
 }

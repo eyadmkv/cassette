@@ -336,6 +336,70 @@ jobs:
           $lines | Out-File -Append -FilePath $env:GITHUB_STEP_SUMMARY
           $lines | ForEach-Object { Write-Host $_ }
 
+      # P1: two copies share engine.pid, the engine's data folder and its socket
+      # files, so a second copy ends the first one's engine and then fights it
+      # for a folder that is already locked. A second copy must not start.
+      - name: Prove a second copy cannot take over the first
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $appData = Join-Path $env:APPDATA 'com.eyadmkv.cassette'
+          $pidFile = Join-Path $appData 'soloist\engine.pid'
+          $appExe = Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Cassette') -Recurse -Filter 'cassette.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $appExe) { throw "The app is not installed; the single-instance case cannot be tested." }
+
+          $first = Start-Process -FilePath $appExe -PassThru
+          Start-Sleep -Seconds 8
+          if ($first.HasExited) { throw "The first copy exited ($($first.ExitCode)); there is nothing to protect." }
+          Write-Host "first copy is running as pid $($first.Id)"
+
+          # The runner has no saved Spotify key, so the first copy runs without
+          # an engine of its own. Stand one in: a process the record points at
+          # that only a second copy could end. This is the exact failure the
+          # finding describes, with a stranger in the engine's place.
+          $stand = Start-Process -FilePath "$env:SystemRoot\System32\notepad.exe" -PassThru
+          Start-Sleep -Seconds 2
+          New-Item -ItemType Directory -Force -Path (Split-Path $pidFile) | Out-Null
+          Set-Content -Path $pidFile -Value $stand.Id
+          Write-Host "engine record points at pid $($stand.Id)"
+
+          # 1. The lock, asked without a window: 40 means somebody else has it.
+          $probe = Start-Process -FilePath $appExe -ArgumentList '--single-instance-probe' -Wait -PassThru
+          if ($probe.ExitCode -ne 40) { throw "--single-instance-probe exited $($probe.ExitCode) while a copy was running; expected 40." }
+          "SINGLE-INSTANCE: the lock is held — a second process reports 40 instead of taking it." | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+
+          # 2. A real second copy has to end by itself and leave everything the
+          #    first copy owns alone. The dialog is suppressed: nobody is here
+          #    to click it.
+          $env:CASSETTE_NO_DIALOG = "1"
+          $second = Start-Process -FilePath $appExe -PassThru
+          $deadline = (Get-Date).AddSeconds(25)
+          while ((Get-Date) -lt $deadline -and -not $second.HasExited) { Start-Sleep -Milliseconds 500 }
+          $secondExited = $second.HasExited
+          $secondCode = if ($secondExited) { $second.ExitCode } else { "still running" }
+          if (-not $secondExited) { $second.Kill() }
+          Remove-Item Env:CASSETTE_NO_DIALOG -ErrorAction SilentlyContinue
+          Write-Host "second copy: exited=$secondExited code=$secondCode"
+
+          $stand.Refresh()
+          $first.Refresh()
+          $recordAfter = if (Test-Path $pidFile) { (Get-Content $pidFile -Raw).Trim() } else { "" }
+          if (-not $secondExited) { throw "A second copy stayed running instead of ending by itself." }
+          if ($first.HasExited) { throw "The first copy exited while a second copy was launched." }
+          if ($stand.HasExited) { throw "The second copy ended the process the engine record points at." }
+          if ($recordAfter -ne "$($stand.Id)") { throw "The second copy changed the engine record from $($stand.Id) to '$recordAfter'." }
+          "SINGLE-INSTANCE: proved — a second copy ends by itself, leaves the first copy running, and neither ends nor changes the process the engine record names." | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+
+          # 3. The lock has to go when the process does, or a crash would lock
+          #    the app out of its own folder for good.
+          if (-not $first.HasExited) { $first.Kill() }
+          Start-Sleep -Seconds 3
+          $after = Start-Process -FilePath $appExe -ArgumentList '--single-instance-probe' -Wait -PassThru
+          if ($after.ExitCode -ne 0) { throw "--single-instance-probe exited $($after.ExitCode) after the first copy ended; expected 0." }
+          "SINGLE-INSTANCE: proved — the lock is released when the process ends, so a crash cannot keep Cassette from starting." | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          if (-not $stand.HasExited) { $stand.Kill() }
+          Remove-Item $pidFile -Force -ErrorAction SilentlyContinue
+
       # The case the field reported: an engine left running by an earlier launch
       # holds Soloist's data folder, and the next start fails on a lock it cannot
       # clear. Start an engine, record it the way the app does, start the app and

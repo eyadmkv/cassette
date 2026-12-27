@@ -705,6 +705,103 @@ pub fn run_consent_probe() -> i32 {
     }
 }
 
+/// Take the one lock that says this is the only copy of Cassette running.
+///
+/// Two copies share `engine.pid`, the engine's data folder and its socket
+/// files, so the second one ends the first one's engine and then fights it for
+/// a folder that is already locked. The lock is a file lock, so the system
+/// drops it when the process ends, however it ends: a crashed copy cannot keep
+/// the app from starting again.
+fn claim_single_instance(app_data_dir: &std::path::Path) -> Option<std::fs::File> {
+    std::fs::create_dir_all(app_data_dir).ok()?;
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(app_data_dir.join("cassette.lock"))
+        .ok()?;
+    // A copy that is closing takes a moment to let go, and the app is started
+    // again right after an update, so give it that moment before deciding
+    // somebody else is using it.
+    for attempt in 0..10 {
+        if file.try_lock().is_ok() {
+            return Some(file);
+        }
+        if attempt < 9 {
+            std::thread::sleep(std::time::Duration::from_millis(150));
+        }
+    }
+    None
+}
+
+/// Tell the person why nothing opened when a copy is already running.
+///
+/// `CASSETTE_NO_DIALOG` is set by the Windows proof job, which has nobody to
+/// click the box and needs the second copy to end on its own.
+#[cfg(windows)]
+fn say_already_running() {
+    use std::os::windows::ffi::OsStrExt;
+
+    const MB_OK: u32 = 0x0000_0000;
+    const MB_ICONINFORMATION: u32 = 0x0000_0040;
+    const MB_SETFOREGROUND: u32 = 0x0001_0000;
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn MessageBoxW(
+            window: *mut core::ffi::c_void,
+            text: *const u16,
+            caption: *const u16,
+            kind: u32,
+        ) -> i32;
+    }
+
+    if std::env::var_os("CASSETTE_NO_DIALOG").is_some() {
+        eprintln!("Cassette is already running.");
+        return;
+    }
+    let text: Vec<u16> =
+        std::ffi::OsStr::new("Cassette is already running. Use the window that is already open.")
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+    let caption: Vec<u16> = std::ffi::OsStr::new("Cassette")
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    // SAFETY: both strings are null terminated and outlive the call.
+    unsafe {
+        MessageBoxW(
+            std::ptr::null_mut(),
+            text.as_ptr(),
+            caption.as_ptr(),
+            MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND,
+        );
+    }
+}
+
+#[cfg(not(windows))]
+fn say_already_running() {
+    eprintln!("Cassette is already running.");
+}
+
+/// Say whether this process could take the single-instance lock, without a
+/// window. The proof job reads the exit code: 0 took the lock and let it go,
+/// 40 another copy holds it, 1 the app-data folder is unknown.
+pub fn run_single_instance_probe() -> i32 {
+    let Some(directory) = app_data_directory() else {
+        return 1;
+    };
+    match claim_single_instance(&directory) {
+        // Let it go at once: this run only wanted to know whether it could.
+        Some(file) => {
+            let _ = file.unlock();
+            0
+        }
+        None => 40,
+    }
+}
+
 /// Record a declined download from the installer. The app then leaves the
 /// engine on the SDK and offers the download in Settings instead.
 pub fn decline_soloist_headless() -> i32 {
@@ -732,6 +829,19 @@ fn app_data_directory() -> Option<PathBuf> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // One copy at a time, before anything reads or writes the engine's folder.
+    let _instance = match app_data_directory() {
+        Some(directory) => match claim_single_instance(&directory) {
+            Some(file) => Some(file),
+            None => {
+                say_already_running();
+                return;
+            }
+        },
+        // Without a known app-data folder there is nothing to lock against, and
+        // refusing to start would be worse than starting.
+        None => None,
+    };
     let builder = tauri::Builder::default()
         .manage(Loopback::default())
         .manage(soloist_runtime::Supervisor::default())
