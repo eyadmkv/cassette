@@ -1,3 +1,4 @@
+import appMark from "../../src-tauri/icons/icon.png";
 import type { PlaybackSnapshot } from "./playback";
 
 type MediaMetadataInit = {
@@ -47,7 +48,9 @@ export function syncMediaSession(
       title: track.title,
       artist: track.artist,
       album: track.album,
-      artwork: track.artworkUrl ? [{ src: track.artworkUrl }] : [],
+      // A track with no cover still gets something: the system panel shows a
+      // blank square otherwise, and the app mark reads better than that.
+      artwork: [{ src: track.artworkUrl ?? appMark }],
     });
   }
   session.playbackState = snapshot.playing ? "playing" : "paused";

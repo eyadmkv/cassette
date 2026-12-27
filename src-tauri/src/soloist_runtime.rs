@@ -1191,10 +1191,15 @@ fn track_from_entity(entity: &Value) -> Value {
     let artwork = entity["decorations"]["visual_identity"]["cover"]
         .as_array()
         .and_then(|images| {
-            images
+            // The system media panel draws this large, so the widest cover
+            // Spotify offers is the one to hand it.
+            let widest = images
                 .iter()
-                .find(|image| matches!(image["size"].as_str(), Some("large" | "xlarge")))
-                .or_else(|| images.first())
+                .max_by_key(|image| image["width"].as_u64().unwrap_or(0));
+            match widest {
+                Some(image) if image["width"].as_u64().is_some() => Some(image),
+                _ => images.first(),
+            }
         })
         .and_then(|image| image["url"].as_str());
 

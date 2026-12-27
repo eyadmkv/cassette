@@ -71,13 +71,27 @@ describe("syncMediaSession", () => {
     expect(() => syncMediaSession(snapshotWithTrack(), {})).not.toThrow();
   });
 
-  it("still tracks the transport state when no artwork is available", () => {
+  it("falls back to the app mark when a track has no cover", () => {
     const { target, created } = host();
     const snapshot = snapshotWithTrack();
     snapshot.track = { ...snapshot.track!, artworkUrl: undefined };
 
     syncMediaSession(snapshot, target);
 
-    expect(created[0]).toMatchObject({ artwork: [] });
+    const artwork = created[0].artwork as { src: string }[];
+    expect(artwork).toHaveLength(1);
+    expect(artwork[0].src).not.toBe("");
+  });
+
+  it("replaces the cover when the track changes rather than keeping the old one", () => {
+    const { target, created } = host();
+    syncMediaSession(snapshotWithTrack(), target);
+    const next = snapshotWithTrack();
+    next.track = { ...next.track!, id: "spotify:track:2", artworkUrl: "https://example.com/two.jpg" };
+
+    syncMediaSession(next, target);
+
+    expect(created).toHaveLength(2);
+    expect(created[1]).toMatchObject({ artwork: [{ src: "https://example.com/two.jpg" }] });
   });
 });
