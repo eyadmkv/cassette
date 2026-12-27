@@ -48,6 +48,16 @@ fn end_previous_engine(app_data_dir: &Path) {
     let Ok(pid) = text.trim().parse::<u32>() else {
         return;
     };
+    // Windows reuses process ids. A pid file left by an earlier run can name a
+    // process that has nothing to do with us, and killing that would be far
+    // worse than a locked data folder, so the process has to prove it is ours.
+    let engine = app_data_dir.join("soloist").join("soloist.exe");
+    if !process_is_our_engine(pid, &engine) {
+        eprintln!(
+            "Cassette found a stale engine record for pid {pid}, but that process is not our Soloist, so it was left alone."
+        );
+        return;
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -70,6 +80,48 @@ fn end_previous_engine(app_data_dir: &Path) {
             .status();
     }
     thread::sleep(Duration::from_millis(300));
+}
+
+/// Whether a process id still belongs to the engine in our own folder.
+fn process_is_our_engine(pid: u32, engine: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let script = format!(
+            "$p = Get-Process -Id {pid} -ErrorAction SilentlyContinue; if ($p) {{ $p.Path }}"
+        );
+        let output = Command::new("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .creation_flags(CREATE_NO_WINDOW)
+            .output();
+        let Ok(output) = output else {
+            return false;
+        };
+        let seen = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        if seen.is_empty() {
+            return false;
+        }
+        let seen_path = PathBuf::from(&seen);
+        let ours = engine;
+        seen_path
+            .file_name()
+            .zip(ours.file_name())
+            .is_some_and(|(a, b)| a.eq_ignore_ascii_case(b))
+            && seen_path.parent().zip(ours.parent()).is_some_and(|(a, b)| {
+                a.to_string_lossy()
+                    .eq_ignore_ascii_case(&b.to_string_lossy())
+            })
+    }
+    #[cfg(not(windows))]
+    {
+        match std::fs::read_link(format!("/proc/{pid}/exe")) {
+            Ok(target) => target == engine,
+            Err(_) => false,
+        }
+    }
 }
 
 /// Provision the key, and if the data directory is locked, end the engine we
@@ -115,6 +167,9 @@ struct Inner {
     lifecycle: Mutex<()>,
     generation: AtomicU64,
     stopping: AtomicBool,
+    /// Set when the saved key changed, so the next start writes it to the engine
+    /// instead of starting with whatever key the engine already holds.
+    key_changed: AtomicBool,
 }
 
 struct WsWriter {
@@ -151,6 +206,13 @@ impl Supervisor {
                 kill_child_for(&inner, generation);
             }
         });
+    }
+
+    /// Restart the engine because the saved key changed.
+    pub fn key_changed(&self, app: AppHandle) {
+        self.inner.key_changed.store(true, Ordering::SeqCst);
+        self.shutdown();
+        self.start(app);
     }
 
     pub fn shutdown(&self) {
@@ -680,6 +742,16 @@ fn launch(
     generation: u64,
 ) -> Result<(TcpStream, Arc<WsWriter>, Value), String> {
     let manual = crate::soloist_fetch::manual_key(app_data_dir);
+    // A key the person just saved has to reach the engine. Otherwise the engine
+    // keeps using the key it already holds and the change appears to do nothing.
+    if !manual && inner.key_changed.swap(false, Ordering::SeqCst) {
+        let data_dir = app_data_dir.join("soloist").join("data");
+        provision_with_retry(app_data_dir, executable, &data_dir, key).map_err(|error| {
+            format!(
+                "{error} The key can be set by hand; Settings shows the command and where it goes."
+            )
+        })?;
+    }
     match launch_once(app_data_dir, executable, key, inner, generation, false) {
         Ok(session) => Ok(session),
         Err(error) if manual || !error.starts_with(STARTUP_EXIT_PREFIX) => Err(error),

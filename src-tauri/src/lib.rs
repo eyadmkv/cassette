@@ -75,7 +75,9 @@ fn soloist_key_set(
     value: String,
 ) -> Result<(), String> {
     secure::soloist_key_write(&app, &value)?;
-    supervisor.start(app);
+    // Restart through the key-changed path so the engine is given the new key
+    // rather than continuing with the one it already holds.
+    supervisor.key_changed(app);
     Ok(())
 }
 
@@ -130,8 +132,18 @@ fn soloist_key_clear(
     app: tauri::AppHandle,
     supervisor: tauri::State<'_, soloist_runtime::Supervisor>,
 ) -> Result<(), String> {
+    use tauri::Manager;
+
     supervisor.shutdown();
     secure::soloist_key_clear(&app)?;
+    // Soloist keeps its own copy in its data folder, so removing ours alone
+    // would leave a working credential behind. The folder is Soloist's device
+    // identity as well as its key, and the person asked for the key to be gone,
+    // so it goes with it.
+    if let Ok(app_data_dir) = app.path().app_data_dir() {
+        let data_dir = soloist_fetch::install_dir(&app_data_dir).join("data");
+        let _ = std::fs::remove_dir_all(&data_dir);
+    }
     supervisor.set_error_state(&app, "Soloist key not configured");
     Ok(())
 }
