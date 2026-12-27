@@ -526,9 +526,15 @@ export function Settings({
           </button>
         </div>
         {keyConfigured && (
-          <button className="text" onClick={() => void clearKey()}>
-            Remove the saved key
-          </button>
+          <>
+            <button className="text" onClick={() => void clearKey()}>
+              Remove the saved key
+            </button>
+            <p className="hint">
+              Removing the key also signs Soloist out on this machine and clears its
+              downloaded data folder, so nothing of the credential is left behind.
+            </p>
+          </>
         )}
         <p role="status">
           {keyNote ||

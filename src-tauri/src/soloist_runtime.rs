@@ -126,6 +126,20 @@ fn process_is_our_engine(pid: u32, engine: &Path) -> bool {
 
 /// Provision the key, and if the data directory is locked, end the engine we
 /// left behind and try once more rather than reporting a dead end.
+/// Where we record that the engine was given a key, so a proof can tell a
+/// provisioning run from a start that used the key already there.
+fn key_marker_path(app_data_dir: &Path) -> PathBuf {
+    app_data_dir.join("soloist").join("key-provisioned.txt")
+}
+
+fn record_key_provisioned(app_data_dir: &Path) {
+    let path = key_marker_path(app_data_dir);
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::write(path, "provisioned");
+}
+
 fn provision_with_retry(
     app_data_dir: &Path,
     executable: &Path,
@@ -133,7 +147,10 @@ fn provision_with_retry(
     key: &str,
 ) -> Result<(), String> {
     match provision_api_key(executable, data_dir, key) {
-        Ok(()) => Ok(()),
+        Ok(()) => {
+            record_key_provisioned(app_data_dir);
+            Ok(())
+        }
         Err(error) if error.to_ascii_lowercase().contains("lock") => {
             eprintln!("Soloist's data folder was locked; ending the engine we left behind and trying once more.");
             end_previous_engine(app_data_dir);

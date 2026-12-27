@@ -350,6 +350,58 @@ jobs:
             throw "A leftover engine survived the next start."
           }
 
+      # P0: a pid file left behind must never kill a process that is not ours.
+      - name: Prove a stale engine record cannot kill a stranger
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $appData = Join-Path $env:APPDATA 'com.eyadmkv.cassette'
+          $pidFile = Join-Path $appData 'soloist\engine.pid'
+          $appExe = Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Cassette') -Recurse -Filter 'cassette.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $appExe) { throw "The app is not installed; the stale-record case cannot be tested." }
+
+          $stranger = Start-Process -FilePath "$env:SystemRoot\System32\notepad.exe" -PassThru
+          Start-Sleep -Seconds 2
+          New-Item -ItemType Directory -Force -Path (Split-Path $pidFile) | Out-Null
+          Set-Content -Path $pidFile -Value $stranger.Id
+          Write-Host "recorded a pid that belongs to notepad ($($stranger.Id))"
+
+          $app = Start-Process -FilePath $appExe.FullName -PassThru
+          Start-Sleep -Seconds 8
+          if (-not $app.HasExited) { $app.Kill() }
+          $stranger.Refresh()
+          $survived = -not $stranger.HasExited
+          $recordGone = -not (Test-Path $pidFile)
+          if (-not $stranger.HasExited) { $stranger.Kill() }
+          if ($survived -and $recordGone) {
+            "STALE-PID: proved — a record naming another program left that program alone and the record was dropped." | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          } else {
+            "STALE-PID: not proved — survived=$survived recordRemoved=$recordGone" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+            throw "The stale pid record was not handled safely."
+          }
+
+      # P0: saving a key has to reach the engine.
+      - name: Prove a saved key reaches the engine
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $appData = Join-Path $env:APPDATA 'com.eyadmkv.cassette'
+          $marker = Join-Path $appData 'soloist\key-provisioned.txt'
+          $appExe = Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Cassette') -Recurse -Filter 'cassette.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $appExe) { throw "The app is not installed; the key case cannot be tested." }
+          Remove-Item $marker -Force -ErrorAction SilentlyContinue
+
+          $env:CASSETTE_KEY_PROBE = "probe-key-0000000000"
+          $probe = Start-Process -FilePath $appExe.FullName -ArgumentList '--key-change-probe' -Wait -PassThru
+          Remove-Item Env:CASSETTE_KEY_PROBE -ErrorAction SilentlyContinue
+          Write-Host "--key-change-probe exited $($probe.ExitCode)"
+          if ($probe.ExitCode -eq 0 -and (Test-Path $marker)) {
+            "KEY-CHANGE: proved — saving a key provisions the engine." | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          } else {
+            "KEY-CHANGE: not proved — exit $($probe.ExitCode), marker present: $(Test-Path $marker)" | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+            throw "A saved key did not reach the engine."
+          }
+
       - name: Remove the installed app and the fetched engine
         if: always()
         shell: pwsh

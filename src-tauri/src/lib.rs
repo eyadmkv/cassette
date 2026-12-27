@@ -659,6 +659,30 @@ pub fn install_soloist_headless() -> i32 {
     }
 }
 
+/// Save a key the way Settings does, then report whether the engine was given
+/// it. Used by the Windows proof job, which cannot click a button.
+pub fn key_change_headless(app: &tauri::AppHandle, key: &str) -> i32 {
+    use tauri::Manager;
+
+    let Some(directory) = app_data_directory() else {
+        return 1;
+    };
+    let marker = directory.join("soloist").join("key-provisioned.txt");
+    let _ = std::fs::remove_file(&marker);
+    if secure::soloist_key_write(app, key).is_err() {
+        return 1;
+    }
+    app.state::<soloist_runtime::Supervisor>()
+        .key_changed(app.clone());
+    for _ in 0..120 {
+        if marker.is_file() {
+            return 0;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    }
+    2
+}
+
 /// Record a declined download from the installer. The app then leaves the
 /// engine on the SDK and offers the download in Settings instead.
 pub fn decline_soloist_headless() -> i32 {
