@@ -322,10 +322,8 @@ fn find_build_date(text: &str) -> Option<(i64, i64, i64)> {
                     fallback = Some(date);
                 }
             }
-            None if says_build => {
-                if stamped.is_none() {
-                    stamped = find_timestamp_in_line(line);
-                }
+            None if says_build && stamped.is_none() => {
+                stamped = find_timestamp_in_line(line);
             }
             None => {}
         }
@@ -478,7 +476,7 @@ fn civil_from_days(days: i64) -> (i64, i64, i64) {
     } else {
         shifted - 146_096
     } / 146_097;
-    let day_of_era = (shifted - era * 146_097) as i64;
+    let day_of_era = shifted - era * 146_097;
     let year_of_era =
         (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
     let year = year_of_era + era * 400;
