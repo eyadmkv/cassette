@@ -30,7 +30,10 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 #[cfg(desktop)]
-use tauri::{menu::{Menu, MenuItem}, tray::TrayIconBuilder};
+use tauri::{
+    menu::{Menu, MenuItem},
+    tray::TrayIconBuilder,
+};
 use tauri::{Emitter, Manager};
 
 /// How long the loopback listener waits for Spotify before giving up.
@@ -63,7 +66,11 @@ fn build_tray<R: tauri::Runtime>(app: &mut tauri::App<R>) -> tauri::Result<()> {
     let menu = Menu::with_items(app, &[&show, &quit])?;
 
     let tray = TrayIconBuilder::new()
-        .icon(app.default_window_icon().expect("Cassette has a default window icon").clone())
+        .icon(
+            app.default_window_icon()
+                .expect("Cassette has a default window icon")
+                .clone(),
+        )
         .menu(&menu)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "show" => {
