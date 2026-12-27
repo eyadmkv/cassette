@@ -238,7 +238,8 @@ fn verify_executable(path: &Path) -> Result<(), String> {
         .map_err(|error| format!("{VERIFY_FAILED} {error}"))?;
     if build.build_date.is_none() {
         return Err(format!(
-            "{VERIFY_FAILED} The downloaded file did not report a Soloist build date. Download it from {DOWNLOAD_URL}"
+            "{VERIFY_FAILED} The downloaded file did not report a Soloist build date. {} Download it from {DOWNLOAD_URL}",
+            crate::soloist::describe_output(&build)
         ));
     }
     Ok(())
