@@ -174,6 +174,41 @@ describe("Soloist PlaybackEngine", () => {
     await engine.stop();
   });
 
+  it("takes playback before it plays when another device is active", async () => {
+    native.state = {
+      ...baseState(),
+      activeDevice: { name: "Eyad's phone", isLocal: false },
+    };
+    const { engine } = createSoloistEngine();
+    await engine.start();
+    native.commands = [];
+
+    await engine.play();
+    expect(native.commands.map((entry) => entry.command)).toEqual(["activate", "play"]);
+
+    native.commands = [];
+    await engine.playContext("spotify:album:1");
+    expect(native.commands.map((entry) => entry.command)).toEqual(["activate", "play"]);
+
+    native.commands = [];
+    await engine.playTracks(["spotify:track:1", "spotify:track:2"]);
+    expect(native.commands.map((entry) => entry.command)).toEqual([
+      "activate",
+      "play",
+      "add_to_queue",
+    ]);
+
+    // Already playing here: taking playback again would interrupt nothing and
+    // would send a command that can stop the track.
+    native.state = { ...baseState() };
+    native.listeners.forEach((listener) => listener(native.state));
+    native.commands = [];
+    await engine.play();
+    expect(native.commands.map((entry) => entry.command)).toEqual(["play"]);
+
+    await engine.stop();
+  });
+
   it("maps repeat, seek, volume, queue and playback operations to Soloist commands", async () => {
     const { engine } = createSoloistEngine();
     await engine.start();
