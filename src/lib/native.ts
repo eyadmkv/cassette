@@ -31,6 +31,7 @@ export async function oauthStart(portHint: number): Promise<number> {
   return invoke<number>("oauth_start", { portHint });
 }
 
+
 export async function oauthCancel(): Promise<void> {
   if (!isTauri()) return;
   await invoke("oauth_cancel");
@@ -62,6 +63,7 @@ export type SoloistStatePayload = {
   playing?: boolean;
   track?: {
     id?: string;
+
     title?: string;
     artist?: string;
     album?: string;
@@ -100,6 +102,7 @@ export async function soloistStart(): Promise<void> {
   if (!isTauri()) throw new Error("The native Soloist service is unavailable.");
   await invoke("soloist_start");
 }
+
 
 export async function soloistStop(): Promise<void> {
   if (!isTauri()) return;
@@ -189,8 +192,14 @@ export async function fetchLyricsProvider(
   });
 }
 
-/** Ask the native client so MusicBrainz receives Cassette's real User-Agent. */
-export async function findCoverArtSpine(title: string, artist: string): Promise<string | null> {
-  if (!isTauri()) return null;
-  return invoke<string | null>("find_cover_art_spine", { title, artist });
+/** An image the archive types as Spine or Back. */
+export type SpineCandidate = { url: string; types: string[] };
+
+/**
+ * Ask the native client so MusicBrainz receives Cassette's real User-Agent. It
+ * rejects with `{ message, retryAfterMs }`.
+ */
+export async function findCoverArtSpine(title: string, artist: string): Promise<SpineCandidate[]> {
+  if (!isTauri()) return [];
+  return invoke<SpineCandidate[]>("find_cover_art_spine", { title, artist });
 }

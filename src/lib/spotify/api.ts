@@ -30,6 +30,7 @@ export class SpotifyApiError extends Error {
     readonly kind: ApiErrorKind,
     readonly status?: number,
     readonly retryAfterMs?: number,
+
     readonly method?: string,
     readonly path?: string,
     readonly responseBody?: string,
@@ -62,6 +63,7 @@ const sleep = (ms: number, signal?: AbortSignal): Promise<void> =>
     };
     const timer = setTimeout(() => {
       signal?.removeEventListener("abort", onAbort);
+
       resolve();
     }, ms);
     signal?.addEventListener("abort", onAbort, { once: true });
@@ -94,6 +96,7 @@ export const readRetryAfter = (raw: string | null, now: number = Date.now()): nu
   if (raw === null || raw.trim() === "") return DEFAULT_RETRY_AFTER_S;
   const text = raw.trim();
   const seconds = Number(text);
+
   if (Number.isFinite(seconds) && seconds > 0) return Math.min(seconds, MAX_RETRY_AFTER_S);
   const at = Date.parse(text);
   if (Number.isFinite(at)) {
@@ -108,6 +111,12 @@ export const rateLimitMessage = (seconds: number): string => {
   return `Spotify is limiting requests. Try again in ${whole} second${whole === 1 ? "" : "s"}.`;
 };
 
+/** Used when a 5xx names its own wait; every request is held until then. */
+export const unavailableMessage = (seconds: number): string => {
+  const whole = Math.max(1, Math.ceil(seconds));
+  return `Spotify is unavailable. Try again in ${whole} second${whole === 1 ? "" : "s"}.`;
+};
+
 export const query = (params: Record<string, string | number | undefined>): string => {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) {
@@ -120,6 +129,7 @@ export const query = (params: Record<string, string | number | undefined>): stri
 export function createApi(options: {
   getToken: (force?: boolean) => Promise<string>;
   fetchImpl?: FetchLike;
+
   baseUrl?: string;
   now?: () => number;
 }) {
@@ -129,22 +139,30 @@ export function createApi(options: {
 
   /** Epoch milliseconds until which this client sends nothing. */
   let limitedUntil = 0;
+  /** The status that parked the client, so the wait is explained truthfully. */
+  let limitedBy = 429;
+
+  const park = (status: number, ms: number) => {
+    if (now() + ms <= limitedUntil) return;
+    limitedUntil = now() + ms;
+    limitedBy = status;
+  };
 
   const limitedForMs = () => Math.max(0, limitedUntil - now());
 
-  const cooldownError = () =>
-    new SpotifyApiError(
-      rateLimitMessage(limitedForMs() / 1000),
-      "rate-limit",
-      429,
-      limitedForMs(),
-    );
+  const cooldownError = () => {
+    const wait = limitedForMs();
+    return limitedBy === 429
+      ? new SpotifyApiError(rateLimitMessage(wait / 1000), "rate-limit", 429, wait)
+      : new SpotifyApiError(unavailableMessage(wait / 1000), "unknown", limitedBy, wait);
+  };
 
   const send = async (
     path: string,
     init: RequestInit,
     forceToken: boolean,
     bypassCooldown: boolean,
+
     signal?: AbortSignal,
   ): Promise<Response> => {
     throwIfAborted(signal);
@@ -177,6 +195,7 @@ export function createApi(options: {
     const text = await response.text();
     if (!text) return null;
     try {
+
       return JSON.parse(text) as unknown;
     } catch {
       return null;
@@ -209,13 +228,14 @@ export function createApi(options: {
       if (diagnostic.includes("scope") || diagnostic.includes("permission")) {
         return new SpotifyApiError(
           "Spotify denied this request because Cassette does not have the required permission. Reconnect in Settings and approve the requested access.",
+
           "permission",
           403,
         );
       }
       if (diagnostic.includes("premium") || reason.toLowerCase() === "premium_required") {
         return new SpotifyApiError(
-          "Spotify Premium is required for this playback action on the account currently in use.",
+          "Spotify Premium is required for this playback action on the account currently in use. Connect a Premium account in Settings.",
           "premium",
           403,
         );
@@ -228,25 +248,39 @@ export function createApi(options: {
     }
     if (response.status === 404 && isPlayerPath(path)) {
       return new SpotifyApiError(
-        "Spotify has not made Cassette the active device yet.",
+        "Spotify has not made Cassette the active device yet. Press Play again, or choose Play here instead.",
         "device",
         404,
       );
     }
     if (response.status === 404) {
-      return new SpotifyApiError("Spotify could not find that item.", "not-found", 404);
+      return new SpotifyApiError(
+        "Spotify could not find that item. It may have been removed; go back and choose another.",
+        "not-found",
+        404,
+      );
     }
     if (response.status === 429) {
+
       const seconds = readRetryAfter(response.headers.get("Retry-After"), now());
       return new SpotifyApiError(rateLimitMessage(seconds), "rate-limit", 429, seconds * 1000);
     }
     const endpoint = `${method} ${path}`;
     const details = responseBody.trim() || "(empty response body)";
+    const server = response.status >= 500;
+    const header = response.headers.get("Retry-After");
+    const seconds = server && header !== null ? readRetryAfter(header, now()) : undefined;
+    const action =
+      seconds !== undefined
+        ? unavailableMessage(seconds)
+        : server
+          ? "Spotify is having trouble. Try again in a moment."
+          : "Try again. If it keeps happening, report this message.";
     return new SpotifyApiError(
-      `Spotify returned an unexpected error (${response.status}) at ${endpoint}: ${details}`,
+      `Spotify returned an unexpected error (${response.status}) at ${endpoint}: ${details} ${action}`,
       "unknown",
       response.status,
-      undefined,
+      seconds === undefined ? undefined : seconds * 1000,
       method,
       path,
       responseBody,
@@ -260,6 +294,7 @@ export function createApi(options: {
     refreshed = false,
     bypassCooldown = false,
     signal?: AbortSignal,
+
   ): Promise<unknown> => {
     throwIfAborted(signal);
     const response = await send(path, init, refreshed, bypassCooldown, signal);
@@ -286,13 +321,14 @@ export function createApi(options: {
     // Only a wait short enough to be worth sitting through is retried here; a longer
     // one is parked on the client and reported with the wait Spotify actually gave.
     if (error.kind === "rate-limit" && attempt === 0 && (error.retryAfterMs ?? 0) <= 3000) {
-      limitedUntil = Math.max(limitedUntil, now() + (error.retryAfterMs ?? 0));
+      park(429, error.retryAfterMs ?? 0);
       await sleep(error.retryAfterMs ?? 1000, signal);
       return request(path, init, 1, false, true, signal);
     }
-    if (error.kind === "rate-limit") {
-      limitedUntil = Math.max(limitedUntil, now() + (error.retryAfterMs ?? 0));
-    }
+    // A 429, or a 5xx that carried Retry-After. Neither is sent again from here
+    // beyond the one short rate-limit retry above.
+
+    if (error.retryAfterMs !== undefined) park(error.status ?? 429, error.retryAfterMs);
     throw error;
   };
 

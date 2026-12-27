@@ -30,6 +30,7 @@ describe("api client", () => {
       return json({ ok: true });
     });
     const api = createApi({ getToken: async () => "token-1", fetchImpl });
+
     await expect(api.get("/me")).resolves.toEqual({ ok: true });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
@@ -61,6 +62,7 @@ describe("api client", () => {
       message: expect.stringContaining("Spotify Premium is required"),
     });
   });
+
 
   it("keeps endpoint, status and Spotify body on generic failures", async () => {
     const responseBody = JSON.stringify({ error: { status: 400, message: "Invalid device id" } });
@@ -94,6 +96,7 @@ describe("api client", () => {
   });
 
   it("does not describe an unexplained 403 as a Premium requirement", async () => {
+
     const fetchImpl = vi.fn(async () => new Response(null, { status: 403 }));
     const api = createApi({ getToken: async () => "t", fetchImpl });
     await expect(api.get("/me/albums")).rejects.toMatchObject({
@@ -126,6 +129,7 @@ describe("api client", () => {
     const shortLimit = vi
       .fn()
       .mockResolvedValueOnce(new Response(null, { status: 429, headers: { "Retry-After": "1" } }))
+
       .mockResolvedValueOnce(json({ ok: true }));
     const api = createApi({ getToken: async () => "t", fetchImpl: shortLimit });
     await expect(api.get("/me")).resolves.toEqual({ ok: true });
@@ -158,6 +162,7 @@ describe("api client", () => {
 
     await expect(api.put("/me/player/play")).rejects.toMatchObject({ kind: "rate-limit" });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
+
   });
 
   it("reports an unreachable Spotify as a network error, not a crash", async () => {
@@ -177,9 +182,53 @@ describe("api client", () => {
   });
 });
 
+describe("every common failure says what to do next", () => {
+  const messageFor = async (status: number, body: unknown, path = "/me/player/play") => {
+    const api = createApi({ getToken: async () => "t", fetchImpl: async () => json(body, status) });
+    return api.put(path).then(
+      () => "",
+      (error: Error) => error.message,
+    );
+  };
+
+  it.each([
+    [401, {}, "Connect again"],
+    [403, { error: { message: "Insufficient client scope" } }, "Reconnect in Settings"],
+    [403, { error: { reason: "PREMIUM_REQUIRED" } }, "Connect a Premium account"],
+
+    [403, {}, "Check that the account"],
+    [404, {}, "Play here instead"],
+    [429, {}, "Try again in"],
+    [500, {}, "Try again in a moment"],
+    [502, {}, "Try again in a moment"],
+    [400, {}, "Try again"],
+  ])("%i %j", async (status, body, action) => {
+    expect(await messageFor(status, body)).toContain(action);
+  });
+
+  it("tells a missing item apart from a missing device", async () => {
+    expect(await messageFor(404, {}, "/albums/x")).toContain("go back");
+  });
+
+  it("holds every request for a 503's Retry-After and says why", async () => {
+    let time = 0;
+    const fetchImpl = vi.fn(async () => new Response("", { status: 503, headers: { "Retry-After": "30" } }));
+    const api = createApi({ getToken: async () => "t", fetchImpl, now: () => time });
+
+    await expect(api.get("/me")).rejects.toMatchObject({ status: 503, retryAfterMs: 30_000 });
+    await expect(api.get("/me/albums")).rejects.toThrow("Spotify is unavailable. Try again in 30 seconds.");
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+
+    time = 30_000;
+    await expect(api.get("/me")).rejects.toMatchObject({ status: 503 });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("which paths belong to the player", () => {
   it("counts the commands and the transfer", () => {
     for (const path of [
+
       "/me/player",
       "/me/player/play?device_id=x",
       "/me/player/pause",
@@ -212,6 +261,7 @@ describe("Retry-After", () => {
     expect(readRetryAfter("2")).toBe(2);
     expect(readRetryAfter(" 1.5 ")).toBe(1.5);
   });
+
 
   it("falls back to five seconds rather than one", () => {
     expect(readRetryAfter(null)).toBe(5);

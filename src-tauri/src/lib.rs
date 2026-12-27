@@ -97,6 +97,7 @@ fn soloist_get_state(
 }
 
 #[tauri::command]
+
 fn soloist_is_configured(app: tauri::AppHandle) -> Result<bool, String> {
     Ok(secure::soloist_key_read(&app)?.is_some())
 }
@@ -255,8 +256,14 @@ async fn fetch_lyrics_provider(
 }
 
 #[tauri::command]
-async fn find_cover_art_spine(title: String, artist: String) -> Result<Option<String>, String> {
-    spines::lookup(&title, &artist).await
+async fn find_cover_art_spine(
+    title: String,
+    artist: String,
+) -> Result<Vec<serde_json::Value>, serde_json::Value> {
+    spines::lookup(&title, &artist)
+        .await
+        .map(|found| found.iter().map(spines::Candidate::to_json).collect())
+        .map_err(|error| error.to_json())
 }
 
 // ---------------------------------------------------------------------------
@@ -413,6 +420,7 @@ fn serve(listener: TcpListener, cancel: Arc<AtomicBool>, app: tauri::AppHandle) 
                 let mut buffer = [0u8; 8192];
                 let read = match stream.read(&mut buffer) {
                     Ok(n) => n,
+
                     Err(_) => continue,
                 };
                 let request = String::from_utf8_lossy(&buffer[..read]).to_string();
@@ -445,6 +453,7 @@ fn serve(listener: TcpListener, cancel: Arc<AtomicBool>, app: tauri::AppHandle) 
                         "Close this tab and return to Cassette.",
                     );
                 }
+
                 let _ = app.emit("oauth://callback", query);
                 return;
             }
@@ -509,6 +518,7 @@ fn oauth_cancel(state: tauri::State<'_, Loopback>) {
 }
 
 // ---------------------------------------------------------------------------
+
 // DRM probe (release workflow only)
 // ---------------------------------------------------------------------------
 
