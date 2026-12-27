@@ -95,6 +95,14 @@ describe("the accent floor", () => {
     }
   });
 
+  it("treats a small warm cast as neutral rather than beige label stock", () => {
+    const mostlyNeutral = [...many([128, 128, 128], 90), ...many([245, 224, 74], 10)];
+    const palette = paletteFromSamples(mostlyNeutral);
+    expect(rgbToHsl(hexToRgb(palette.spineSurface))[1]).toBe(0);
+    expect(palette.spineInk).toBe("#ffffff");
+    expect(contrast(palette.spineSurface, palette.spineInk)).toBeGreaterThanOrEqual(4.5);
+  });
+
   it("gives a pale cover a colourful, contrast-safe spine label", () => {
     const pale = paletteFromSamples(many([245, 224, 74], 60));
     expect(contrast(pale.spineSurface, pale.spineInk)).toBeGreaterThanOrEqual(4.5);

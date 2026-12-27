@@ -91,6 +91,7 @@ export function sampleCoverPalette(
   return new Promise((resolve) => {
     const image = new Image();
     image.crossOrigin = "anonymous";
+    // Read the original cover URL directly; this runs before the SVG crop or any shelf lighting.
     const finish = (palette: Palette | null) => {
       image.onload = null;
       image.onerror = null;

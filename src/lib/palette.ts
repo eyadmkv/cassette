@@ -242,7 +242,13 @@ function spineSurface(samples: Rgb[], dominant: { hue: number; saturation: numbe
 export function paletteFromSamples(samples: Rgb[]): Palette {
   if (!samples.length) return DEFAULT_PALETTE;
   const dominant = dominantHue(samples);
-  const label = spineSurface(samples, dominant);
+  const colouredShare = samples.filter((sample) => {
+    const [, saturation, lightness] = rgbToHsl(sample);
+    return isColour(saturation, lightness);
+  }).length / Math.max(1, samples.length);
+  // Tiny warm casts on mostly neutral covers are not a usable label colour.
+  const labelDominant = colouredShare >= 0.12 ? dominant : null;
+  const label = spineSurface(samples, labelDominant);
   if (!dominant) return { ...DEFAULT_PALETTE, ...label };
   const saturation = Math.max(0.42, dominant.saturation);
   const base = hslToHex(dominant.hue, saturation, 0.54);
