@@ -16,6 +16,7 @@
 
 mod secure;
 mod soloist;
+mod soloist_fetch;
 mod soloist_runtime;
 mod spines;
 
@@ -96,6 +97,19 @@ fn soloist_get_state(
 #[tauri::command]
 fn soloist_is_configured(app: tauri::AppHandle) -> Result<bool, String> {
     Ok(secure::soloist_key_read(&app)?.is_some())
+}
+
+/// Fetch Spotify's current Soloist build when the machine has none.
+#[tauri::command]
+fn soloist_install(app: tauri::AppHandle) -> Result<String, String> {
+    use tauri::Manager;
+
+    let app_data_dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|error| format!("Cassette could not locate its app data folder: {error}"))?;
+    let path = soloist_fetch::ensure_installed(&app_data_dir)?;
+    Ok(path.display().to_string())
 }
 
 /// Report the installed Soloist build Cassette last recorded, or null.
@@ -472,6 +486,7 @@ pub fn run() {
             soloist_executable_path_set,
             soloist_resolve_executable,
             soloist_build_info,
+            soloist_install,
             find_cover_art_spine,
             open_external,
             oauth_start,

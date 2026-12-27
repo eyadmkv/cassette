@@ -1,6 +1,6 @@
 use std::io::{Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpStream};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -371,7 +371,7 @@ fn supervise(app: AppHandle, inner: Arc<Inner>, generation: u64) -> Result<(), S
         .map_err(|error| format!("Cassette could not locate its app data folder: {error}"))?;
 
     let configured_path = crate::soloist::read_configured_executable_path(&app)?;
-    let executable = crate::soloist::resolve_executable(configured_path.as_deref(), &app_data_dir)?;
+    let executable = resolve_or_install(&app_data_dir, configured_path.as_deref())?;
     let build_warning = check_installed_build(&app, &executable)?;
 
     let mut restarts = 0;
@@ -501,6 +501,20 @@ fn supervise(app: AppHandle, inner: Arc<Inner>, generation: u64) -> Result<(), S
             }
             thread::sleep(Duration::from_millis(100));
         }
+    }
+}
+
+/// Find the Soloist executable, fetching Spotify's current build when the
+/// machine has none and the user has not pointed Cassette at their own copy.
+fn resolve_or_install(app_data_dir: &Path, configured: Option<&Path>) -> Result<PathBuf, String> {
+    match crate::soloist::resolve_executable(configured, app_data_dir) {
+        Ok(path) => Ok(path),
+        Err(error) if configured.is_none() => {
+            crate::soloist_fetch::ensure_installed(app_data_dir).map_err(|download_error| {
+                format!("{error} {download_error}")
+            })
+        }
+        Err(error) => Err(error),
     }
 }
 
