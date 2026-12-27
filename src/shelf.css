@@ -261,3 +261,113 @@ main:has(.shelf-page) { padding-inline: 0; }
   .spine, .tape-face, .is-pulled .spine, .is-pulled .spine .tape-face { transition: none; }
   .spine:hover .tape-face { transform: none; }
 }
+
+/* The A–Z dock is a sibling of the horizontal rack, so it stays with the viewport. */
+.alphabet-dock {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--color-border);
+  background: #e9ebecf2;
+  box-shadow: 0 4px 10px #0002;
+  backdrop-filter: blur(8px);
+}
+.alphabet-toggle { flex: none; margin-top: 2px; }
+.alphabet-panel { flex: 1; min-width: 0; }
+.alphabet-strip { display: grid; grid-template-columns: repeat(26, minmax(18px, 1fr)); gap: 3px; }
+.alphabet-letter {
+  min-width: 0;
+  height: 32px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 2px 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--color-ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+}
+.alphabet-letter:hover:not(:disabled) { color: var(--color-accent-hover); }
+.alphabet-letter:focus-visible { outline: 0; }
+.alphabet-letter.is-current { border-bottom-color: var(--color-ink); color: var(--color-ink); font-weight: 800; }
+.alphabet-letter.is-held { transform: translateY(-1px); font-weight: 900; }
+.alphabet-letter.is-empty { opacity: .28; cursor: default; }
+.alphabet-letter.is-unknown { color: var(--color-text-secondary); }
+.alphabet-letter small { min-height: 8px; font-size: 7px; font-weight: 500; line-height: 8px; color: var(--color-text-secondary); }
+.alphabet-feedback { min-height: 22px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 9px; padding-top: 5px; color: var(--color-text-secondary); font-size: 11px; line-height: 16px; }
+.alphabet-message.is-flash { animation: alphabet-query-flash 220ms ease-out 2; }
+.jump-range { display: inline-flex; align-items: baseline; gap: 6px; max-width: min(100%, 560px); padding: 2px 7px; border-radius: 3px; background: var(--color-ink); color: #fff; font-size: 10px; font-weight: 600; }
+.jump-range-label { flex: none; color: #ffffffb0; font-size: 8px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.jump-range-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jump-range-separator { flex: none; color: #ffffffb0; font-size: 13px; }
+.alphabet-resume { margin-left: auto; padding: 2px 6px; font-size: 11px; }
+@keyframes alphabet-query-flash { 50% { background: #c8321f38; } }
+
+.shelf-placeholder { pointer-events: none; }
+.tape-skeleton {
+  position: absolute;
+  inset: 5px;
+  overflow: hidden;
+  border: 1px solid #c6d3dc55;
+  border-radius: 3px 3px 2px 2px;
+  background: linear-gradient(90deg, #20262b, #434b50 18%, #30373b 52%, #171c20);
+  box-shadow: -2px 0 4px #0007, 3px 2px 6px #0006, 0 8px 12px #0007, inset 2px 0 3px #ffffff28;
+  animation: tape-skeleton-fade 95ms ease-out both;
+}
+.skeleton-label {
+  position: absolute;
+  top: 16%;
+  left: 11%;
+  right: 11%;
+  height: 43%;
+  border-radius: 2px;
+  background: linear-gradient(135deg, #c4c8cb66, #f2f3f355 54%, #b9bec255);
+  box-shadow: inset 0 -4px 0 #c8321f45;
+}
+.skeleton-reels {
+  position: absolute;
+  left: 17%;
+  right: 17%;
+  bottom: 15%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 16%;
+  padding-inline: 8%;
+  border: 1px solid #e5e8ea44;
+  border-radius: 999px;
+  background: #10131788;
+}
+.skeleton-reels i { width: 26%; aspect-ratio: 1; border: 2px dotted #e5e8ea66; border-radius: 50%; }
+@keyframes tape-skeleton-fade { from { opacity: 0; } to { opacity: 1; } }
+.shelf-slot.is-jump-target { outline: 3px solid var(--color-accent); outline-offset: 3px; animation: jump-outline 400ms ease-out both; }
+.shelf-slot.is-jump-target .spine:focus-visible { outline-color: transparent; }
+@keyframes jump-outline {
+  0% { outline-color: var(--color-accent); }
+  100% { outline-color: transparent; }
+}
+
+@media (max-width: 760px) {
+  .alphabet-dock { flex-direction: column; gap: 5px; padding: 7px 9px; }
+  .alphabet-toggle { align-self: flex-start; }
+  .alphabet-strip { grid-template-columns: repeat(13, minmax(20px, 1fr)); }
+  .alphabet-letter { height: 28px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tape-skeleton { animation: none; opacity: 1; }
+  .shelf-slot.is-jump-target { animation: none; outline-color: var(--color-accent); }
+  .alphabet-message.is-flash { animation: none; }
+}

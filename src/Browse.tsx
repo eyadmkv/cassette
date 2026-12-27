@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Catalog } from "./lib/spotify/catalog";
 import type { Album, Artist, Playlist } from "./lib/spotify/types";
 import type { Track } from "./lib/playback";
+import { useSavedAlbumIndex } from "./lib/saved-album-index";
 import type { Route } from "./App";
 import { Shelf, type ShelfItem } from "./Shelf";
 import { TrackList } from "./TrackList";
@@ -447,12 +448,19 @@ function AlbumShelf({
   onPlayContext: (uri: string) => void;
   onShelfTrack?: (item: ShelfItem) => void;
 }) {
-  const loaded = usePagedLoad("library:albums", (offset, signal) => catalog.savedAlbums(offset, signal));
-  if (loaded.state === "loading") return <p role="status">Loading your albums…</p>;
-  if (loaded.state === "error") return <PageError loaded={loaded} />;
-  if (isEmpty(loaded.data)) return <p>No saved albums yet.</p>;
+  const index = useSavedAlbumIndex(catalog);
+  if (index.status === "loading" && !index.items.length) return <p role="status">Loading your albums…</p>;
+  if (!index.items.length && index.status === "complete") return <p>No saved albums yet.</p>;
+  if (!index.items.length && index.status === "partial") {
+    return (
+      <div className="muted">
+        <p role="alert">{index.message ?? "The saved-album index is partial."}</p>
+        <button className="key small" onClick={index.resume}>Resume index</button>
+      </div>
+    );
+  }
 
-  const items = loaded.data.items.map((album: Album) => ({
+  const items = index.items.map((album: Album) => ({
     id: album.id,
     name: album.name,
     by: album.artists,
@@ -462,20 +470,20 @@ function AlbumShelf({
   }));
 
   return (
-    <>
-      <Shelf
-        label="Saved albums"
-        items={items}
-        onPlay={onPlayContext}
-        onPlayItem={onShelfTrack}
-        onOpen={(item) => onOpen({ name: "album", id: item.id })}
-        onNearEnd={() => {
-          if (loaded.data.next !== null && !loaded.loadingMore) void loaded.loadMore();
-        }}
-        openDeck={() => onOpen({ name: "now" })}
-      />
-      <PageControls loaded={loaded} label="albums" />
-    </>
+    <Shelf
+      label="Saved albums"
+      items={items}
+      totalItems={index.total}
+      letterIndex={index.index}
+      letterIndexStatus={index.status}
+      letterIndexMessage={index.message}
+      resumeLetterIndex={index.resume}
+      canResumeLetterIndex={index.next !== null}
+      onPlay={onPlayContext}
+      onPlayItem={onShelfTrack}
+      onOpen={(item) => onOpen({ name: "album", id: item.id })}
+      openDeck={() => onOpen({ name: "now" })}
+    />
   );
 }
 
