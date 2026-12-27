@@ -771,7 +771,13 @@ fn launch(
     let manual = crate::soloist_fetch::manual_key(app_data_dir);
     // A key the person just saved has to reach the engine. Otherwise the engine
     // keeps using the key it already holds and the change appears to do nothing.
-    if !manual && inner.key_changed.swap(false, Ordering::SeqCst) {
+    //
+    // The mark is read here and cleared only once the engine has actually
+    // signed in. Clearing it on the attempt was what left a dead engine looking
+    // healthy: the key was written, the engine started, Spotify refused the key,
+    // and no later start ever tried again.
+    let provisioning = !manual && inner.key_changed.load(Ordering::SeqCst);
+    if provisioning {
         let data_dir = app_data_dir.join("soloist").join("data");
         provision_with_retry(app_data_dir, executable, &data_dir, key).map_err(|error| {
             format!(
@@ -779,7 +785,7 @@ fn launch(
             )
         })?;
     }
-    match launch_once(app_data_dir, executable, key, inner, generation, false) {
+    let session = match launch_once(app_data_dir, executable, key, inner, generation, false) {
         Ok(session) => Ok(session),
         Err(error) if manual || !error.starts_with(STARTUP_EXIT_PREFIX) => Err(error),
         Err(first) => {
@@ -794,7 +800,27 @@ fn launch(
             launch_once(app_data_dir, executable, key, inner, generation, false)
                 .map_err(|second| format!("{second} (the first attempt: {first})"))
         }
+    }?;
+
+    if provisioning {
+        if !signed_in(&session.2) {
+            // The engine came up and Spotify would not take the key. Say so
+            // instead of leaving a running engine that never plays, and keep the
+            // mark so the next start writes the key again.
+            return Err(
+                "Soloist started, but Spotify did not accept the saved key. Save the key again, or use the key you set up yourself, and Cassette will try it again on the next start."
+                    .to_string(),
+            );
+        }
+        inner.key_changed.store(false, Ordering::SeqCst);
     }
+
+    Ok(session)
+}
+
+/// Whether the engine's own first message says it is signed in.
+fn signed_in(auth_state: &Value) -> bool {
+    auth_state["logged_in"].as_bool().unwrap_or(false)
 }
 
 fn launch_once(
