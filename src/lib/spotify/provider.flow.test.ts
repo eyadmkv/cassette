@@ -439,6 +439,25 @@ describe("active-device controls", () => {
     expect(shouldOfferPlayHere(null)).toBe(false);
   });
 
+  it("takes the device when play is pressed while another device is active", async () => {
+    const { built, calls, plan } = await ready();
+    // The phone is playing. Pressing play in Cassette has to move playback to
+    // Cassette, not send a command that Spotify applies on the phone.
+    plan(
+      "GET /me/player",
+      { value: { device: { id: "phone-1", name: "Phone" }, is_playing: true } },
+      { value: { device: { id: "api-cassette-id", name: "Cassette" }, is_playing: true } },
+    );
+
+    await built.engine.play();
+
+    const transfer = calls.find((call) => call.method === "PUT" && call.path === "/me/player");
+    expect(transfer?.body).toEqual({ device_ids: ["dev-1"], play: true });
+    const played = calls.filter((call) => call.path.startsWith("/me/player/play"));
+    expect(played).toHaveLength(1);
+    expect(played[0]?.path).toContain("device_id=dev-1");
+  });
+
   it("transfers Play here to the SDK device and waits for Spotify's reported Cassette ID", async () => {
     const { built, calls, plan } = await ready();
     plan(

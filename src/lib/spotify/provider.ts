@@ -692,6 +692,32 @@ export function createSpotifyEngine(options: SpotifyProviderOptions) {
       }
     });
 
+  /**
+   * Make Cassette's own device the active one, and answer with the id to
+   * command.
+   *
+   * Playback used to follow whatever device Spotify had active, so pressing
+   * play in Cassette could start the track somewhere else entirely. Cassette is
+   * a client, not a remote: taking the device is what makes play mean play here.
+   */
+  const ensureCassetteActive = async (signal: AbortSignal): Promise<string> => {
+    const ownId = await requireOwnDeviceId(signal);
+    await sdk?.activate().catch(() => undefined);
+    const playback = await currentPlayback(signal);
+    assertCommandActive(signal);
+    observeCommandDevice(playback);
+    applyPlaybackSnapshot(playback);
+    const activeId = activeDeviceId(playback);
+    const cassetteIsActive =
+      activeId !== null && (activeId === ownId || isCassetteDevice(playback?.device?.name));
+    if (cassetteIsActive && activeId) return activeId;
+    if (playback?.device) {
+      await transfer(ownId, true, signal);
+      await waitForCassetteActive(ownId, signal);
+    }
+    return ownId;
+  };
+
   const engine: PlaybackEngine = {
     async start() {
       await startPlayer();
@@ -719,42 +745,30 @@ export function createSpotifyEngine(options: SpotifyProviderOptions) {
     },
 
     play: () =>
-      runOnDevice(specFor("play"), async (deviceId, signal) => {
-        await sdk?.activate().catch(() => undefined);
-        await options.api.put(`/me/player/play${query({ device_id: deviceId })}`, undefined, signal);
+      coordinator.submit(specFor("play"), async (signal) => {
+        const deviceId = await ensureCassetteActive(signal);
+        try {
+          await options.api.put(`/me/player/play${query({ device_id: deviceId })}`, undefined, signal);
+        } catch (error) {
+          if (!(error instanceof SpotifyApiError && error.kind === "device")) throw error;
+          const ownId = await requireOwnDeviceId(signal);
+          await transfer(ownId, true, signal);
+          await waitForCassetteActive(ownId, signal);
+          await options.api.put(`/me/player/play${query({ device_id: ownId })}`, undefined, signal);
+        }
       }),
 
     playHere: () =>
       coordinator.submit(specFor("playHere"), async (signal) => {
-        const ownId = await requireOwnDeviceId(signal);
-        await sdk?.activate().catch(() => undefined);
-        const playback = await currentPlayback(signal);
-        assertCommandActive(signal);
-        observeCommandDevice(playback);
-
-        applyPlaybackSnapshot(playback);
-        const activeId = activeDeviceId(playback);
-        const cassetteIsActive =
-          activeId !== null &&
-          (activeId === ownId || isCassetteDevice(playback?.device?.name));
-
-        if (cassetteIsActive && activeId) {
-          await options.api.put(`/me/player/play${query({ device_id: activeId })}`, undefined, signal);
-          return;
-        }
-        if (playback?.device) {
-          await transfer(ownId, true, signal);
-          await waitForCassetteActive(ownId, signal);
-          return;
-        }
-
-
+        const deviceId = await ensureCassetteActive(signal);
         try {
-          await options.api.put(`/me/player/play${query({ device_id: ownId })}`, undefined, signal);
+          await options.api.put(`/me/player/play${query({ device_id: deviceId })}`, undefined, signal);
         } catch (error) {
           if (!(error instanceof SpotifyApiError && error.kind === "device")) throw error;
+          const ownId = await requireOwnDeviceId(signal);
           await transfer(ownId, true, signal);
           await waitForCassetteActive(ownId, signal);
+          await options.api.put(`/me/player/play${query({ device_id: ownId })}`, undefined, signal);
         }
       }),
 
@@ -807,9 +821,9 @@ export function createSpotifyEngine(options: SpotifyProviderOptions) {
       }),
 
     playTracks: (uris, startUri) =>
-      runOnDevice(specFor("playTracks", uris, startUri), async (deviceId, signal) => {
+      coordinator.submit(specFor("playTracks", uris, startUri), async (signal) => {
         const ordered = orderFrom(uris, startUri);
-        await sdk?.activate().catch(() => undefined);
+        const deviceId = await ensureCassetteActive(signal);
         await options.api.put(
           `/me/player/play${query({ device_id: deviceId })}`,
           { uris: ordered },
@@ -819,8 +833,8 @@ export function createSpotifyEngine(options: SpotifyProviderOptions) {
 
 
     playContext: (uri) =>
-      runOnDevice(specFor("playContext", uri), async (deviceId, signal) => {
-        await sdk?.activate().catch(() => undefined);
+      coordinator.submit(specFor("playContext", uri), async (signal) => {
+        const deviceId = await ensureCassetteActive(signal);
         await options.api.put(
           `/me/player/play${query({ device_id: deviceId })}`,
           { context_uri: uri },
