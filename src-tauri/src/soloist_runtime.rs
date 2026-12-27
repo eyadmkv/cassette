@@ -245,13 +245,6 @@ impl Supervisor {
         });
     }
 
-    /// Restart the engine because the saved key changed.
-    pub fn key_changed(&self, app: AppHandle) {
-        self.inner.key_changed.store(true, Ordering::SeqCst);
-        self.shutdown();
-        self.start(app);
-    }
-
     pub fn shutdown(&self) {
         let _lifecycle = self
             .inner
