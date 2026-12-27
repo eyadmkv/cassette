@@ -37,10 +37,10 @@ async function prepare(url: string): Promise<Palette> {
 }
 
 export function useTrackTransition(track: Track | null, surface: RefObject<HTMLElement | null>) {
-  const [sides, setSides] = useState<{ current: Side; previous: Side | null }>({
-    current: remembered,
+  const [sides, setSides] = useState<{ current: Side; previous: Side | null }>(() => ({
+    current: track ? { track, palette: remembered.palette } : remembered,
     previous: null,
-  });
+  }));
   const painted = useRef(remembered.palette);
   const animation = useRef(0);
   const latest = useRef(track);
