@@ -21,8 +21,8 @@ mod soloist_runtime;
 mod spines;
 
 use std::io::{Read, Write};
-use std::path::PathBuf;
 use std::net::{TcpListener, TcpStream};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};

@@ -38,9 +38,8 @@ pub fn ensure_installed(app_data_dir: &Path) -> Result<PathBuf, String> {
         return Ok(destination);
     }
 
-    fs::create_dir_all(&directory).map_err(|error| {
-        format!("Cassette could not create its Soloist folder: {error}")
-    })?;
+    fs::create_dir_all(&directory)
+        .map_err(|error| format!("Cassette could not create its Soloist folder: {error}"))?;
 
     let archive = download()?;
     verify_archive(&archive)?;
@@ -150,8 +149,7 @@ fn unpack_into(archive: &[u8], staging: &Path) -> Result<PathBuf, String> {
         let target = staging.join(EXECUTABLE_NAME);
         let mut file =
             fs::File::create(&target).map_err(|error| format!("{UNPACK_FAILED} {error}"))?;
-        std::io::copy(&mut entry, &mut file)
-            .map_err(|error| format!("{UNPACK_FAILED} {error}"))?;
+        std::io::copy(&mut entry, &mut file).map_err(|error| format!("{UNPACK_FAILED} {error}"))?;
         file.flush()
             .map_err(|error| format!("{UNPACK_FAILED} {error}"))?;
         return Ok(target);
