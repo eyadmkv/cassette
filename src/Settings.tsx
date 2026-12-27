@@ -9,6 +9,9 @@ import {
   soloistBuildInfo,
   soloistExecutablePathSet,
   soloistInstall,
+  soloistIsConfigured,
+  soloistKeyClear,
+  soloistKeySet,
   soloistResolveExecutable,
   type RecordedBuild,
 } from "./lib/native";
@@ -56,6 +59,9 @@ export function Settings({
     setNote(ok ? "Saved. Connect when you are ready." : "That is not a valid Client ID.");
   };
 
+  const [soloistKey, setSoloistKey] = useState("");
+  const [keyConfigured, setKeyConfigured] = useState<boolean | null>(null);
+  const [keyNote, setKeyNote] = useState("");
   const [soloistPath, setSoloistPath] = useState("");
   const [soloistNote, setSoloistNote] = useState("");
   const [build, setBuild] = useState<RecordedBuild | null>(null);
@@ -71,7 +77,35 @@ export function Settings({
 
   useEffect(() => {
     void refreshSoloist();
+    void soloistIsConfigured()
+      .then(setKeyConfigured)
+      .catch(() => setKeyConfigured(null));
   }, []);
+
+  const saveKey = async () => {
+    const value = soloistKey.trim();
+    if (!value) return;
+    try {
+      await soloistKeySet(value);
+      setSoloistKey("");
+      setKeyConfigured(true);
+      setKeyNote("Saved. Cassette starts Soloist with this key.");
+      await refreshSoloist();
+    } catch (error) {
+      setKeyNote(describe(error));
+    }
+  };
+
+  const clearKey = async () => {
+    try {
+      await soloistKeyClear();
+      setKeyConfigured(false);
+      setKeyNote("Key removed. Cassette is back on Spotify's SDK player.");
+      await refreshSoloist();
+    } catch (error) {
+      setKeyNote(describe(error));
+    }
+  };
 
   const applySoloistPath = async (value: string | null) => {
     try {
@@ -420,6 +454,36 @@ export function Settings({
       <div className="panel">
         <h2>Playback engine</h2>
         <p role="status">{engineLine}</p>
+
+        <label htmlFor="soloist-key">Soloist API key</label>
+        <div className="row">
+          <input
+            id="soloist-key"
+            type="password"
+            value={soloistKey}
+            spellCheck={false}
+            autoComplete="off"
+            placeholder={keyConfigured ? "A key is saved" : "Paste your Soloist API key"}
+            onChange={(event) => {
+              setSoloistKey(event.target.value);
+              setKeyNote("");
+            }}
+          />
+          <button className="key" disabled={!soloistKey.trim()} onClick={() => void saveKey()}>
+            Save
+          </button>
+        </div>
+        {keyConfigured && (
+          <button className="text" onClick={() => void clearKey()}>
+            Remove the saved key
+          </button>
+        )}
+        <p role="status">
+          {keyNote ||
+            (keyConfigured === false
+              ? "Soloist needs a key of your own before it can play. Without one Cassette uses Spotify's SDK player."
+              : "")}
+        </p>
 
         <label htmlFor="soloist-path">Soloist executable</label>
         <div className="row">
