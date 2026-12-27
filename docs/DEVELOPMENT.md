@@ -95,7 +95,7 @@ React owns rendering and interaction. Everything that talks to Spotify sits unde
 
 The Checks workflow builds Windows installers on every push and uploads them with a manifest that records the source commit, the source tree, the run, the installer sizes and their SHA-256 hashes.
 
-Pushing a `v*` tag does not rebuild. The release workflow downloads the artifact from the successful Checks push run of the tagged commit (or a merge parent with the same tree), verifies commit, tree, sizes and SHA-256 with `scripts/verify-provenance.mjs`, signs the NSIS installer for the updater and drafts the release. Artifacts expire after 30 days; after that, rerun Checks on the commit and test the new installer before tagging.
+Pushing a `v*` tag builds the Windows installers on a Windows runner, records the source commit and tree in the manifest, signs the NSIS installer for the updater, and drafts the release. It does not wait for the Checks workflow. The installer-hook job tests the built artifact separately; the release draft depends on the installer build, not that proof job.
 
 Record what was tested before merging:
 

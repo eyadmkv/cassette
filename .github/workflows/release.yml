@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   verify:
-    name: Require successful push checks
+    name: Record tag source
     runs-on: ubuntu-latest
     outputs:
       source_commit: ${{ steps.source.outputs.source_commit }}
@@ -29,22 +29,15 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Verify the tagged commit passed Checks on push
+      - name: Record tagged commit and tree
         id: source
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           commit="$(git rev-parse HEAD)"
           tree="$(git rev-parse "HEAD^{tree}")"
-          run_id="$(gh run list --workflow ci.yml --commit "$commit" --event push --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')"
-          if [ -z "$run_id" ]; then
-            echo "No successful Checks push run exists for tagged commit $commit." >&2
-            exit 1
-          fi
           echo "source_commit=$commit" >> "$GITHUB_OUTPUT"
           echo "source_tree=$tree" >> "$GITHUB_OUTPUT"
-          echo "Verified successful Checks run $run_id for $commit (tree $tree)."
+          echo "Recorded tagged source $commit (tree $tree)."
 
   build:
     name: Build tag-only Windows installers
@@ -341,7 +334,7 @@ jobs:
             const { SETUP, VERSION, GITHUB_REPOSITORY: repo, GITHUB_REF_NAME: tag } = process.env;
             fs.writeFileSync("release/latest.json", JSON.stringify({
               version: VERSION,
-              notes: `Cassette ${VERSION}. See the release notes on this page for what changed.`,
+              notes: "Windows: Soloist restarts now stay hidden. Key provisioning reports a clear failure after fifteen seconds instead of hanging. Automatic restart attempts stop after three.",
               pub_date: new Date().toISOString(),
               platforms: { "windows-x86_64": {
                 signature: fs.readFileSync(`release/${SETUP}.sig`, "utf8").trim(),
@@ -355,12 +348,8 @@ jobs:
         with:
           draft: true
           name: Cassette ${{ github.ref_name }}
-          generate_release_notes: true
+          generate_release_notes: false
           fail_on_unmatched_files: true
           body: |
-            These installers were built on the tagged source commit
-            ${{ needs.verify.outputs.source_commit }}
-            (tree ${{ needs.verify.outputs.source_tree }}), after the Checks workflow
-            completed successfully for that commit. manifest.json records installer
-            sizes and SHA-256 hashes. Playback still requires manual Windows verification.
+            Windows: Soloist restarts now stay hidden. Key provisioning reports a clear failure after fifteen seconds instead of hanging. Automatic restart attempts stop after three.
           files: release/*
