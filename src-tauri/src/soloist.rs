@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// Resolve the Soloist executable without guessing installation locations.
 /// A configured path takes precedence when it points to an existing file.
@@ -157,6 +158,9 @@ pub const BUILD_WARNING_DAYS: i64 = 14;
 
 const SECONDS_PER_DAY: u64 = 86_400;
 
+/// How long the version check waits before it kills the process.
+const VERSION_TIMEOUT: Duration = Duration::from_secs(10);
+
 /// Where the recorded build lives, beside the other native settings.
 const BUILD_RECORD_FILE: &str = "soloist-build.json";
 
@@ -196,10 +200,47 @@ pub fn today_in_days() -> i64 {
 /// Soloist documents `--version` as printing the version, build timestamp,
 /// build identifiers, platform and architecture, then exiting with code 0.
 pub fn read_build_info(executable: &Path) -> Result<BuildInfo, String> {
-    let output = Command::new(executable)
+    let mut command = Command::new(executable);
+    command
         .arg("--version")
         .stdin(Stdio::null())
-        .output()
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+
+    // A console build would flash a window every time this runs.
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+
+    let mut child = command
+        .spawn()
+        .map_err(|error| format!("Cassette could not read the Soloist version: {error}"))?;
+
+    // A binary that never exits must not hang the installer, the supervisor or
+    // the Settings window, so the wait is bounded and the process is killed.
+    let deadline = Instant::now() + VERSION_TIMEOUT;
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) if Instant::now() >= deadline => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err("Soloist did not report its version within ten seconds.".to_string());
+            }
+            Ok(None) => thread::sleep(Duration::from_millis(50)),
+            Err(error) => {
+                return Err(format!(
+                    "Cassette could not read the Soloist version: {error}"
+                ))
+            }
+        }
+    }
+
+    let output = child
+        .wait_with_output()
         .map_err(|error| format!("Cassette could not read the Soloist version: {error}"))?;
 
     if !output.status.success() {

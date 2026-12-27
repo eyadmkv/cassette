@@ -55,6 +55,24 @@ pub fn clear_choice(app_data_dir: &Path) {
     let _ = std::fs::remove_file(app_data_dir.join(CHOICE_FILE));
 }
 
+const TAG_FILE: &str = "archive-tag.txt";
+
+fn tag_path(directory: &Path) -> PathBuf {
+    directory.join(TAG_FILE)
+}
+
+/// What Spotify was serving when this build was fetched: the archive's ETag,
+/// or its Last-Modified when there is no ETag.
+pub fn read_archive_tag(app_data_dir: &Path) -> Option<String> {
+    let text = fs::read_to_string(tag_path(&install_dir(app_data_dir))).ok()?;
+    let text = text.trim().to_string();
+    if text.is_empty() {
+        None
+    } else {
+        Some(text)
+    }
+}
+
 /// Make sure a runnable Soloist is installed, fetching Spotify's current build
 /// when the machine has none. `force` replaces a build that is already there,
 /// which is what Settings needs when the installed one is expired or broken.
@@ -68,7 +86,7 @@ pub fn ensure_installed(app_data_dir: &Path, force: bool) -> Result<PathBuf, Str
     fs::create_dir_all(&directory)
         .map_err(|error| format!("Cassette could not create its Soloist folder: {error}"))?;
 
-    let archive = download()?;
+    let (archive, tag) = download()?;
     verify_archive(&archive)?;
 
     let staging = directory.join(format!("staging-{}", nonce()));
@@ -90,11 +108,14 @@ pub fn ensure_installed(app_data_dir: &Path, force: bool) -> Result<PathBuf, Str
         remove_quietly(&staging);
         return Err(format!("Cassette could not install Soloist: {error}"));
     }
+    if !tag.is_empty() {
+        let _ = fs::write(tag_path(&directory), tag);
+    }
     remove_quietly(&staging);
     Ok(destination)
 }
 
-fn download() -> Result<Vec<u8>, String> {
+fn download() -> Result<(Vec<u8>, String), String> {
     let client = reqwest::blocking::Client::builder()
         .https_only(true)
         .timeout(Duration::from_secs(120))
@@ -122,6 +143,22 @@ fn download() -> Result<Vec<u8>, String> {
         ));
     }
 
+    // What this archive is, so the next launch can tell whether it changed
+    // without downloading ten megabytes to find out.
+    let tag = response
+        .headers()
+        .get(reqwest::header::ETAG)
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_string)
+        .or_else(|| {
+            response
+                .headers()
+                .get(reqwest::header::LAST_MODIFIED)
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_string)
+        })
+        .unwrap_or_default();
+
     // Read at most one byte past the limit, so an endless or lying body cannot
     // fill memory before the size check runs.
     let mut bytes = Vec::new();
@@ -129,7 +166,7 @@ fn download() -> Result<Vec<u8>, String> {
     reader
         .read_to_end(&mut bytes)
         .map_err(|error| format!("{DOWNLOAD_FAILED} {error} Download it from {DOWNLOAD_URL}"))?;
-    Ok(bytes)
+    Ok((bytes, tag))
 }
 
 /// Only Spotify's own build host is trusted to serve the executable.
@@ -218,10 +255,10 @@ fn nonce() -> u128 {
         .unwrap_or(0)
 }
 
-/// The build Spotify is serving right now, read from the archive's own
-/// headers. A HEAD request costs a few hundred bytes, so this is cheap enough
-/// to ask on every launch.
-pub fn latest_build_date() -> Result<Option<String>, String> {
+/// What Spotify is serving right now, read from the archive's own headers. A
+/// HEAD request costs a few hundred bytes, so this is cheap enough to ask on
+/// every launch.
+pub fn latest_archive_tag() -> Result<Option<String>, String> {
     let client = reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(20))
         .build()
@@ -240,56 +277,46 @@ pub fn latest_build_date() -> Result<Option<String>, String> {
     if !is_spotify_host(&host) {
         return Err(format!("{VERIFY_FAILED} The answer came from {host}."));
     }
-    let header = match response.headers().get(reqwest::header::LAST_MODIFIED) {
-        Some(value) => value,
-        None => return Ok(None),
-    };
-    let text = header.to_str().unwrap_or("");
-    Ok(parse_http_date(text))
-}
-
-/// Read the day out of an HTTP date such as `Fri, 25 Dec 2026 18:25:07 GMT`.
-fn parse_http_date(text: &str) -> Option<String> {
-    let mut parts = text.split_whitespace();
-    let _weekday = parts.next()?;
-    let day: i64 = parts.next()?.parse().ok()?;
-    let month = match parts.next()? {
-        "Jan" => 1,
-        "Feb" => 2,
-        "Mar" => 3,
-        "Apr" => 4,
-        "May" => 5,
-        "Jun" => 6,
-        "Jul" => 7,
-        "Aug" => 8,
-        "Sep" => 9,
-        "Oct" => 10,
-        "Nov" => 11,
-        "Dec" => 12,
-        _ => return None,
-    };
-    let year: i64 = parts.next()?.parse().ok()?;
-    if !(1..=31).contains(&day) {
-        return None;
+    // The ETag changes when the archive changes, which is exactly the question
+    // being asked. Last-Modified is the fallback when there is no ETag.
+    let etag = response
+        .headers()
+        .get(reqwest::header::ETAG)
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_string);
+    if etag.is_some() {
+        return Ok(etag);
     }
-    Some(format!("{year:04}-{month:02}-{day:02}"))
+    let modified = response
+        .headers()
+        .get(reqwest::header::LAST_MODIFIED)
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_string);
+    Ok(modified)
 }
 
 /// Download a newer build into a staging folder when Spotify is serving one.
 /// Nothing is swapped in here: a running executable cannot be replaced on
 /// Windows, so the swap waits for the next start.
 pub fn stage_update(app_data_dir: &Path) -> Result<(), String> {
-    let installed = installed_build_date(app_data_dir);
-    let remote = latest_build_date()?;
-    let (installed, remote) = match (installed, remote) {
-        (Some(installed), Some(remote)) => (installed, remote),
-        _ => return Ok(()),
-    };
-    if remote <= installed {
+    // Nothing installed means the first-launch fetch owns this, not the update
+    // check.
+    if !install_dir(app_data_dir).join(EXECUTABLE_NAME).is_file() {
         return Ok(());
     }
 
-    let archive = download()?;
+    let remote = match latest_archive_tag()? {
+        Some(remote) => remote,
+        None => return Ok(()),
+    };
+    // Compare what the archive actually is, not the day it was built: Spotify
+    // can upload a day after building, and comparing days re-downloaded the
+    // same build on every launch until it did.
+    if read_archive_tag(app_data_dir).as_deref() == Some(remote.as_str()) {
+        return Ok(());
+    }
+
+    let (archive, tag) = download()?;
     verify_archive(&archive)?;
     let staging = install_dir(app_data_dir).join("update");
     remove_quietly(&staging);
@@ -297,6 +324,9 @@ pub fn stage_update(app_data_dir: &Path) -> Result<(), String> {
     if let Err(error) = verify_executable(&staged) {
         remove_quietly(&staging);
         return Err(error);
+    }
+    if !tag.is_empty() {
+        let _ = fs::write(tag_path(&staging), tag);
     }
     Ok(())
 }
@@ -313,14 +343,12 @@ pub fn apply_staged_update(app_data_dir: &Path) -> Result<(), String> {
     let destination = directory.join(EXECUTABLE_NAME);
     fs::rename(&staged, &destination)
         .map_err(|error| format!("Cassette could not install the Soloist update: {error}"))?;
+    let staged_tag = tag_path(&directory.join("update"));
+    if staged_tag.is_file() {
+        let _ = fs::rename(&staged_tag, tag_path(&directory));
+    }
     remove_quietly(&directory.join("update"));
     Ok(())
-}
-
-fn installed_build_date(app_data_dir: &Path) -> Option<String> {
-    let executable = install_dir(app_data_dir).join(EXECUTABLE_NAME);
-    let build = crate::soloist::read_build_info(&executable).ok()?;
-    build.build_date
 }
 
 #[cfg(test)]
@@ -339,16 +367,6 @@ mod tests {
         assert!(!is_spotify_host("spotifycdn.com.example.test"));
         assert!(!is_spotify_host("notspotifycdn.com"));
         assert!(!is_spotify_host(""));
-    }
-
-    #[test]
-    fn reads_the_day_out_of_an_http_date() {
-        assert_eq!(
-            parse_http_date("Fri, 25 Dec 2026 18:25:07 GMT"),
-            Some("2026-12-25".to_string())
-        );
-        assert_eq!(parse_http_date("nonsense"), None);
-        assert_eq!(parse_http_date("Fri, 25 Foo 2026 18:25:07 GMT"), None);
     }
 
     #[test]
