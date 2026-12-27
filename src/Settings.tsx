@@ -536,6 +536,9 @@ export function Settings({
           </button>
         </div>
         <p role="status">{soloistNote || buildLine}</p>
+      </div>
+
+      <div className="panel">
         <h2>Discord</h2>
         <p>
           Shows what you are playing in your Discord profile: the track, the artist, the album cover
