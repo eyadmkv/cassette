@@ -195,6 +195,36 @@ export function Settings({
     ? `Installed build ${build.version ?? ""} built ${build.buildDate}`.trim()
     : "";
 
+  /**
+   * What the engine is doing right now, in one line, at the top of Settings.
+   *
+   * The build line below reports what is installed, which is not the same
+   * thing: an engine can be installed and started and still not be playing,
+   * and that state used to be invisible here.
+   */
+  const engineState = (() => {
+    if (!soloistPath && !build?.buildDate) {
+      return "Soloist is not installed. Download Soloist fetches Spotify's own build.";
+    }
+    if (snapshot.connection === "error") {
+      return `Soloist is not running: ${snapshot.message ?? "it stopped without saying why."}`;
+    }
+    if (snapshot.connection === "connecting") {
+      return "Soloist is starting.";
+    }
+    if (snapshot.connection === "signed-out") {
+      return auth.engine === "soloist"
+        ? "Soloist is running, but Spotify has not accepted the saved key. Saving the key again usually fixes it."
+        : "Soloist is not being used: Spotify is not connected.";
+    }
+    if (snapshot.connection === "ready") {
+      return auth.engine === "soloist"
+        ? "Soloist is running and connected."
+        : "Spotify's SDK player is running and connected.";
+    }
+    return "Cassette has not started a player yet.";
+  })();
+
   const status = snapshot.message ?? (() => {
     switch (snapshot.connection) {
       case "ready":
@@ -215,6 +245,12 @@ export function Settings({
   return (
     <section className="page">
       <h1>Settings</h1>
+
+      <div className="panel engine-state">
+        <h2>Playback</h2>
+        <p role="status">{engineState}</p>
+        <p className="fine">{engineLine}</p>
+      </div>
 
       <div className="panel shelf-settings">
         <h2>Shelf</h2>

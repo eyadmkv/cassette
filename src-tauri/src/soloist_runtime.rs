@@ -22,6 +22,10 @@ const RESTART_LIMIT: usize = 3;
 /// finding its data directory locked by a process nobody tracks.
 const ENGINE_PID_FILE: &str = "engine.pid";
 
+/// What the engine printed on its last start. Its own words are the only way to
+/// tell a key Spotify refused from a machine with no route to Spotify.
+const ENGINE_LOG_FILE: &str = "engine-last.log";
+
 fn engine_pid_path(app_data_dir: &Path) -> PathBuf {
     app_data_dir.join("soloist").join(ENGINE_PID_FILE)
 }
@@ -571,7 +575,8 @@ fn supervise(app: AppHandle, inner: Arc<Inner>, generation: u64) -> Result<(), S
                     restarts += 1;
                     if restarts > RESTART_LIMIT {
                         return Err(format!(
-                            "{error} Cassette tried to restart Soloist {RESTART_LIMIT} times."
+                            "{error} Cassette tried to restart Soloist {RESTART_LIMIT} times.{}",
+                            engine_log_tail(&app_data_dir)
                         ));
                     }
                     publish(
@@ -585,7 +590,9 @@ fn supervise(app: AppHandle, inner: Arc<Inner>, generation: u64) -> Result<(), S
                     thread::sleep(Duration::from_secs((restarts * 2) as u64));
                     continue;
                 }
-                Err(error) => return Err(error),
+                Err(error) => {
+                    return Err(format!("{error}{}", engine_log_tail(&app_data_dir)));
+                }
             };
 
         {
@@ -771,7 +778,13 @@ fn launch(
     let manual = crate::soloist_fetch::manual_key(app_data_dir);
     // A key the person just saved has to reach the engine. Otherwise the engine
     // keeps using the key it already holds and the change appears to do nothing.
-    if !manual && inner.key_changed.swap(false, Ordering::SeqCst) {
+    //
+    // The mark is read here and cleared only once the engine has actually
+    // signed in. Clearing it on the attempt was what left a dead engine looking
+    // healthy: the key was written, the engine started, Spotify refused the key,
+    // and no later start ever tried again.
+    let provisioning = !manual && inner.key_changed.load(Ordering::SeqCst);
+    if provisioning {
         let data_dir = app_data_dir.join("soloist").join("data");
         provision_with_retry(app_data_dir, executable, &data_dir, key).map_err(|error| {
             format!(
@@ -779,7 +792,7 @@ fn launch(
             )
         })?;
     }
-    match launch_once(app_data_dir, executable, key, inner, generation, false) {
+    let session = match launch_once(app_data_dir, executable, key, inner, generation, false) {
         Ok(session) => Ok(session),
         Err(error) if manual || !error.starts_with(STARTUP_EXIT_PREFIX) => Err(error),
         Err(first) => {
@@ -794,7 +807,93 @@ fn launch(
             launch_once(app_data_dir, executable, key, inner, generation, false)
                 .map_err(|second| format!("{second} (the first attempt: {first})"))
         }
+    }?;
+
+    if provisioning {
+        if !signed_in(&session.2) {
+            // The engine came up and Spotify would not take the key. Say so
+            // instead of leaving a running engine that never plays, and keep the
+            // mark so the next start writes the key again.
+            return Err("Soloist started, but Spotify has not signed it in.".to_string());
+        }
+        inner.key_changed.store(false, Ordering::SeqCst);
     }
+
+    Ok(session)
+}
+
+/// The last few lines the engine printed on its last start, with anything that
+/// looks like a credential removed.
+///
+/// A refused key and a machine with no route to Spotify look identical from
+/// here: both end with an engine that is not signed in. The engine's own words
+/// are the difference, and they are the only evidence there is.
+fn engine_log_tail(app_data_dir: &Path) -> String {
+    let path = app_data_dir.join("soloist").join(ENGINE_LOG_FILE);
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return String::new();
+    };
+    let lines: Vec<String> = text
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(redact_tokens)
+        .collect();
+    let start = lines.len().saturating_sub(3);
+    let tail = &lines[start..];
+    if tail.is_empty() {
+        return String::new();
+    }
+    let said = tail.join(" / ");
+    format!(
+        " {} The engine said: {said}",
+        classify_engine_failure(&said)
+    )
+}
+
+/// A refused key and a blocked network need different fixes, so say which one
+/// the engine's own words point at.
+fn classify_engine_failure(said: &str) -> &'static str {
+    let said = said.to_ascii_lowercase();
+    const NETWORK: [&str; 9] = [
+        "dns",
+        "resolve",
+        "connect",
+        "timeout",
+        "timed out",
+        "network",
+        "unreachable",
+        "handshake",
+        "proxy",
+    ];
+    if NETWORK.iter().any(|word| said.contains(word)) {
+        "Cassette could not reach Spotify from the engine, which is a network, firewall or proxy problem on this machine."
+    } else {
+        "Spotify did not accept the key, so this needs a new key rather than a network fix."
+    }
+}
+
+/// Remove anything long enough to be a credential before it reaches a message.
+fn redact_tokens(line: &str) -> String {
+    line.split_whitespace()
+        .map(|word| {
+            let long = word.len() >= 24;
+            let shaped = word.chars().all(|character| {
+                character.is_ascii_alphanumeric() || character == '-' || character == '_'
+            });
+            if long && shaped {
+                "[redacted]".to_string()
+            } else {
+                word.to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Whether the engine's own first message says it is signed in.
+fn signed_in(auth_state: &Value) -> bool {
+    auth_state["logged_in"].as_bool().unwrap_or(false)
 }
 
 fn launch_once(
@@ -842,7 +941,8 @@ fn launch_once(
         if !is_current(inner, generation) {
             return Err("Soloist startup was cancelled.".to_string());
         }
-        let child = crate::soloist::hidden_command(executable)
+        let mut command = crate::soloist::hidden_command(executable);
+        command
             .arg("--device-name")
             .arg(DEVICE_NAME)
             .arg("--data-dir")
@@ -852,8 +952,19 @@ fn launch_once(
             .arg("--ws")
             .arg("127.0.0.1:0")
             .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .stdout(Stdio::null());
+        // The engine's own output is kept, not discarded: when it starts and
+        // does not play, its last lines are the difference between "Spotify
+        // refused this key" and "this machine cannot reach Spotify".
+        match std::fs::File::create(app_data_dir.join("soloist").join(ENGINE_LOG_FILE)) {
+            Ok(file) => {
+                command.stderr(Stdio::from(file));
+            }
+            Err(_) => {
+                command.stderr(Stdio::null());
+            }
+        }
+        let child = command
             .spawn()
             .map_err(|error| format!("Cassette could not start Soloist: {error}"))?;
         remember_engine(app_data_dir, child.id());

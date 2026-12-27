@@ -69,16 +69,69 @@ fn secure_clear(app: tauri::AppHandle) -> Result<(), String> {
 /// Save the user's Soloist API key in native credential storage.
 /// The secret is never returned to the WebView.
 #[tauri::command]
-fn soloist_key_set(
-    app: tauri::AppHandle,
-    supervisor: tauri::State<'_, soloist_runtime::Supervisor>,
-    value: String,
-) -> Result<(), String> {
+async fn soloist_key_set(app: tauri::AppHandle, value: String) -> Result<(), String> {
+    use tauri::Manager;
+
     secure::soloist_key_write(&app, &value)?;
     // Restart through the key-changed path so the engine is given the new key
     // rather than continuing with the one it already holds.
-    supervisor.key_changed(app);
-    Ok(())
+    app.state::<soloist_runtime::Supervisor>()
+        .key_changed(app.clone());
+    // Saving ends in one of two states the interface can show: connected, or
+    // failed with the reason. It used to answer before anything had tried the
+    // key, so "saved" could mean an engine that never plays.
+    //
+    // With no Spotify token of its own the app is signed out, and the engine
+    // will be too. That is not a bad key, so it is not reported as one.
+    let signed_in = secure::read(&app)?.is_some();
+    let handle = app.clone();
+    let outcome = tauri::async_runtime::spawn_blocking(move || {
+        wait_for_engine(&handle, std::time::Duration::from_secs(25))
+    })
+    .await
+    .map_err(|error| format!("Cassette could not wait for Soloist: {error}"))?;
+    match outcome {
+        // Signed out of Spotify itself is a different problem from a key
+        // Spotify will not take, and the interface already says which.
+        Err(error) if !signed_in && error.contains("has not accepted the key") => Ok(()),
+        other => other,
+    }
+}
+
+/// Wait for the engine to say whether it is playing, and report that.
+fn wait_for_engine(app: &tauri::AppHandle, limit: std::time::Duration) -> Result<(), String> {
+    use tauri::Manager;
+
+    let supervisor = app.state::<soloist_runtime::Supervisor>();
+    let deadline = std::time::Instant::now() + limit;
+    loop {
+        let snapshot = supervisor.get_snapshot().unwrap_or_default();
+        match snapshot["connection"].as_str() {
+            Some("ready") => return Ok(()),
+            Some("error") => {
+                return Err(snapshot["message"]
+                    .as_str()
+                    .unwrap_or("Soloist could not start with this key.")
+                    .to_string())
+            }
+            // The engine is up and Spotify has not accepted the key. That is a
+            // failure to report, not a player to keep.
+            Some("signed-out") => {
+                return Err(
+                    "Soloist is running, but Spotify has not accepted the key. Save the key again, or use the key you set up yourself."
+                        .to_string(),
+                )
+            }
+            _ => {}
+        }
+        if std::time::Instant::now() >= deadline {
+            return Err(
+                "Soloist is running, but Spotify has not accepted the key yet. Save the key again, or use the key you set up yourself."
+                    .to_string(),
+            );
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
 }
 
 /// Everything Settings needs to show the manual path when provisioning fails:
@@ -194,15 +247,32 @@ fn soloist_build_info(app: tauri::AppHandle) -> Result<serde_json::Value, String
 }
 
 #[tauri::command]
-fn soloist_start(
-    app: tauri::AppHandle,
-    supervisor: tauri::State<'_, soloist_runtime::Supervisor>,
-) -> Result<(), String> {
+async fn soloist_start(app: tauri::AppHandle) -> Result<(), String> {
+    use tauri::Manager;
+
     if secure::soloist_key_read(&app)?.is_none() {
         return Err("Soloist key not configured".to_string());
     }
-    supervisor.start(app);
-    Ok(())
+    // With no Spotify token of its own the app is signed out, and the engine
+    // will be too. That is not a bad key, so it is not reported as one.
+    let signed_in = secure::read(&app)?.is_some();
+    app.state::<soloist_runtime::Supervisor>()
+        .start(app.clone());
+    // Start answers with what the engine actually did. An engine that is up but
+    // that Spotify will not accept is a failure the interface can fall back
+    // from, instead of a player that looks fine and never plays.
+    let handle = app.clone();
+    let outcome = tauri::async_runtime::spawn_blocking(move || {
+        wait_for_engine(&handle, std::time::Duration::from_secs(25))
+    })
+    .await
+    .map_err(|error| format!("Cassette could not wait for Soloist: {error}"))?;
+    match outcome {
+        // Signed out of Spotify itself is a different problem from a key
+        // Spotify will not take, and the interface already says which.
+        Err(error) if !signed_in && error.contains("has not accepted the key") => Ok(()),
+        other => other,
+    }
 }
 
 #[tauri::command]
