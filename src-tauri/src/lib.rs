@@ -101,16 +101,23 @@ fn soloist_is_configured(app: tauri::AppHandle) -> Result<bool, String> {
 }
 
 /// Fetch Spotify's current Soloist build when the machine has none.
+///
+/// The download is blocking work, so it runs off the runtime's own threads:
+/// building a blocking client inside them would panic.
 #[tauri::command]
-fn soloist_install(app: tauri::AppHandle) -> Result<String, String> {
+async fn soloist_install(app: tauri::AppHandle) -> Result<String, String> {
     use tauri::Manager;
 
     let app_data_dir = app
         .path()
         .app_data_dir()
         .map_err(|error| format!("Cassette could not locate its app data folder: {error}"))?;
-    let path = soloist_fetch::ensure_installed(&app_data_dir)?;
-    Ok(path.display().to_string())
+    let installed = tauri::async_runtime::spawn_blocking(move || {
+        soloist_fetch::ensure_installed(&app_data_dir)
+    })
+    .await
+    .map_err(|error| format!("Cassette could not finish the Soloist download: {error}"))?;
+    installed.map(|path| path.display().to_string())
 }
 
 /// Report the installed Soloist build Cassette last recorded, or null.
