@@ -166,8 +166,24 @@ jobs:
           Write-Host "installer: $($setup.FullName) ($($setup.Length) bytes)"
 
           function Install-App {
-            $process = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait -PassThru
-            Write-Host "installer exit code: $($process.ExitCode)"
+            # A silent NSIS installer writes its own reason for aborting to the
+            # console, so keep it: "Failed to kill" and the Restart Manager
+            # path are exactly what this job exists to see.
+            $outFile = Join-Path $env:TEMP "installer-out-$([guid]::NewGuid()).txt"
+            $errFile = Join-Path $env:TEMP "installer-err-$([guid]::NewGuid()).txt"
+            $started = Get-Date
+            $process = Start-Process -FilePath $setup.FullName -ArgumentList '/S' -Wait -PassThru `
+              -RedirectStandardOutput $outFile -RedirectStandardError $errFile
+            $seconds = [math]::Round(((Get-Date) - $started).TotalSeconds, 1)
+            Write-Host "installer exit code: $($process.ExitCode) after $seconds seconds"
+            foreach ($file in @($outFile, $errFile)) {
+              if ((Test-Path $file) -and (Get-Item $file).Length -gt 0) {
+                Write-Host "--- $([System.IO.Path]::GetFileName($file))"
+                Get-Content $file | ForEach-Object { Write-Host "    $_" }
+              }
+            }
+            Write-Host "processes that look like Cassette before the check:"
+            Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -like '*cassette*' } | ForEach-Object { Write-Host "    $($_.ProcessName) $($_.Id) $($_.Path)" }
             if ($process.ExitCode -ne 0) { throw "The installer exited $($process.ExitCode)." }
           }
           function Find-App {
