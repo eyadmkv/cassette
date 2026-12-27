@@ -683,6 +683,23 @@ pub fn key_change_headless(app: &tauri::AppHandle, key: &str) -> i32 {
     2
 }
 
+/// Build the app the way the probe needs it and run the key-change check.
+///
+/// The probe cannot use the normal builder: it needs the supervisor managed but
+/// no window and no event loop, so the app is built here with just the state the
+/// check touches.
+pub fn run_key_change_probe() -> i32 {
+    let app = match tauri::Builder::default()
+        .manage(soloist_runtime::Supervisor::default())
+        .build(tauri::generate_context!())
+    {
+        Ok(app) => app,
+        Err(_) => return 1,
+    };
+    let key = std::env::var("CASSETTE_KEY_PROBE").unwrap_or_default();
+    key_change_headless(app.handle(), &key)
+}
+
 /// Record a declined download from the installer. The app then leaves the
 /// engine on the SDK and offers the download in Settings instead.
 pub fn decline_soloist_headless() -> i32 {
