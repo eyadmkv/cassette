@@ -39,8 +39,38 @@ async function runProbe(): Promise<void> {
   // Ask for the plainest configuration first. A key system that exists but
   // rejects a robustness level reports the same error as one that does not exist,
   // so both answers are needed to tell those two cases apart.
+  // Windows takes the media panel, the lock screen and the media keys from the
+  // media session, and the app shows its own name there instead of the track.
+  // Whether WebView2 exposes the API at all decides which fault that is, so the
+  // probe reports what it can do rather than what we hope it can.
+  const mediaSession = (() => {
+    const facts: Record<string, unknown> = {};
+    const session = navigator.mediaSession;
+    facts.present = Boolean(session);
+    facts.hasMetadataConstructor = typeof MediaMetadata === "function";
+    if (!session) return facts;
+    try {
+      if (typeof MediaMetadata === "function") {
+        session.metadata = new MediaMetadata({
+          title: "Probe title",
+          artist: "Probe artist",
+          album: "Probe album",
+        });
+        facts.titleReadBack = session.metadata?.title ?? null;
+        facts.artistReadBack = session.metadata?.artist ?? null;
+      }
+      session.playbackState = "playing";
+      facts.playbackState = session.playbackState;
+      session.playbackState = "none";
+    } catch (error) {
+      facts.error = error instanceof Error ? error.message : String(error);
+    }
+    return facts;
+  })();
+
   const payload = {
     userAgent: navigator.userAgent,
+    mediaSession,
     widevine: {
       plain: await attempt("com.widevine.alpha"),
       secure: await attempt("com.widevine.alpha", "SW_SECURE_CRYPTO"),
