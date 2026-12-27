@@ -526,7 +526,9 @@ mod tests {
         ));
         assert!(url_is_allowed("https://developer.spotify.com/dashboard"));
         assert!(url_is_allowed("https://open.spotify.com/track/4"));
-        assert!(!url_is_allowed("https://open.spotify.com.evil.example/track/4"));
+        assert!(!url_is_allowed(
+            "https://open.spotify.com.evil.example/track/4"
+        ));
         assert!(!url_is_allowed("https://example.com/"));
         assert!(!url_is_allowed(
             "https://accounts.spotify.com/authorize\" --flag"
