@@ -230,15 +230,28 @@ jobs:
           $proved.Add("The fetch recorded the archive tag: $tagValue")
           if (Test-Path $choice) { throw "An accepted download left the choice file behind at $choice." }
           $proved.Add("An accepted download cleared the declined marker.")
-          $versionOutput = & $engine --version 2>&1 | Out-String
-          if ($LASTEXITCODE -ne 0) { throw "The fetched engine exited $LASTEXITCODE for --version." }
+          $versionOut = Join-Path $env:TEMP "soloist-version.txt"
+          $versionRun = Start-Process -FilePath $engine -ArgumentList '--version' -Wait -PassThru `
+            -RedirectStandardOutput $versionOut
+          if ($versionRun.ExitCode -ne 0) { throw "The fetched engine exited $($versionRun.ExitCode) for --version." }
+          $versionOutput = if (Test-Path $versionOut) { Get-Content $versionOut -Raw } else { "" }
+          if ([string]::IsNullOrWhiteSpace($versionOutput)) { throw "The fetched engine printed nothing for --version." }
           $proved.Add("The fetched engine answers --version: $($versionOutput.Trim())")
+
+          # The app is built as a Windows-subsystem binary, so running it with
+          # & returns at once and leaves $LASTEXITCODE stale. Every flag run has
+          # to be started and waited on, or the assertions read the wrong thing.
+          function Run-Flag {
+            param([string] $Flag)
+            $process = Start-Process -FilePath $appExe -ArgumentList $Flag -Wait -PassThru
+            Write-Host "$Flag exited $($process.ExitCode)"
+            return $process.ExitCode
+          }
 
           # 2. The hidden flag on its own, with Soloist already present: it must
           #    return zero without downloading again.
           $before = (Get-Item $engine).LastWriteTimeUtc
-          & $appExe --install-soloist
-          $code = $LASTEXITCODE
+          $code = Run-Flag '--install-soloist'
           if ($code -ne 0) { throw "--install-soloist exited $code with Soloist already installed." }
           if ((Get-Item $engine).LastWriteTimeUtc -ne $before) { throw "--install-soloist rewrote an engine that was already there." }
           $proved.Add("--install-soloist returns 0 and does nothing when Soloist is already installed.")
@@ -246,8 +259,7 @@ jobs:
           # 3. The command the hook's No branch runs. A silent installer cannot
           #    answer No, so this is the command itself, not the dialog.
           Remove-Item -Recurse -Force $appData -ErrorAction SilentlyContinue
-          & $appExe --decline-soloist
-          $code = $LASTEXITCODE
+          $code = Run-Flag '--decline-soloist'
           if ($code -ne 0) { throw "--decline-soloist exited $code." }
           if (-not (Test-Path $choice)) { throw "--decline-soloist recorded nothing." }
           if ((Get-Content $choice -Raw).Trim() -ne 'declined') { throw "The choice file does not say declined." }
