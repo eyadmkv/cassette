@@ -57,6 +57,31 @@ pub fn clear_choice(app_data_dir: &Path) {
 
 const TAG_FILE: &str = "archive-tag.txt";
 
+/// Set when the person says the engine's data folder already holds their key.
+/// Cassette then starts Soloist without provisioning, because Spotify's own
+/// setup command is the way that key got there.
+const MANUAL_KEY_FILE: &str = "soloist-key-manual.txt";
+
+pub fn manual_key(app_data_dir: &Path) -> bool {
+    app_data_dir.join(MANUAL_KEY_FILE).is_file()
+}
+
+pub fn set_manual_key(app_data_dir: &Path, manual: bool) -> Result<(), String> {
+    let path = app_data_dir.join(MANUAL_KEY_FILE);
+    if manual {
+        std::fs::create_dir_all(app_data_dir)
+            .map_err(|error| format!("Cassette could not create its settings folder: {error}"))?;
+        std::fs::write(&path, "manual")
+            .map_err(|error| format!("Cassette could not record the key choice: {error}"))
+    } else {
+        match std::fs::remove_file(&path) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(format!("Cassette could not clear the key choice: {error}")),
+        }
+    }
+}
+
 fn tag_path(directory: &Path) -> PathBuf {
     directory.join(TAG_FILE)
 }

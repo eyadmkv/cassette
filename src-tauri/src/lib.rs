@@ -79,6 +79,52 @@ fn soloist_key_set(
     Ok(())
 }
 
+/// Everything Settings needs to show the manual path when provisioning fails:
+/// the command with the real paths filled in, where the key lands, and whether
+/// the manual mode is already on.
+#[tauri::command]
+fn soloist_manual_key_info(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    use tauri::Manager;
+
+    let app_data_dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|error| format!("Cassette could not locate its app data folder: {error}"))?;
+    let data_dir = soloist_fetch::install_dir(&app_data_dir).join("data");
+    let executable = soloist_fetch::install_dir(&app_data_dir).join("soloist.exe");
+    let command = format!(
+        "\"{}\" setup-api-key --data-dir \"{}\"",
+        executable.display(),
+        data_dir.display()
+    );
+    Ok(serde_json::json!({
+        "command": command,
+        "dataDir": data_dir.display().to_string(),
+        "executable": executable.display().to_string(),
+        "manual": soloist_fetch::manual_key(&app_data_dir),
+    }))
+}
+
+/// Use the key that is already in Soloist's data folder instead of
+/// provisioning again, then restart the engine so it takes effect now.
+#[tauri::command]
+fn soloist_use_existing_key(
+    app: tauri::AppHandle,
+    supervisor: tauri::State<'_, soloist_runtime::Supervisor>,
+    manual: bool,
+) -> Result<(), String> {
+    use tauri::Manager;
+
+    let app_data_dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|error| format!("Cassette could not locate its app data folder: {error}"))?;
+    soloist_fetch::set_manual_key(&app_data_dir, manual)?;
+    supervisor.shutdown();
+    supervisor.start(app);
+    Ok(())
+}
+
 #[tauri::command]
 fn soloist_key_clear(
     app: tauri::AppHandle,
@@ -661,6 +707,8 @@ pub fn run() {
             secure_clear,
             soloist_key_set,
             soloist_key_clear,
+            soloist_manual_key_info,
+            soloist_use_existing_key,
             soloist_get_state,
             soloist_is_configured,
             soloist_start,
