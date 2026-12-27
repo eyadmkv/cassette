@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mixColour, toLch } from "./oklch";
-import { packRows } from "./wall";
+import { packRows, visibleRange } from "./wall";
 
 describe("packRows", () => {
   const ids = Array.from({ length: 200 }, (_, i) => `album-${i}`);
@@ -22,6 +22,15 @@ describe("packRows", () => {
     expect(first.some((tape) => tape.depth < 0)).toBe(true);
     expect(first.some((tape) => tape.depth > 0)).toBe(true);
     expect(packRows(ids, 1286)[0]).toEqual(first);
+  });
+
+  it("finds a small mounted slice inside a multi-thousand-tape rack", () => {
+    const manyIds = Array.from({ length: 5000 }, (_, index) => `large-${index}`);
+    const placements = packRows(manyIds, manyIds.length * 160 + 24)[0];
+    const range = visibleRange(placements, 50000, 50800);
+    expect(range.end - range.start).toBeLessThan(20);
+    expect(placements[range.start].x + placements[range.start].width).toBeGreaterThanOrEqual(50000);
+    expect(placements[range.end - 1].x).toBeLessThanOrEqual(50800);
   });
 
   it("leaves uneven gaps and does not reshuffle when a page is added", () => {

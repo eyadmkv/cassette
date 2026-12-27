@@ -48,3 +48,22 @@ export function packRows(ids: string[], rowWidth: number, pad = PAD): Placed[][]
   if (row.length) rows.push(row);
   return rows;
 }
+
+/** Find the first and last placements intersecting a horizontal viewport in O(log n). */
+export function visibleRange(placed: Placed[], left: number, right: number): { start: number; end: number } {
+  let low = 0;
+  let high = placed.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (placed[middle].x + placed[middle].width < left) low = middle + 1;
+    else high = middle;
+  }
+  const start = low;
+  high = placed.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if (placed[middle].x <= right) low = middle + 1;
+    else high = middle;
+  }
+  return { start, end: low };
+}

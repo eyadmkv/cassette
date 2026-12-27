@@ -4,8 +4,22 @@ main:has(.shelf-page) { padding-inline: 0; }
 .page.shelf-page { padding-inline: 32px; }
 .page.shelf-page .shelf { margin-inline: -32px; }
 
-.wall { position: relative; isolation: isolate; width: 100%; }
-.wall-row { position: absolute; left: 0; right: 0; height: var(--row-height); isolation: isolate; background-color: #35251c; }
+.wall {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior: none;
+  touch-action: pan-x;
+  cursor: grab;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.wall::-webkit-scrollbar { display: none; }
+.wall.is-dragging, .wall.is-dragging * { cursor: grabbing; user-select: none; }
+.wall-content { position: relative; min-width: 100%; isolation: isolate; }
+.rack-backdrop { position: sticky; top: 0; left: 0; z-index: 0; pointer-events: none; }
 
 /* A warm dark backboard, with vertical grain and a deep seam behind the cases. */
 .shelf-back {

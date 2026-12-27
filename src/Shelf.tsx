@@ -1,21 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flyToDeck } from "./lib/flight";
-import { packRows } from "./lib/wall";
+import { packRows, visibleRange } from "./lib/wall";
 import { SpineArt } from "./SpineArt";
 import "./shelf.css";
 
 export type ShelfItem = { id: string; name: string; by: string; image?: string; uri?: string };
 export type Match = { uri: string; name: string };
 
-/** Height of one plank and the tapes on it. */
 const CASE_TOP = 56;
 const PLANK_FOOT = 72;
-
+const ITEM_PITCH = 160;
+const OVERSCAN = 280;
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** A wall of planks, tapes spine out. Only the planks near the viewport are in the DOM. */
+/** One long, virtualized rack. Only the tapes near the horizontal viewport are mounted. */
 export function Shelf({
-
   label,
   items,
   find,
@@ -32,46 +31,56 @@ export function Shelf({
   onOpen?: (item: ShelfItem) => void;
   onNearEnd?: () => void;
   openDeck: () => void;
-
 }) {
   const wall = useRef<HTMLDivElement>(null);
-  const [view, setView] = useState({ top: 0, width: 0, height: 800, documentTop: 0 });
+  const measureRef = useRef<() => void>(() => {});
+  const drag = useRef<{
+    pointerId: number;
+    startX: number;
+    lastX: number;
+    lastAt: number;
+    startScroll: number;
+    velocity: number;
+    moved: boolean;
+  } | null>(null);
+  const suppressClick = useRef(false);
+  const restoredPosition = useRef(false);
+  const momentumFrame = useRef<number | null>(null);
+  const [view, setView] = useState({ top: 0, width: 0, height: 800, documentTop: 0, scrollLeft: 0 });
   const [focus, setFocus] = useState(0);
   const [pulled, setPulled] = useState<string | null>(null);
   const [settling, setSettling] = useState(true);
-  const [match, setMatch] = useState<{ id: string; found: Match | null; error?: string } | null>(
-    null,
-  );
-  const wantFocus = useRef(false);
+  const [match, setMatch] = useState<{ id: string; found: Match | null; error?: string } | null>(null);
   const nearEnd = useRef(onNearEnd);
   const findRef = useRef(find);
+  const scrollKey = `cassette-shelf-scroll:${label}`;
+
   useEffect(() => {
     nearEnd.current = onNearEnd;
     findRef.current = find;
   });
 
-
-  const ids = items.map((entry) => entry.id).join("\n");
-  const rows = useMemo(
-    () => (view.width && ids ? packRows(ids.split("\n"), view.width) : []),
-    [ids, view.width],
-  );
-  const pulledIndex = items.findIndex((item) => item.id === pulled);
+  const ids = useMemo(() => items.map((entry) => entry.id).join("\n"), [items]);
+  const indexById = useMemo(() => new Map(items.map((entry, index) => [entry.id, index])), [items]);
+  const placements = useMemo(() => {
+    if (!items.length) return [];
+    const width = Math.max(view.width, items.length * ITEM_PITCH + 24);
+    return packRows(ids.split("\n"), width)[0] ?? [];
+  }, [ids, items.length, view.width]);
+  const lastPlacement = placements[placements.length - 1];
+  const contentWidth = Math.max(view.width, lastPlacement ? lastPlacement.x + lastPlacement.width + 12 : 1);
+  const pulledIndex = pulled ? (indexById.get(pulled) ?? -1) : -1;
   const item = pulledIndex < 0 ? undefined : items[pulledIndex];
-  const rowOf = (index: number) =>
-    rows.findIndex((row) => index >= row[0].index && index <= row[row.length - 1].index);
-
-  const tapeHeight = Math.max(
-    288,
-    Math.min(560, view.height - view.documentTop - CASE_TOP - PLANK_FOOT),
-  );
+  const tapeHeight = Math.max(288, Math.min(560, view.height - view.documentTop - CASE_TOP - PLANK_FOOT));
   const rowHeight = tapeHeight + CASE_TOP + PLANK_FOOT;
-  const first = Math.max(0, Math.floor(-view.top / rowHeight) - 1);
-  const last = Math.min(rows.length, Math.ceil((view.height - view.top) / rowHeight) + 1);
+  const visible = visibleRange(
+    placements,
+    Math.max(0, view.scrollLeft - OVERSCAN),
+    view.scrollLeft + view.width + OVERSCAN,
+  );
 
   useEffect(() => {
     if (!items.length) return;
-
     const timer = window.setTimeout(() => setSettling(false), 800);
     return () => window.clearTimeout(timer);
   }, [items.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -86,89 +95,114 @@ export function Shelf({
         width: element.clientWidth,
         height: window.innerHeight,
         documentTop: rect.top + window.scrollY,
+        scrollLeft: element.scrollLeft,
       });
     };
-    measure();
-    // The window does the scrolling, so momentum is the system's own.
-    const observer = new ResizeObserver(measure);
+    measureRef.current = measure;
+    const onScroll = () => {
+      try {
+        sessionStorage.setItem(scrollKey, String(element.scrollLeft));
+      } catch {
+        // A blocked session store must not stop shelf navigation.
+      }
+      measure();
+    };
+    const onWheel = (event: WheelEvent) => {
+      if (element.scrollWidth <= element.clientWidth) return;
+      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+      event.preventDefault();
+      const scale = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? element.clientWidth : 1;
+      element.scrollLeft += event.deltaY * scale;
+    };
 
+    const observer = new ResizeObserver(measure);
     observer.observe(element);
+    element.addEventListener("scroll", onScroll, { passive: true });
+    element.addEventListener("wheel", onWheel, { passive: false });
     window.addEventListener("scroll", measure, { passive: true, capture: true });
     window.addEventListener("resize", measure);
     return () => {
+      try {
+        sessionStorage.setItem(scrollKey, String(element.scrollLeft));
+      } catch {
+        // The in-memory shelf can still close when session storage is unavailable.
+      }
       observer.disconnect();
+      element.removeEventListener("scroll", onScroll);
+      element.removeEventListener("wheel", onWheel);
       window.removeEventListener("scroll", measure, { capture: true });
       window.removeEventListener("resize", measure);
+      measureRef.current = () => {};
     };
-  }, []);
+  }, [scrollKey]);
 
   useEffect(() => {
-    if (rows.length && last >= rows.length - 1) nearEnd.current?.();
-  }, [last, rows.length]);
+    const element = wall.current;
+    if (!element || !view.width || !contentWidth || restoredPosition.current) return;
+    try {
+      const saved = Number(sessionStorage.getItem(scrollKey));
+      if (Number.isFinite(saved) && saved > 0) element.scrollLeft = saved;
+    } catch {
+      // Continue from the start when session storage is unavailable.
+    }
+    restoredPosition.current = true;
+    measureRef.current();
+  }, [contentWidth, scrollKey, view.width]);
+
+  useEffect(() => {
+    if (items.length && visible.end >= items.length - 1) nearEnd.current?.();
+  }, [items.length, visible.end]);
 
   useEffect(() => {
     if (!item || item.uri || !findRef.current) return;
-
     const controller = new AbortController();
     setMatch(null);
     findRef.current(item, controller.signal).then(
       (found) => !controller.signal.aborted && setMatch({ id: item.id, found }),
-      (error: Error) =>
-        !controller.signal.aborted && setMatch({ id: item.id, found: null, error: error.message }),
+      (error: Error) => !controller.signal.aborted && setMatch({ id: item.id, found: null, error: error.message }),
     );
     return () => controller.abort();
   }, [item?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (!wantFocus.current) return;
-    wantFocus.current = false;
-    wall.current?.querySelector<HTMLElement>(`[data-index="${focus}"]`)?.focus();
-  }, [focus]);
+    const element = wall.current;
+    if (!element) return;
+    const focused = element.querySelector<HTMLElement>(`[data-index="${focus}"]`);
+    focused?.focus({ preventScroll: true });
+  }, [focus, visible.start, visible.end]);
 
+  const ensureVisible = (index: number) => {
+    const element = wall.current;
+    const placement = placements[index];
+    if (!element || !placement) return;
+    const left = element.scrollLeft;
+    const right = left + element.clientWidth;
+    const inset = 16;
+    if (placement.x < left + inset) element.scrollLeft = Math.max(0, placement.x - inset);
+    else if (placement.x + placement.width > right - inset) {
+      element.scrollLeft = placement.x + placement.width - element.clientWidth + inset;
+    }
+  };
 
   const moveTo = (index: number) => {
     const next = Math.max(0, Math.min(items.length - 1, index));
     if (next === focus) return;
-    wantFocus.current = true;
+    ensureVisible(next);
     setFocus(next);
   };
 
-  /** The tape on another plank that stands closest under or over this one. */
-  const across = (planks: number) => {
-    const from = rowOf(focus);
-    if (from < 0) return focus;
-    const x = rows[from][focus - rows[from][0].index].x;
-    const row = rows[Math.max(0, Math.min(rows.length - 1, from + planks))];
-    return row.reduce((best, tape) => (Math.abs(tape.x - x) < Math.abs(best.x - x) ? tape : best))
-      .index;
-  };
-
-
-  const current = match && match.id === item?.id ? match : null;
-  const uri = item?.uri ?? current?.found?.uri;
-
-  const send = () => {
-    const spine = wall.current?.querySelector<HTMLElement>(`[data-index="${pulledIndex}"]`);
-    if (!spine || !item || !uri) return;
-    // A pulled tape can be scrolled out of sight. Bring it back so the move starts on screen.
-    const rect = spine.getBoundingClientRect();
-    if (rect.top < 0 || rect.bottom > window.innerHeight) spine.scrollIntoView({ block: "center" });
-    void flyToDeck(spine, openDeck, () => onPlay(uri));
-  };
-
+  const itemPage = Math.max(1, Math.floor(view.width / ITEM_PITCH));
   const onKeyDown = (event: React.KeyboardEvent) => {
     if (event.ctrlKey || event.altKey || event.metaKey) return;
     if (event.key === "Escape") return setPulled(null);
-
     if (!(event.target as Element).classList.contains("spine")) return;
-    const page = Math.max(1, Math.floor(view.height / rowHeight));
     const steps: Record<string, () => number> = {
       ArrowLeft: () => focus - 1,
       ArrowRight: () => focus + 1,
-      ArrowUp: () => across(-1),
-      ArrowDown: () => across(1),
-      PageUp: () => across(-page),
-      PageDown: () => across(page),
+      ArrowUp: () => focus - itemPage,
+      ArrowDown: () => focus + itemPage,
+      PageUp: () => focus - itemPage,
+      PageDown: () => focus + itemPage,
       Home: () => 0,
       End: () => items.length - 1,
     };
@@ -177,15 +211,89 @@ export function Shelf({
     moveTo(steps[event.key]());
   };
 
+  const current = match && match.id === item?.id ? match : null;
+  const uri = item?.uri ?? current?.found?.uri;
+  const send = () => {
+    const element = wall.current;
+    const spine = element?.querySelector<HTMLElement>(`[data-index="${pulledIndex}"]`);
+    if (!element || !spine || !item || !uri) return;
+    ensureVisible(pulledIndex);
+    void flyToDeck(spine, openDeck, () => onPlay(uri));
+  };
 
-  const shown = new Set<number>();
-  for (let row = first; row < last; row += 1) shown.add(row);
-  // The focused and pulled tapes stay mounted, so focus is never lost to scrolling.
-  for (const index of [focus, pulledIndex]) {
-    const row = index >= 0 ? rowOf(index) : -1;
-    if (row >= 0) shown.add(row);
-  }
+  const startMomentum = (velocity: number) => {
+    if (reducedMotion() || Math.abs(velocity) < 0.08) return;
+    let last = performance.now();
+    const step = (now: number) => {
+      const element = wall.current;
+      if (!element) return;
+      const elapsed = Math.min(32, now - last);
+      last = now;
+      const max = element.scrollWidth - element.clientWidth;
+      const next = Math.max(0, Math.min(max, element.scrollLeft + velocity * elapsed));
+      element.scrollLeft = next;
+      velocity *= Math.exp(-elapsed / 260);
+      if (Math.abs(velocity) > 0.025 && next > 0 && next < max) momentumFrame.current = requestAnimationFrame(step);
+      else momentumFrame.current = null;
+    };
+    momentumFrame.current = requestAnimationFrame(step);
+  };
+
+  const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || event.pointerType !== "mouse") return;
+    if (momentumFrame.current !== null) cancelAnimationFrame(momentumFrame.current);
+    const element = wall.current;
+    if (!element || element.scrollWidth <= element.clientWidth) return;
+    drag.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      lastX: event.clientX,
+      lastAt: performance.now(),
+      startScroll: element.scrollLeft,
+      velocity: 0,
+      moved: false,
+    };
+  };
+  const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const state = drag.current;
+    const element = wall.current;
+    if (!state || !element || state.pointerId !== event.pointerId) return;
+    const delta = event.clientX - state.startX;
+    if (!state.moved && Math.abs(delta) < 5) return;
+    if (!state.moved) {
+      state.moved = true;
+      element.setPointerCapture(event.pointerId);
+      element.classList.add("is-dragging");
+    }
+    const now = performance.now();
+    const elapsed = Math.max(1, now - state.lastAt);
+    state.velocity = Math.max(-2.5, Math.min(2.5, -(event.clientX - state.lastX) / elapsed));
+    state.lastX = event.clientX;
+    state.lastAt = now;
+    event.preventDefault();
+    const max = element.scrollWidth - element.clientWidth;
+    element.scrollLeft = Math.max(0, Math.min(max, state.startScroll - delta));
+  };
+  const onPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    const state = drag.current;
+    const element = wall.current;
+    if (!state || state.pointerId !== event.pointerId) return;
+    drag.current = null;
+    element?.classList.remove("is-dragging");
+    if (state.moved) {
+      suppressClick.current = true;
+      window.setTimeout(() => { suppressClick.current = false; }, 250);
+      startMomentum(state.velocity);
+    }
+  };
+
   const still = reducedMotion();
+  const visibleIndices = new Set<number>();
+  for (let index = visible.start; index < visible.end; index += 1) visibleIndices.add(index);
+  for (const index of [focus, pulledIndex]) {
+    if (index >= 0 && index < items.length) visibleIndices.add(index);
+  }
+  const backdropWidth = Math.max(view.width, 1);
 
   return (
     <div className="shelf" onKeyDown={onKeyDown}>
@@ -193,88 +301,79 @@ export function Shelf({
         className="wall"
         ref={wall}
         role="group"
-
         aria-label={label}
         style={{
-          height: Math.max(1, rows.length) * rowHeight,
+          height: rowHeight,
           "--row-height": `${rowHeight}px`,
           "--tape-height": `${tapeHeight}px`,
           "--case-top": `${CASE_TOP}px`,
         } as React.CSSProperties}
-        onClick={(event) => {
+        onClickCapture={(event) => {
+          if (suppressClick.current) {
+            event.preventDefault();
+            event.stopPropagation();
+            suppressClick.current = false;
+            return;
+          }
           if (!(event.target as Element).closest(".spine")) setPulled(null);
         }}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
       >
-        {!rows.length && (
-          <div className="wall-row" aria-hidden="true">
+        <div className="wall-content" style={{ width: contentWidth, height: rowHeight }}>
+          <div className="rack-backdrop" style={{ width: backdropWidth, height: rowHeight }} aria-hidden="true">
             <div className="shelf-back" />
             <div className="plank wood" />
           </div>
-        )}
-        {[...shown]
-          .sort((a, b) => a - b)
-          .map((rowIndex) => {
-            const middle = view.top + rowIndex * rowHeight + rowHeight / 2;
-            const near = still
-              ? 0
-              : Math.max(0, 1 - Math.abs(middle - view.height / 2) / (view.height / 2));
-            return (
-              <div
-                key={rowIndex}
-                className="wall-row"
-                style={{ top: rowIndex * rowHeight, "--near": 1 + near * 0.02 } as React.CSSProperties}
-              >
-                <div className="shelf-back" aria-hidden="true" />
-                <div className="plank wood" aria-hidden="true" />
-                {rows[rowIndex].map(({ index, x, width, depth, tilt }) => {
-                  const tape = items[index];
-                  const out = tape.id === pulled;
-                  // Tapes towards the ends of a plank sit a touch further from the light.
-                  const far = Math.min(1, Math.abs(x / view.width - 0.5) * 2);
-                  return (
-                    <div
-                      key={tape.id}
-                      className={`shelf-slot${out ? " is-pulled" : ""}${settling ? " settle" : ""}`}
-                      style={
-                        {
-
-                          left: x,
-                          width,
-                          "--far": far,
-                          "--depth": `${depth}px`,
-                          "--tilt": `${tilt}deg`,
-                          animationDelay: `${Math.min(index, 30) * 16}ms`,
-                          zIndex: 10 - depth,
-                        } as React.CSSProperties
-                      }
-                    >
-                      <button
-                        type="button"
-                        className="spine"
-                        data-index={index}
-                        tabIndex={index === Math.min(focus, items.length - 1) ? 0 : -1}
-                        aria-pressed={out}
-                        aria-label={tape.by ? `${tape.name}, ${tape.by}` : tape.name}
-                        onFocus={() => setFocus(index)}
-                        onClick={(event) => {
-
-                          // detail is 0 for Enter and Space: a second press sends the tape.
-                          if (out && event.detail === 0) send();
-                          else setPulled(out ? null : tape.id);
-                        }}
-                      >
-                        <span className="tape-face">
-                          <SpineArt url={tape.image} title={tape.name} artist={tape.by} />
-                        </span>
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            );
-          })}
+          {[...visibleIndices]
+            .sort((a, b) => a - b)
+            .map((index) => {
+              const placement = placements[index];
+              const tape = items[index];
+              if (!placement || !tape) return null;
+              const out = tape.id === pulled;
+              const center = placement.x + placement.width / 2 - view.scrollLeft;
+              const near = view.width ? Math.max(0, 1 - Math.abs(center - view.width / 2) / (view.width / 2)) : 0;
+              const far = view.width ? Math.min(1, Math.abs(center / view.width - 0.5) * 2) : 0;
+              return (
+                <div
+                  key={tape.id}
+                  className={`shelf-slot${out ? " is-pulled" : ""}${settling ? " settle" : ""}`}
+                  style={{
+                    left: placement.x,
+                    width: placement.width,
+                    "--near": 1 + (still ? 0 : near * 0.02),
+                    "--far": far,
+                    "--depth": `${placement.depth}px`,
+                    "--tilt": `${placement.tilt}deg`,
+                    animationDelay: `${Math.min(index, 30) * 16}ms`,
+                    zIndex: 10 - placement.depth,
+                  } as React.CSSProperties}
+                >
+                  <button
+                    type="button"
+                    className="spine"
+                    data-index={index}
+                    tabIndex={index === Math.min(focus, items.length - 1) ? 0 : -1}
+                    aria-pressed={out}
+                    aria-label={tape.by ? `${tape.name}, ${tape.by}` : tape.name}
+                    onFocus={() => setFocus(index)}
+                    onClick={(event) => {
+                      if (out && event.detail === 0) send();
+                      else setPulled(out ? null : tape.id);
+                    }}
+                  >
+                    <span className="tape-face">
+                      <SpineArt url={tape.image} title={tape.name} artist={tape.by} />
+                    </span>
+                  </button>
+                </div>
+              );
+            })}
+        </div>
       </div>
-
 
       <div className="jcard" aria-live="polite">
         {item && (
@@ -286,29 +385,17 @@ export function Shelf({
                 {!current
                   ? "Looking on Spotify…"
                   : (current.error ??
-                    (current.found
-                      ? `On Spotify as “${current.found.name}”`
-                      : "Spotify has no match for this album."))}
+                    (current.found ? `On Spotify as “${current.found.name}”` : "Spotify has no match for this album."))}
               </p>
             )}
-
             <div className="row">
-              <button type="button" className="key" disabled={!uri} onClick={send}>
-                Send to deck
-              </button>
-              {onOpen && (
-                <button type="button" className="key" onClick={() => onOpen(item)}>
-                  Open
-                </button>
-              )}
-              <button type="button" className="key" onClick={() => setPulled(null)}>
-                Put back
-              </button>
+              <button type="button" className="key" disabled={!uri} onClick={send}>Send to deck</button>
+              {onOpen && <button type="button" className="key" onClick={() => onOpen(item)}>Open</button>}
+              <button type="button" className="key" onClick={() => setPulled(null)}>Put back</button>
             </div>
           </>
         )}
       </div>
-
     </div>
   );
 }
