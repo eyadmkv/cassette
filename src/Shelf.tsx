@@ -108,6 +108,8 @@ export function Shelf({
   const holdDelayTimer = useRef<number | null>(null);
   const holdRepeatTimer = useRef<number | null>(null);
   const programmaticScrollUntil = useRef(0);
+  const programmaticScrollTarget = useRef<number | null>(null);
+  const programmaticScrollTimer = useRef<number | null>(null);
   const closeAlphabetRef = useRef<(restoreBeforeJump?: boolean) => void>(() => {});
   const openAlphabetRef = useRef<() => void>(() => {});
   const beginLetterQueryRef = useRef<(key: string, fresh?: boolean) => void>(() => {});
@@ -147,6 +149,18 @@ export function Shelf({
     const placeholder = root?.querySelector<HTMLElement>(`[data-placeholder-index="${index}"]`);
     (tape ?? placeholder)?.focus({ preventScroll: true });
     if (tape) pendingJumpFocus.current = null;
+  };
+
+  const markProgrammaticJumpScroll = (element: HTMLDivElement, left: number) => {
+    const target = Math.max(0, Math.min(element.scrollWidth - element.clientWidth, left));
+    programmaticScrollUntil.current = performance.now() + 120;
+    programmaticScrollTarget.current = target;
+    if (programmaticScrollTimer.current !== null) window.clearTimeout(programmaticScrollTimer.current);
+    programmaticScrollTimer.current = window.setTimeout(() => {
+      programmaticScrollTarget.current = null;
+      programmaticScrollTimer.current = null;
+    }, 1000);
+    element.scrollLeft = target;
   };
 
   useEffect(() => {
@@ -259,6 +273,7 @@ export function Shelf({
     }
     const element = wall.current;
     const placement = placements[index];
+    // The index may be reserved before its item has loaded; the slot remains jumpable.
     const target = items[index];
     if (!element || !placement) {
       showAlphabetMessage(`Still indexing “${query}”.`);
@@ -266,8 +281,7 @@ export function Shelf({
     }
     const maxScroll = Math.max(0, element.scrollWidth - element.clientWidth);
     const nextLeft = Math.max(0, Math.min(maxScroll, placement.x - 20));
-    programmaticScrollUntil.current = performance.now() + 120;
-    element.scrollLeft = nextLeft;
+    markProgrammaticJumpScroll(element, nextLeft);
     measureRef.current();
     setPulled(null);
     pendingJumpFocus.current = index;
@@ -419,7 +433,14 @@ export function Shelf({
     };
     measureRef.current = measure;
     const onScroll = () => {
-      if (performance.now() > programmaticScrollUntil.current) {
+      const expectedJumpLeft = programmaticScrollTarget.current;
+      const isJumpScroll = expectedJumpLeft !== null && Math.abs(element.scrollLeft - expectedJumpLeft) < 1;
+      if (expectedJumpLeft !== null) {
+        programmaticScrollTarget.current = null;
+        if (programmaticScrollTimer.current !== null) window.clearTimeout(programmaticScrollTimer.current);
+        programmaticScrollTimer.current = null;
+      }
+      if (!isJumpScroll && performance.now() > programmaticScrollUntil.current) {
         pendingJumpFocus.current = null;
         closeAlphabetRef.current(false);
       }
@@ -434,6 +455,9 @@ export function Shelf({
     };
     const onWheel = (event: WheelEvent) => {
       if (element.scrollWidth <= element.clientWidth) return;
+      programmaticScrollTarget.current = null;
+      if (programmaticScrollTimer.current !== null) window.clearTimeout(programmaticScrollTimer.current);
+      programmaticScrollTimer.current = null;
       if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) {
         pendingJumpFocus.current = null;
         closeAlphabetRef.current(false);
@@ -465,6 +489,9 @@ export function Shelf({
       element.removeEventListener("wheel", onWheel);
       window.removeEventListener("scroll", measure, { capture: true });
       window.removeEventListener("resize", measure);
+      if (programmaticScrollTimer.current !== null) window.clearTimeout(programmaticScrollTimer.current);
+      programmaticScrollTimer.current = null;
+      programmaticScrollTarget.current = null;
       measureRef.current = () => {};
     };
   }, [rememberPosition, scrollKey]);
@@ -529,7 +556,7 @@ export function Shelf({
     const placeholder = wall.current?.querySelector<HTMLElement>(`[data-placeholder-index="${index}"]`);
     (tape ?? placeholder)?.focus({ preventScroll: true });
     if (tape) pendingJumpFocus.current = null;
-  }, [focus, items]);
+  }, [focus, items, jumpTarget, view.scrollLeft]);
 
   useEffect(() => {
     if (!item || item.uri || !findRef.current) return;
