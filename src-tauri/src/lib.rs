@@ -404,11 +404,14 @@ async fn find_cover_art_spine(
 /// Only these destinations may be opened. The frontend cannot ask the OS to open
 /// anything else, which keeps this command from becoming a general-purpose
 /// launcher.
-const ALLOWED_PREFIXES: [&str; 4] = [
+const ALLOWED_PREFIXES: [&str; 5] = [
     "https://accounts.spotify.com/authorize",
     "https://developer.spotify.com/dashboard",
     "https://www.spotify.com/account/overview",
     "https://open.spotify.com/",
+    // The app's own release page, which the version pill opens. It is this repository and no
+    // wider: the command stays a way to open a known page, not a way to open the web.
+    "https://github.com/eyadmkv/cassette/releases",
 ];
 
 fn url_is_allowed(url: &str) -> bool {
@@ -1000,6 +1003,14 @@ mod tests {
         ));
         assert!(url_is_allowed("https://developer.spotify.com/dashboard"));
         assert!(url_is_allowed("https://open.spotify.com/track/4"));
+        // The version pill's destination: the app's own release page, and nothing near it.
+        assert!(url_is_allowed(
+            "https://github.com/eyadmkv/cassette/releases/latest"
+        ));
+        assert!(!url_is_allowed("https://github.com/eyadmkv/cassette"));
+        assert!(!url_is_allowed(
+            "https://github.com/eyadmkv/cassettex/releases"
+        ));
         assert!(!url_is_allowed(
             "https://open.spotify.com.evil.example/track/4"
         ));

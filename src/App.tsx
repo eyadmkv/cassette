@@ -10,6 +10,7 @@ import { clearResume, readResume, readResumeEnabled, saveResume, writeResumeEnab
 import { NowPlaying } from "./NowPlaying";
 import { isTauri, openExternal } from "./lib/native";
 import { createUpdater, tauriBackend, type UpdateState } from "./lib/update";
+import { actionErrorMessage } from "./lib/action-error";
 import type { AuthState } from "./lib/session";
 import type { PlaybackSnapshot } from "./lib/playback";
 import type { ShelfItem } from "./Shelf";
@@ -148,7 +149,7 @@ export default function App() {
       setNotice("");
     } catch (error) {
 
-      setNotice(error instanceof Error ? error.message : "That did not work. Try again.");
+      setNotice(actionErrorMessage(error));
       setShelfPreview(null);
     }
   }, []);
