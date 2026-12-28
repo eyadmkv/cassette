@@ -427,6 +427,110 @@ async fn bini(client: &Client, q: &TrackQuery<'_>) -> Result<Option<Value>, Stri
     )))
 }
 
+/// Apple's TTML carries timed lines and no title or artist, so a document is judged on what
+/// it does have: a timed element with words in it.
+fn has_timed_lyrics(xml: &str) -> bool {
+    fn has_text(fragment: &str) -> bool {
+        let mut text = String::new();
+        let mut in_tag = false;
+        for ch in fragment.chars() {
+            match ch {
+                '<' => in_tag = true,
+                '>' => in_tag = false,
+                other if !in_tag => text.push(other),
+                _ => {}
+            }
+        }
+        !text.trim().is_empty()
+    }
+    let mut rest = xml;
+    while let Some(index) = rest.find('<') {
+        let candidate = &rest[index..];
+        let head_end = candidate.find('>').unwrap_or(candidate.len());
+        let head = &candidate[..head_end];
+        let timed_line =
+            (head.starts_with("<p") || head.starts_with("<span")) && head.contains("begin=");
+        if timed_line {
+            let closing = if head.starts_with("<span") {
+                "</span>"
+            } else {
+                "</p>"
+            };
+            if let Some(end) = candidate.find(closing) {
+                if has_text(&candidate[head_end + 1..end]) {
+                    return true;
+                }
+            }
+        }
+        rest = &candidate[1..];
+    }
+    false
+}
+
+/// The last moment the document times, which is how long the audio it was made from runs.
+fn ttml_duration_seconds(xml: &str) -> Option<f64> {
+    fn parse(value: &str) -> Option<f64> {
+        let value = value.trim();
+        if let Some(rest) = value.strip_suffix("ms") {
+            return rest.trim().parse::<f64>().ok().map(|ms| ms / 1000.0);
+        }
+        if let Some(rest) = value.strip_suffix('s') {
+            return rest.trim().parse::<f64>().ok();
+        }
+        let parts: Vec<&str> = value.split(':').collect();
+        match parts.as_slice() {
+            [minutes, seconds] => {
+                Some(minutes.parse::<f64>().ok()? * 60.0 + seconds.parse::<f64>().ok()?)
+            }
+            [hours, minutes, seconds] => Some(
+                hours.parse::<f64>().ok()? * 3600.0
+                    + minutes.parse::<f64>().ok()? * 60.0
+                    + seconds.parse::<f64>().ok()?,
+            ),
+            _ => None,
+        }
+    }
+
+    let mut longest: Option<f64> = None;
+    let mut rest = xml;
+    while let Some(index) = rest.find("end=\"") {
+        let after = &rest[index + 5..];
+        let Some(close) = after.find('"') else {
+            break;
+        };
+        if let Some(seconds) = parse(&after[..close]) {
+            if longest.is_none_or(|current| seconds > current) {
+                longest = Some(seconds);
+            }
+        }
+        rest = &after[close..];
+    }
+    longest
+}
+
+/// Whether a TTML document belongs to this track. A document that names itself still has to
+/// name this track; Apple's TTML names nothing, so it is accepted on its timed lines and no
+/// metadata is claimed for it.
+fn ttml_match(q: &TrackQuery<'_>, metadata: &Value, lyrics: &str) -> Option<Value> {
+    match (
+        metadata.get("title").and_then(Value::as_str),
+        metadata.get("artist").and_then(Value::as_str),
+    ) {
+        (Some(title), Some(artist)) => {
+            let check =
+                json!({"title": title, "artist": artist, "duration": metadata.get("duration")});
+            candidate_matches(q, &check, &["title"], &["artist"], &["duration"]).then_some(check)
+        }
+        // Apple's TTML names nothing, so it is accepted on its timed lines and on its own
+        // duration, which the caller compares with the track. Without a duration it is not
+        // accepted at all: there would be nothing to check it against.
+        _ if has_timed_lyrics(lyrics) => {
+            ttml_duration_seconds(lyrics).map(|duration| json!({ "duration": duration }))
+        }
+        _ => None,
+    }
+}
+
 async fn better_lyrics(
     client: &Client,
     q: &TrackQuery<'_>,
@@ -463,17 +567,9 @@ async fn better_lyrics(
     // endpoints remain wired for a future metadata-bearing response, but do not
     // accept a result that cannot be matched independently to the playing track.
     let metadata = extract_ttml_metadata(lyrics);
-    let Some(meta_title) = metadata.get("title").and_then(Value::as_str) else {
+    let Some(check) = ttml_match(q, &metadata, lyrics) else {
         return Ok(None);
     };
-    let Some(meta_artist) = metadata.get("artist").and_then(Value::as_str) else {
-        return Ok(None);
-    };
-    let check =
-        json!({"title": meta_title, "artist": meta_artist, "duration": metadata.get("duration")});
-    if !candidate_matches(q, &check, &["title"], &["artist"], &["duration"]) {
-        return Ok(None);
-    }
     let source = if portato {
         "BetterLyrics Portato"
     } else {
@@ -984,5 +1080,56 @@ mod tests {
             strip_lrc_timestamps("[00:01.00]First line\n[00:02.50]Second line"),
             "First line\nSecond line"
         );
+    }
+
+    fn ttml_query<'a>() -> TrackQuery<'a> {
+        TrackQuery {
+            title: "Creep",
+            artist: "Radiohead",
+            album: "",
+            duration_seconds: 238.0,
+            isrc: None,
+            primary_artist: None,
+        }
+    }
+
+    const APPLE_TTML: &str = r#"<tt xmlns="http://www.w3.org/ns/ttml"><body><div begin="0s" end="236.5s"><p begin="0s" end="3.2s"><span begin="0s" end="1.6s">مرحبا</span><span begin="1.6s" end="3.2s">بالعالم</span></p><p begin="234s" end="238s"><span begin="234s" end="238s">آخر</span></p></div></body></tt>"#;
+
+    #[test]
+    fn ttml_with_timed_lines_and_no_title_or_artist_is_accepted() {
+        let query = ttml_query();
+        let metadata = extract_ttml_metadata(APPLE_TTML);
+        // The metadata object always has the keys; what matters is that it has no values.
+        assert!(metadata.get("title").and_then(Value::as_str).is_none());
+        assert!(metadata.get("artist").and_then(Value::as_str).is_none());
+        let accepted = ttml_match(&query, &metadata, APPLE_TTML).expect("accepted");
+        assert_eq!(
+            accepted.get("duration").and_then(Value::as_f64),
+            Some(238.0)
+        );
+        assert!(accepted.get("title").is_none() || accepted.get("title") == Some(&Value::Null));
+    }
+
+    #[test]
+    fn ttml_with_timed_lines_but_no_duration_is_rejected() {
+        let query = ttml_query();
+        let undated =
+            r#"<tt><body><div><p begin="0s"><span begin="0s">words</span></p></div></body></tt>"#;
+        assert!(ttml_match(&query, &extract_ttml_metadata(undated), undated).is_none());
+    }
+
+    #[test]
+    fn ttml_with_no_timed_lyrics_is_still_rejected() {
+        let query = ttml_query();
+        let untimed = r#"<tt><body><div><p>words with no timing</p></div></body></tt>"#;
+        assert!(ttml_match(&query, &extract_ttml_metadata(untimed), untimed).is_none());
+        assert!(ttml_match(&query, &extract_ttml_metadata(""), "").is_none());
+    }
+
+    #[test]
+    fn ttml_that_names_another_track_is_still_rejected() {
+        let query = ttml_query();
+        let other = r#"<tt><head><metadata><ttm:title>Karma Police</ttm:title><ttm:name>Radiohead</ttm:name></metadata></head><body><div><p begin="0s" end="2s">words</p></div></body></tt>"#;
+        assert!(ttml_match(&query, &extract_ttml_metadata(other), other).is_none());
     }
 }

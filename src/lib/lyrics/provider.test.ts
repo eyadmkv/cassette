@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchLyricsProvider } from "../native";
-import { fetchLyrics, LYRICS_PROVIDER_ORDER, LYRICS_WALK_BUDGET_MS, parseLyrics } from "./provider";
+import { fetchLyrics, LYRICS_PROVIDER_ORDER, LYRICS_WALK_BUDGET_MS, parseLyrics, matchesTrack } from "./provider";
 
 vi.mock("../native", () => ({ fetchLyricsProvider: vi.fn() }));
 
@@ -134,5 +134,36 @@ describe("lyrics walk budget", () => {
     const found = fetchLyrics(track);
     await vi.advanceTimersByTimeAsync(LYRICS_WALK_BUDGET_MS);
     await expect(found).resolves.toMatchObject({ format: "plain", lyrics: "words" });
+  });
+});
+
+describe("matchesTrack with a document that names nothing", () => {
+  const track = {
+    id: "spotify:track:1",
+    title: "Creep",
+    artist: "Radiohead",
+    album: "Pablo Honey",
+    durationMs: 238_000,
+  };
+  const nameless = { source: "BetterLyrics", sourceHref: "", format: "ttml", lyrics: "", title: null, artist: null };
+
+  it("accepts Apple's TTML when its own duration is the track's", () => {
+    expect(matchesTrack({ ...nameless, durationSeconds: 239 }, track, "BetterLyrics")).toBe(true);
+    expect(matchesTrack({ ...nameless, durationSeconds: 253 }, track, "BetterLyrics Portato")).toBe(true);
+  });
+
+  it("rejects it when the duration is further off than the tolerance", () => {
+    expect(matchesTrack({ ...nameless, durationSeconds: 254 }, track, "BetterLyrics")).toBe(false);
+    expect(matchesTrack({ ...nameless, durationSeconds: 2 }, track, "BetterLyrics")).toBe(false);
+  });
+
+  it("rejects it when the document carries no duration", () => {
+    expect(matchesTrack({ ...nameless }, track, "BetterLyrics")).toBe(false);
+    expect(matchesTrack({ ...nameless, durationSeconds: null }, track, "BetterLyrics")).toBe(false);
+  });
+
+  it("still needs a name from any other provider", () => {
+    expect(matchesTrack({ ...nameless, durationSeconds: 238 }, track, "LRCLIB")).toBe(false);
+    expect(matchesTrack({ ...nameless, durationSeconds: 238 }, track)).toBe(false);
   });
 });
