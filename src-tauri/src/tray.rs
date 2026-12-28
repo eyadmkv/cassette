@@ -143,7 +143,7 @@ fn toggle_mini(app: &AppHandle, at: Option<tauri::PhysicalPosition<f64>>) {
             "click {:.0},{:.0} window {}x{} at {:.0},{:.0} monitor {}\n",
             point.x, point.y, size.width, size.height, x, y, bounds
         );
-        if let Some(dir) = app.path().app_data_dir().ok() {
+        if let Ok(dir) = app.path().app_data_dir() {
             let _ = fs::create_dir_all(&dir);
             if let Ok(mut file) = fs::OpenOptions::new()
                 .create(true)
