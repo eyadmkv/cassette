@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flyToDeck } from "./lib/flight";
-import { packRows, restoreFocusIndex, visibleRange } from "./lib/wall";
+import { MAX_PITCH, packRows, restoreFocusIndex, visibleRange } from "./lib/wall";
 import {
   appendShelfQuery,
   findShelfPrefix,
@@ -154,7 +154,8 @@ export function Shelf({
   const layoutIds = useMemo(() => Array.from({ length: slotCount }, (_, index) => `shelf-slot-${index}`), [slotCount]);
   const placements = useMemo(() => {
     if (!slotCount) return [];
-    const width = Math.max(view.width, slotCount * ITEM_PITCH + 24);
+    // Every tape at its widest with its widest gap, so a row never wraps and drops tapes.
+    const width = Math.max(view.width, slotCount * MAX_PITCH + 24);
     return packRows(layoutIds, width)[0] ?? [];
   }, [layoutIds, slotCount, view.width]);
   const lastPlacement = placements[placements.length - 1];

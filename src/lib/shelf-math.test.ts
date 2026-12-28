@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mixColour, toLch } from "./oklch";
-import { packRows, restoreFocusIndex, visibleRange } from "./wall";
+import { MAX_PITCH, packRows, restoreFocusIndex, visibleRange } from "./wall";
 
 describe("restoreFocusIndex", () => {
   it("follows the same album when the loaded order changes", () => {
@@ -33,13 +33,23 @@ describe("packRows", () => {
     }
   });
 
-  it("uses one case width with stable gap and depth variation", () => {
-    const [first] = packRows(ids, 1286);
-    expect(first.length).toBeGreaterThanOrEqual(9);
-    expect(first.every((tape) => tape.width === 113)).toBe(true);
+  it("varies case width from 100 to 122 with stable gap and depth variation", () => {
+    const [first] = packRows(ids, 4000);
+    expect(first.length).toBeGreaterThanOrEqual(20);
+    expect(first.every((tape) => tape.width >= 100 && tape.width <= 122)).toBe(true);
+    expect(new Set(first.map((tape) => tape.width)).size).toBeGreaterThan(6);
     expect(first.some((tape) => tape.depth < 0)).toBe(true);
     expect(first.some((tape) => tape.depth > 0)).toBe(true);
-    expect(packRows(ids, 1286)[0]).toEqual(first);
+    expect(packRows(ids, 4000)[0]).toEqual(first);
+  });
+
+  it("keeps a whole rack on one row without a fixed column to close", () => {
+    // The shelf packs tapes at their own width, so the row is sized by the widest case and gap.
+    for (const count of [1, 9, 40, 200]) {
+      const row = packRows(ids.slice(0, count), count * MAX_PITCH + 24)[0];
+      expect(row).toHaveLength(count);
+      expect(row.every((tape) => tape.width >= 100 && tape.width <= 122)).toBe(true);
+    }
   });
 
   it("finds a small mounted slice inside a multi-thousand-tape rack", () => {
