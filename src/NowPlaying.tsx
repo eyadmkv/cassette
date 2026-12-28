@@ -174,7 +174,6 @@ export function NowPlaying({
               ) : null,
             )}
           </div>
-          <span className="ledge-caption">Now playing</span>
           <div className="ledge-plank wood" />
         </div>
         <LyricsPanel

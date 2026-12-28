@@ -74,21 +74,6 @@
 }
 .ledge-spine.is-entering { animation: ledge-spine-in 700ms cubic-bezier(.2, .7, .25, 1) both; }
 .ledge-spine.is-leaving { animation: ledge-spine-out 700ms cubic-bezier(.55, 0, .8, .4) both; }
-.ledge-caption {
-  position: absolute;
-  z-index: 3;
-  left: calc(50% - 124px);
-  bottom: 8px;
-  width: 96px;
-  color: var(--color-surface);
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: .08em;
-  line-height: 1;
-  text-align: right;
-  text-shadow: 0 1px 2px #000b;
-  text-transform: uppercase;
-}
 @keyframes ledge-spine-in {
   from { opacity: 0; transform: translate(calc(-50% + 42px), -14px) rotateY(-24deg); }
   to { opacity: 1; transform: translateX(-50%) rotateY(0); }
