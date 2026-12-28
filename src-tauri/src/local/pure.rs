@@ -308,6 +308,43 @@ pub fn album_key(album_artist: &str, album: &str) -> String {
     )
 }
 
+/// The key a folder tape's own cover is cached under, folded the way the interface folds it so
+/// both sides ask for the same file.
+pub fn folder_artwork_key(relative: &str) -> String {
+    let folded: Vec<String> = relative
+        .split(['/', '\\'])
+        .filter(|segment| !segment.trim().is_empty())
+        .map(|segment| {
+            // `split_whitespace` already drops the ends, so a `trim` before it is dead work.
+            segment
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .to_lowercase()
+        })
+        .collect();
+    format!("local:folder:{}", folded.join("/"))
+}
+
+/// A folder's own cover, chosen from the names a person actually uses, in the order the design
+/// fixes: the five stems with `.jpg` first, then the same five with `.png`, then with `.jpeg`.
+///
+/// Compared case-insensitively, because a folder from a camera roll is not lower-case, and only
+/// ever at the folder's root: a wrong cover on the wrong tape is worse than a blank one, so there
+/// is no search into subfolders and no guessing from whatever image happens to be there.
+pub fn folder_cover(names: &[String]) -> Option<String> {
+    const STEMS: [&str; 5] = ["cover", "folder", "front", "album", "artwork"];
+    for extension in ["jpg", "png", "jpeg"] {
+        for stem in STEMS {
+            let wanted = format!("{stem}.{extension}");
+            if let Some(found) = names.iter().find(|name| name.to_lowercase() == wanted) {
+                return Some(found.clone());
+            }
+        }
+    }
+    None
+}
+
 /// A file name for that key. FNV-1a, because it only has to be stable and distinct, and a hash
 /// keeps a folder name with a slash or an emoji out of the cache path.
 pub fn artwork_file_stem(key: &str) -> String {
@@ -523,6 +560,48 @@ mod tests {
         assert_ne!(
             artwork_file_stem(&one),
             artwork_file_stem(&album_key("Other", "Geogaddi"))
+        );
+    }
+    #[test]
+    fn a_folder_cover_is_chosen_in_the_order_the_design_fixes() {
+        let names = vec![
+            "artwork.png".to_string(),
+            "cover.jpg".to_string(),
+            "folder.jpg".to_string(),
+        ];
+        // The first stem with the first extension wins, whatever order the folder lists them in.
+        assert_eq!(folder_cover(&names).as_deref(), Some("cover.jpg"));
+        assert_eq!(
+            folder_cover(&["album.png".to_string(), "front.jpg".to_string()]).as_deref(),
+            Some("front.jpg")
+        );
+    }
+
+    #[test]
+    fn a_folder_cover_is_matched_whatever_case_it_is_written_in() {
+        assert_eq!(
+            folder_cover(&["COVER.JPG".to_string()]).as_deref(),
+            Some("COVER.JPG")
+        );
+    }
+
+    #[test]
+    fn a_folder_with_no_cover_of_its_own_answers_none() {
+        assert_eq!(
+            folder_cover(&["notes.txt".to_string(), "one.mp3".to_string()]),
+            None
+        );
+        assert_eq!(folder_cover(&[]), None);
+    }
+
+    #[test]
+    fn a_folder_key_folds_the_path_the_way_the_interface_does() {
+        let windows = folder_artwork_key("Eyad\\Kitchen  2019");
+        let folded = folder_artwork_key("eyad/kitchen 2019");
+        assert_eq!(windows, folded);
+        assert_eq!(
+            folder_artwork_key("Kitchen 2019"),
+            "local:folder:kitchen 2019"
         );
     }
 }

@@ -121,6 +121,41 @@ fn cache_cover(artwork_dir: &Path, key: &str, cover: tags::Cover) -> Option<Stri
     Some(file.display().to_string())
 }
 
+/// A folder's own cover, if it has one at its root, copied into the cache under the folder's key.
+///
+/// A folder tape is a mixtape the person made by leaving files in a folder, so its cover is the
+/// image they left there. Only the root is read and only the names `pure::folder_cover` knows.
+fn cache_folder_cover(artwork_dir: &Path, folder: &Path, root: &Path) -> Option<String> {
+    let relative = folder.strip_prefix(root).ok()?;
+    let key = pure::folder_artwork_key(&relative.to_string_lossy());
+    let names: Vec<String> = fs::read_dir(folder)
+        .ok()?
+        .flatten()
+        .filter(|entry| {
+            entry
+                .file_type()
+                .map(|kind| kind.is_file())
+                .unwrap_or(false)
+        })
+        .filter_map(|entry| entry.file_name().to_str().map(str::to_string))
+        .collect();
+    let chosen = pure::folder_cover(&names)?;
+    let extension = chosen.rsplit('.').next().unwrap_or("jpg").to_lowercase();
+    let data = fs::read(folder.join(&chosen)).ok()?;
+    cache_cover(
+        artwork_dir,
+        &key,
+        tags::Cover {
+            data,
+            extension: match extension.as_str() {
+                "png" => "png",
+                "jpeg" => "jpeg",
+                _ => "jpg",
+            },
+        },
+    )
+}
+
 /// Scan `folder`, reusing whatever `previous` already holds for files the manifest says are
 /// untouched, and carrying the artwork cache along.
 pub fn scan(
@@ -174,7 +209,17 @@ pub fn scan(
                 let album_key = pure::album_key(&resolved.album_artist, &resolved.album);
                 let artwork = tags
                     .cover
-                    .and_then(|cover| cache_cover(artwork_dir, &album_key, cover));
+                    .and_then(|cover| cache_cover(artwork_dir, &album_key, cover))
+                    // A file with no album tag belongs to no album, so the folder's own cover is
+                    // the only artwork there is. A file that carried its own cover keeps it.
+                    .or_else(|| {
+                        if resolved.album.trim().is_empty() {
+                            path.parent()
+                                .and_then(|parent| cache_folder_cover(artwork_dir, parent, folder))
+                        } else {
+                            None
+                        }
+                    });
                 tracks.push(LocalTrack {
                     id: key.clone(),
                     path: key.clone(),
