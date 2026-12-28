@@ -9,6 +9,7 @@ import { TrackList } from "./TrackList";
 import { formatRelease, plural } from "./lib/format";
 import { appendLetterIndex } from "./lib/shelf-index";
 import { sortShelfAlbums } from "./lib/shelf-order";
+import { mixtapeItem } from "./lib/mixtape";
 import { groupAlbumSides } from "./lib/album-sides";
 import type { ShelfSettings } from "./lib/shelf-settings";
 import {
@@ -405,6 +406,26 @@ function ExploreSection({
   );
 }
 
+/** How many pages of playlists one visit reads before it settles for what it already has. */
+const PLAYLIST_SCAN_MAX_PAGES = 40;
+
+/**
+ * Every playlist, page by page. A rack lays out the whole collection at once, so unlike a card
+ * grid it cannot stop at the first page.
+ */
+async function readAllPlaylists(catalog: Catalog, signal: AbortSignal): Promise<Playlist[]> {
+  let collection = emptyCollection<Playlist>();
+  let offset = 0;
+  for (let page = 0; page < PLAYLIST_SCAN_MAX_PAGES; page += 1) {
+    const answer = await catalog.playlists(offset, signal);
+    collection = addPage(collection, answer, offset);
+    if (collection.next === null) break;
+    offset = collection.next;
+  }
+  return collection.items;
+}
+
+/** Playlists stand on the shelf as mixtapes: a paper label, the name and the track count, no cover. */
 function PlaylistShelf({
   catalog,
   onOpen,
@@ -414,32 +435,24 @@ function PlaylistShelf({
   onOpen: (route: Route) => void;
   onPlayContext: (uri: string) => void;
 }) {
-  const loaded = usePagedLoad("library:playlists", (offset, signal) => catalog.playlists(offset, signal));
+  const loaded = useLoad("library:playlists:all", (signal) => readAllPlaylists(catalog, signal));
 
   if (loaded.state === "loading") return <p role="status">Loading your playlists…</p>;
-  if (loaded.state === "error") return <PageError loaded={loaded} />;
-  if (isEmpty(loaded.data)) return <p>No playlists yet.</p>;
-  return (
-    <>
-      <div className="cards">
-        {loaded.data.items.map((playlist: Playlist) => (
-          <Card
-            key={playlist.id}
-            image={playlist.image}
-            title={playlist.name}
-            subtitle={
-              playlist.owner
-                ? `By ${playlist.owner}${playlist.trackCount ? ` · ${plural(playlist.trackCount, "track")}` : ""}`
-                : "Playlist"
-            }
+  if (loaded.state === "error") return <p role="alert">{loaded.message}</p>;
+  if (!loaded.data.length) return <p>No playlists yet.</p>;
 
-            onOpen={() => onOpen({ name: "playlist", id: playlist.id })}
-            onPlay={() => onPlayContext(playlist.uri)}
-          />
-        ))}
-      </div>
-      <PageControls loaded={loaded} label="playlists" />
-    </>
+  const items = loaded.data.map(mixtapeItem);
+  return (
+    <Shelf
+      label="Playlists"
+      items={items}
+      letterRail={false}
+      letterIndex={{}}
+      letterIndexStatus="complete"
+      onPlay={onPlayContext}
+      onOpen={(item) => onOpen({ name: "playlist", id: item.id })}
+      openDeck={() => onOpen({ name: "now" })}
+    />
   );
 }
 

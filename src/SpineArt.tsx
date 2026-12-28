@@ -9,8 +9,17 @@ export function SpineArt({
   title,
   artist,
   intensity = "medium",
-}: { url?: string; title: string; artist: string; intensity?: LabelIntensity }) {
+  face = "art",
+}: {
+  url?: string;
+  title: string;
+  artist: string;
+  intensity?: LabelIntensity;
+  /** A mixtape has no cover, so its face is the label's paper from edge to edge. */
+  face?: "art" | "paper";
+}) {
   const [palette, setPalette] = useState(DEFAULT_PALETTE);
+  const paper = face === "paper";
 
   useEffect(() => {
     const controller = new AbortController();
@@ -24,12 +33,16 @@ export function SpineArt({
   const selectedPalette = useMemo(() => labelPaletteForIntensity(palette, intensity), [palette, intensity]);
   return (
     <>
-      {url
-        ? <img className="tape-art" src={url} alt="" draggable={false} />
-        : <span className="tape-art" style={{ background: selectedPalette.accentDeep }} />}
+      {paper
+        ? null
+        : url
+          ? <img className="tape-art" src={url} alt="" draggable={false} />
+          : <span className="tape-art" style={{ background: selectedPalette.accentDeep }} />}
       <span
-        className="spine-label"
-        style={{ "--spine-bg": selectedPalette.spineSurface, color: selectedPalette.spineInk } as React.CSSProperties}
+        className={paper ? "spine-label is-paper" : "spine-label"}
+        style={paper
+          ? undefined
+          : { "--spine-bg": selectedPalette.spineSurface, color: selectedPalette.spineInk } as React.CSSProperties}
       >
         <span className="spine-title" dir="auto">{title.trim() || "Untitled"}</span>
         <span className="spine-artist" dir="auto">{artist}</span>

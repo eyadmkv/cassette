@@ -163,6 +163,10 @@
 .spine-title { font-size: 13px; font-size: clamp(10px, 12cqi, 13px); line-height: 1.2; text-overflow: ellipsis; font-weight: 800; }
 .spine-artist { font-size: 11px; font-size: clamp(9px, 10cqi, 11px); line-height: 1.2; text-overflow: ellipsis; }
 .spine-side { font-size: 10px; font-size: clamp(8px, 9cqi, 10px); line-height: 1; letter-spacing: .08em; }
+/* A playlist has no cover, so its whole face is the label's paper: card, ink, no art underneath. */
+.tape-face.is-paper { background: linear-gradient(90deg, #cdc5b2, #f6f1e3 9%, #efe9d9 48%, #d6ceba 100%); }
+.spine-label.is-paper { position: absolute; inset: 0; justify-content: center; padding: 10px 9px; background: none; color: #1b1a17; }
+.spine-label.is-paper .spine-side { margin-top: 3px; color: #4a463c; }
 .spine:hover .tape-face { transform: translateY(-4px); --rest-shadow: 0 7px 12px #000a, inset 0 1px 0 #ffffff80; box-shadow: var(--rest-shadow); filter: none; }
 .is-pulled .spine { transform: perspective(700px) translateZ(42px) rotateX(-6deg); transition: transform 200ms cubic-bezier(.2, .7, .3, 1); }
 .is-pulled .spine .tape-face { transform: none; filter: none; --rest-shadow: 0 0 0 2px var(--color-accent), 0 18px 24px #000b; box-shadow: var(--rest-shadow); transition: box-shadow 200ms cubic-bezier(.2, .7, .3, 1); }

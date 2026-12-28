@@ -28,6 +28,10 @@ export type ShelfItem = {
   uri?: string;
   /** How many tracks the item holds, which sets how wide its tape stands. Unknown until loaded. */
   trackCount?: number;
+  /** A playlist has no cover to print on, so its tape wears a paper label instead of art. */
+  face?: "art" | "paper";
+  /** The spine's second line when the item has no artist to name, such as a playlist's track count. */
+  subtitle?: string;
 };
 export type Match = { uri: string; name: string };
 
@@ -52,6 +56,7 @@ export function Shelf({
   labelIntensity = "medium",
   playOnPull = true,
   rememberPosition = true,
+  letterRail = true,
 }: {
   label: string;
   items: ShelfItem[];
@@ -70,6 +75,8 @@ export function Shelf({
   labelIntensity?: LabelIntensity;
   playOnPull?: boolean;
   rememberPosition?: boolean;
+  /** The A-Z rail jumps by letter through albums; a shelf of mixtapes leaves it out. */
+  letterRail?: boolean;
 }) {
   const wall = useRef<HTMLDivElement>(null);
   const measureRef = useRef<() => void>(() => {});
@@ -742,7 +749,7 @@ export function Shelf({
 
   return (
     <div className="shelf" onKeyDown={onKeyDown}>
-      <div
+      {letterRail && <div
         className={`alphabet-dock${alphabetOpen ? " is-open" : ""}`}
         ref={alphabetRoot}
       >
@@ -817,7 +824,7 @@ export function Shelf({
             </div>
           </div>
         )}
-      </div>
+      </div>}
       <div
         className="wall"
         ref={wall}
@@ -884,6 +891,7 @@ export function Shelf({
 
               const out = tape.id === pulled;
               const settled = settleItems && !alphabetOpen;
+              const second = tape.subtitle ?? tape.by;
               return (
                 <div
                   key={`slot-${index}`}
@@ -897,7 +905,7 @@ export function Shelf({
                     disabled={sending !== null}
                     tabIndex={index === Math.min(focus, items.length - 1) ? 0 : -1}
                     aria-pressed={out}
-                    aria-label={tape.by ? `${tape.name}, ${tape.by}` : tape.name}
+                    aria-label={second ? `${tape.name}, ${second}` : tape.name}
                     onFocus={() => saveFocus(index)}
                     onClick={(event) => {
                       if (out && event.detail === 0) send();
@@ -907,8 +915,14 @@ export function Shelf({
                       }
                     }}
                   >
-                    <span className="tape-face">
-                      <SpineArt url={tape.spineImage ?? tape.image} title={tape.name} artist={tape.by} intensity={labelIntensity} />
+                    <span className={`tape-face${tape.face === "paper" ? " is-paper" : ""}`}>
+                      <SpineArt
+                        url={tape.face === "paper" ? undefined : (tape.spineImage ?? tape.image)}
+                        title={tape.name}
+                        artist={second}
+                        intensity={labelIntensity}
+                        face={tape.face}
+                      />
                     </span>
                   </button>
                 </div>
@@ -923,7 +937,7 @@ export function Shelf({
         {item && (
           <>
             <h2 dir="auto">{item.name}</h2>
-            {item.by && <p dir="auto">{item.by}</p>}
+            {(item.subtitle ?? item.by) && <p dir="auto">{item.subtitle ?? item.by}</p>}
             {!item.uri && (
               <p className="fine" dir="auto">
                 {!current

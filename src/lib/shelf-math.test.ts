@@ -21,6 +21,18 @@ describe("restoreFocusIndex", () => {
   });
 });
 
+describe("tapeWidth for albums", () => {
+  // The album shelf's widths come from these numbers, so they are pinned: a change made for
+  // another kind of tape cannot move an album without a test saying so.
+  it("spreads one track to twenty-five across 100 to 122", () => {
+    expect(tapeWidth("album-1", 1)).toBe(100);
+    expect(tapeWidth("album-1", 25)).toBe(122);
+    expect(tapeWidth("album-1", 12)).toBe(110);
+    expect(tapeWidth("album-1", 40)).toBe(122);
+    expect(tapeWidth("album-1", 0)).toBe(tapeWidth("album-1", undefined));
+  });
+});
+
 describe("packRows", () => {
   const ids = Array.from({ length: 200 }, (_, i) => `album-${i}`);
 

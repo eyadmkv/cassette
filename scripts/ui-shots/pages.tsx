@@ -79,6 +79,20 @@ function deck(extra?: React.ReactNode) {
   );
 }
 
+/** Playlists stand on the shelf as mixtapes: paper labels, no cover, sized by track count. */
+const mixtapes: ShelfItem[] = [
+  ["Late night drives", 24], ["Kitchen radio", 12], ["Bilbeis, 1994", 31], ["Slow morning", 8],
+  ["Arabic indie", 46], ["Work in progress", 3], ["Wedding set", 62], ["Old tapes", 18],
+  ["Sunday clean", 9], ["The long way home", 27],
+].map(([name, count], index) => ({
+  id: `playlist-${index}`,
+  name: String(name),
+  by: "",
+  trackCount: Number(count),
+  face: "paper" as const,
+  subtitle: `${count} tracks`,
+}));
+
 const screens: Record<string, () => React.ReactNode> = {
   "now-playing": () => deck(),
   library: () => (
@@ -100,6 +114,29 @@ const screens: Record<string, () => React.ReactNode> = {
           openDeck={() => undefined}
           letterIndex={{}}
           letterIndexStatus="complete"
+        />
+      </section>
+    </Shell>
+  ),
+  playlists: () => (
+    <Shell>
+      <section className="page shelf-page">
+        <h1>Library</h1>
+        <div className="tabs" role="tablist" aria-label="Library section">
+          {(["Playlists", "Albums", "Artists", "Liked"] as const).map((name) => (
+            <button key={name} role="tab" aria-selected={name === "Playlists"} aria-pressed={name === "Playlists"}>
+              {name === "Liked" ? "Liked songs" : name}
+            </button>
+          ))}
+        </div>
+        <Shelf
+          label="Playlists"
+          items={mixtapes}
+          letterRail={false}
+          letterIndex={{}}
+          letterIndexStatus="complete"
+          onPlay={() => undefined}
+          openDeck={() => undefined}
         />
       </section>
     </Shell>
