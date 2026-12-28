@@ -12,6 +12,9 @@ import {
   slotsFor,
 } from "./lib/crate-layout";
 import { SHELF_LETTERS, type LetterIndexState } from "./lib/shelf-index";
+import type { Palette } from "./lib/palette";
+import { RAIL_WIDTH } from "./lib/crate-layout";
+import { sampleCoverPalette } from "./lib/spine-art";
 import "./crate.css";
 
 export type CrateProps = {
@@ -44,6 +47,9 @@ export function Crate({ crate, deckHeight, letterIndexStatus = "complete", onPul
   }, [crate.items]);
 
   const [front, setFront] = useState(() => clampFront(run, initialFront));
+  // One printed colour per spine, taken from the record's own cover, so a spine is a strip of
+  // ink rather than a photograph with a filter over it.
+  const [palettes, setPalettes] = useState<Map<string, Palette>>(() => new Map());
   const box = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const [cavity, setCavity] = useState(0);
@@ -72,7 +78,8 @@ export function Crate({ crate, deckHeight, letterIndexStatus = "complete", onPul
   useEffect(() => {
     const element = box.current;
     if (!element) return;
-    const read = () => setCavity(element.clientWidth);
+    // The rail is mounted on the crate's right wall, so the records stop short of it.
+    const read = () => setCavity(Math.max(0, element.clientWidth - RAIL_WIDTH));
     read();
     const observer = new ResizeObserver(read);
     observer.observe(element);
@@ -84,6 +91,27 @@ export function Crate({ crate, deckHeight, letterIndexStatus = "complete", onPul
   const entries = runFor(run, front, slots, sleeve);
   const frontItem = entries[0]?.item;
   const match = frontLetter(run, front);
+
+  const spineKeys = entries.filter((entry) => entry.item.kind === "artist").map((entry) => entry.item.key).join("|");
+  useEffect(() => {
+    const controller = new AbortController();
+    const pending = spineKeys.split("|").filter((key) => key && !palettes.has(key));
+    if (!pending.length) return () => controller.abort();
+    void Promise.all(pending.map(async (key) => {
+      const next = await sampleCoverPalette(art.get(key), controller.signal);
+      return next ? ([key, next] as const) : null;
+    })).then((pairs) => {
+      if (controller.signal.aborted) return;
+      setPalettes((current) => {
+        const merged = new Map(current);
+        for (const pair of pairs) if (pair) merged.set(pair[0], pair[1]);
+        return merged;
+      });
+    });
+    return () => controller.abort();
+    // palettes is read only to skip work already done; the keys decide when to run.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [art, spineKeys]);
 
   const flipTo = useCallback((index: number) => setFront(clampFront(run, index)), [run]);
 
@@ -138,9 +166,8 @@ export function Crate({ crate, deckHeight, letterIndexStatus = "complete", onPul
           const artist = entry.item.kind === "artist" ? entry.item : null;
           const isLetter = divider !== null;
           const label = divider ? divider.letter : (artist?.artist ?? "");
-          // Every spine carries the first cover of the artist it stands for: a crate of blank
-          // white paper reads as a box of empty sleeves.
-          const image = isLetter ? undefined : art.get(entry.item.key);
+          const image = entry.front && !isLetter ? art.get(entry.item.key) : undefined;
+          const palette = isLetter ? undefined : palettes.get(entry.item.key);
           return (
             <div
               key={entry.item.key}
@@ -149,13 +176,20 @@ export function Crate({ crate, deckHeight, letterIndexStatus = "complete", onPul
               aria-selected={entry.front}
               aria-label={divider ? `${divider.letter} divider` : `${label}, ${artist?.records ?? 0} records`}
               className={`crate-slot${entry.front ? " is-front" : ""}${isLetter ? " is-divider" : ""}`}
-              style={{ left: entry.x, width: entry.width, zIndex: isLetter ? 1.2 : 1 }}
+              style={{
+                left: entry.x,
+                width: entry.width,
+                zIndex: isLetter ? 1.2 : 1,
+                ...(palette && !entry.front
+                  ? { "--spine-ink": palette.spineSurface } as React.CSSProperties
+                  : null),
+              }}
             >
               {image ? <img className="crate-art" src={image} alt="" draggable={false} /> : null}
               {divider ? (
                 <span className="crate-letter">{divider.letter}</span>
               ) : (
-                <span className="crate-name">{label}</span>
+                <span className="crate-name" style={label.length > 15 ? { fontSize: 9.5 } : undefined}>{label}</span>
               )}
             </div>
           );

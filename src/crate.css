@@ -8,7 +8,6 @@
   /* The box closes: the sleeve, the top wall, the air above the records and the front lip. */
   height: calc(var(--sleeve) + 52px);
   min-height: 0;
-  padding-inline-end: 44px; /* the rail's gutter, reserved at its open width */
 }
 
 .crate-box {
@@ -49,14 +48,13 @@
 /* The one record showing its art. */
 .crate-slot.is-front { border: 1px solid var(--color-border); }
 
-/* A spine carries its record's cover, softened so it reads as printed card rather than a
-   photograph cut to 56px, and darkened so the name on it stays legible. */
-.crate-slot:not(.is-front) .crate-art {
-  filter: blur(5px) brightness(0.88) saturate(1.45);
-  transform: scale(1.25);
+/* A spine is one printed ink taken from its record's cover, laid on deep enough that the name
+   printed on it always reads, the way a spine is printed on card rather than on a photograph. */
+.crate-slot:not(.is-front) {
+  background: color-mix(in oklab, var(--spine-ink, var(--color-surface)) 74%, #14110f);
 }
 
-.crate-slot:not(.is-front) .crate-name { color: #ffffff; text-shadow: 0 1px 2px #000000cc; }
+.crate-slot:not(.is-front) .crate-name { color: #f4efe7; }
 
 .crate-art {
   position: absolute;
@@ -74,13 +72,13 @@
   bottom: 8px;
   writing-mode: vertical-rl;
   rotate: 180deg;
-  max-height: calc(100% - 24px);
+  max-height: calc(100% - 20px);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   color: var(--color-ink);
 }
 
@@ -130,9 +128,14 @@
 /* The rail: an absolute overlay in the reserved gutter, so opening it moves nothing. */
 .crate-rail {
   position: absolute;
-  inset-inline-end: 4px;
-  inset-block: 12px;
-  width: 28px;
+  inset-inline-end: 12px;
+  inset-block: 24px 36px;
+  width: 30px;
+  padding: 6px 0;
+  border-radius: 2px;
+  /* An index strip mounted on the crate's own right wall, where a finger would run down it. */
+  background: color-mix(in oklab, var(--color-wood) 92%, transparent);
+  box-shadow: inset 0 1px 0 var(--color-wood-edge);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -152,7 +155,10 @@
   color: var(--color-text-secondary);
 }
 
-.crate-letter-key.is-match { color: var(--color-ink); box-shadow: inset 2px 0 0 var(--color-accent); }
+.crate-letter-key { color: #efe4d6; }
+.crate-letter-key.is-match { color: #ffffff; box-shadow: inset 2px 0 0 var(--color-accent); }
 .crate-letter-key.is-partial { color: var(--color-text-secondary); }
 .crate-letter-key.is-unknown { color: color-mix(in oklab, var(--color-text-secondary) 55%, transparent); }
-.crate-letter-key.is-empty { color: color-mix(in oklab, var(--color-text-secondary) 35%, transparent); cursor: default; }
+.crate-letter-key.is-empty { color: color-mix(in oklab, #efe4d6 45%, transparent); cursor: default; }
+.crate-letter-key.is-unknown { color: color-mix(in oklab, #efe4d6 70%, transparent); }
+.crate-letter-key.is-partial { color: #efe4d6; }

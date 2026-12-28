@@ -12,6 +12,8 @@ export const SLEEVE_MAX = 560;
 /** The visible width of every record standing behind the front one, and of a divider tab. */
 export const STRIP = 56;
 export const CRATE_WALL = 12;
+/** The index strip mounted on the crate's right wall, which the records stop short of. */
+export const RAIL_WIDTH = 42;
 /** The air under the box, so the crate stands on the deck instead of filling it edge to edge. */
 export const CRATE_FLOOR_AIR = 20;
 export const CRATE_LIP = 24;
