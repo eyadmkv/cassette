@@ -4,6 +4,7 @@ import { DEFAULT_RETRY_AFTER_S, SpotifyApiError } from "./spotify/api";
 import type { Catalog } from "./spotify/catalog";
 import type { Album } from "./spotify/types";
 import { appendLetterIndex, type LetterIndex } from "./shelf-index";
+import { pageFailure } from "./page-failure";
 
 export const SAVED_ALBUM_SCAN_PAGE_DELAY_MS = 450;
 
@@ -16,6 +17,8 @@ export type SavedAlbumIndexSnapshot = {
   index: LetterIndex;
   status: ScanStatus;
   message?: string;
+  /** The scan stopped because of the connection, which has its own screen state. */
+  connection: boolean;
   scannedPages: number;
 };
 
@@ -39,6 +42,7 @@ export function createSavedAlbumIndexScan(
     index: {},
     status: "loading",
     scannedPages: 0,
+    connection: false,
   };
   const listeners = new Set<() => void>();
   let running = false;
@@ -78,6 +82,7 @@ export function createSavedAlbumIndexScan(
           publish({
             ...snapshot,
             status: "partial",
+            connection: pageFailure(error).connection,
             message:
               error instanceof SpotifyApiError && error.kind === "rate-limit"
                 ? "Spotify is still rate-limiting this scan. The index is partial; resume it later."
@@ -113,6 +118,7 @@ export function createSavedAlbumIndexScan(
               : undefined;
 
         publish({
+          connection: false,
           items: collection.items,
           total,
           next,

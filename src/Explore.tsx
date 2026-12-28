@@ -3,6 +3,7 @@ import type { Catalog } from "./lib/spotify/catalog";
 import { Artwork } from "./Artwork";
 import type { Track } from "./lib/playback";
 import { explain, type Notice } from "./lib/explore-notice";
+import { ConnectionNotice } from "./ConnectionNotice";
 import { formatTime } from "./lib/format";
 import spotifyLogo from "./assets/spotify-full-logo-black.png";
 import "./explore.css";
@@ -82,7 +83,10 @@ function Section({
     <section className="explore-set" aria-label={title}>
       <h2>{title}</h2>
       {state.phase === "loading" && <p role="status">Loading your {what}…</p>}
-      {state.phase === "failed" && (
+      {state.phase === "failed" && state.notice.connection && (
+        <ConnectionNotice message={state.notice.message} onOpenSettings={onOpenSettings} />
+      )}
+      {state.phase === "failed" && !state.notice.connection && (
         <div role="alert">
           <p>{state.notice.message}</p>
           {state.notice.settings && (

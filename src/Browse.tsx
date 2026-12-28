@@ -6,6 +6,8 @@ import { useSavedAlbumIndex } from "./lib/saved-album-index";
 import { Artwork } from "./Artwork";
 import type { Route } from "./App";
 import { Shelf, type ShelfItem } from "./Shelf";
+import { ConnectionNotice } from "./ConnectionNotice";
+import { pageFailure } from "./lib/page-failure";
 import { Crate } from "./Crate";
 import { buildCrate, type CrateOrder } from "./lib/crate";
 import { crateRun } from "./lib/crate-layout";
@@ -76,6 +78,8 @@ type PagedLoad<T extends { id: string }, C extends Cursor = number> = {
   data: CollectionState<T, C>;
   loadingMore: boolean;
   message?: string;
+  /** The load failed because of the connection, which has its own screen state. */
+  connection: boolean;
   loadMore: () => Promise<void>;
   retry: () => void;
 };
@@ -93,6 +97,7 @@ function usePagedLoad<T extends { id: string }, C extends Cursor = number>(
     state: "loading",
     data: emptyCollection<T, C>(),
     loadingMore: false,
+    connection: false,
   };
   const [result, setResult] = useState<Result>(initial);
   const [retryRevision, setRetryRevision] = useState(0);
@@ -117,6 +122,7 @@ function usePagedLoad<T extends { id: string }, C extends Cursor = number>(
       state: "loading",
       data: emptyCollection<T, C>(),
       loadingMore: false,
+      connection: false,
     };
     resultRef.current = loading;
     setResult(loading);
@@ -130,6 +136,7 @@ function usePagedLoad<T extends { id: string }, C extends Cursor = number>(
         data: emptyCollection<T, C>(),
         loadingMore: false,
         message: COLLECTION_TIMEOUT_MESSAGE,
+        connection: false,
       });
     }, COLLECTION_TIMEOUT_MS);
 
@@ -143,6 +150,7 @@ function usePagedLoad<T extends { id: string }, C extends Cursor = number>(
           state: "ready",
           data: addPage(emptyCollection<T, C>(), page, undefined, { keepRepeats }),
           loadingMore: false,
+          connection: false,
         });
       },
       (error: unknown) => {
@@ -153,8 +161,7 @@ function usePagedLoad<T extends { id: string }, C extends Cursor = number>(
           state: "error",
           data: emptyCollection<T, C>(),
           loadingMore: false,
-          message: error instanceof Error ? error.message : "Could not load this collection.",
-
+          ...pageFailure(error),
         });
       },
     );
@@ -201,6 +208,7 @@ function usePagedLoad<T extends { id: string }, C extends Cursor = number>(
         data: addPage(latest.data, page, cursor, { keepRepeats }),
         loadingMore: false,
         message: undefined,
+        connection: false,
       });
     } catch (error) {
       if (
@@ -215,7 +223,7 @@ function usePagedLoad<T extends { id: string }, C extends Cursor = number>(
       commit({
         ...latest,
         loadingMore: false,
-        message: error instanceof Error ? error.message : "Could not load more items.",
+        ...pageFailure(error, "Could not load more items."),
       });
     } finally {
       if (request === generation.current) requestActive.current = false;
@@ -232,6 +240,7 @@ function usePagedLoad<T extends { id: string }, C extends Cursor = number>(
       state: "loading",
       data: emptyCollection<T, C>(),
       loadingMore: false,
+      connection: false,
       loadMore,
       retry,
     };
@@ -239,8 +248,17 @@ function usePagedLoad<T extends { id: string }, C extends Cursor = number>(
   return { ...result, loadMore, retry };
 }
 
-function PageError<T extends { id: string }, C extends Cursor>({ loaded }: { loaded: PagedLoad<T, C> }) {
-
+function PageError<T extends { id: string }, C extends Cursor>({
+  loaded,
+  onOpenSettings,
+}: {
+  loaded: PagedLoad<T, C>;
+  onOpenSettings?: () => void;
+}) {
+  // A lapsed or revoked token is not "something went wrong": the screen has one thing to offer.
+  if (loaded.connection && onOpenSettings) {
+    return <ConnectionNotice message={loaded.message} onOpenSettings={onOpenSettings} />;
+  }
   return (
     <div className="muted">
       <p role="alert">{loaded.message ?? "Could not load this collection."}</p>
@@ -407,7 +425,7 @@ export function Browse({
 
       {tab === "Artists" && <ArtistCrate catalog={catalog} onOpen={onOpen} />}
       {tab === "Liked" && (
-        <LikedTracks catalog={catalog} currentUri={currentUri} onPlayTracks={onPlayTracks} onQueue={onQueue} />
+        <LikedTracks catalog={catalog} currentUri={currentUri} onOpen={onOpen} onPlayTracks={onPlayTracks} onQueue={onQueue} />
       )}
     </section>
   );
@@ -521,6 +539,9 @@ function AlbumShelf({
   if (index.status === "loading" && !index.items.length) return <p role="status">Loading your albums…</p>;
   if (!index.items.length && index.status === "complete") return <p>No saved albums yet.</p>;
   if (!index.items.length && index.status === "partial") {
+    if (index.connection) {
+      return <ConnectionNotice message={index.message} onOpenSettings={() => onOpen({ name: "settings" })} />;
+    }
     return (
       <div className="muted">
         <p role="alert">{index.message ?? "The saved-album index is partial."}</p>
@@ -726,11 +747,13 @@ function LikedTracks({
   catalog,
 
   currentUri,
+  onOpen,
   onPlayTracks,
   onQueue,
 }: {
   catalog: Catalog;
   currentUri?: string;
+  onOpen: (route: Route) => void;
   onPlayTracks: (uris: string[], startUri?: string) => void;
   onQueue: (uri: string) => void;
 }) {
@@ -751,7 +774,7 @@ function LikedTracks({
     };
   }, []);
   if (loaded.state === "loading") return <p role="status">Loading your saved songs…</p>;
-  if (loaded.state === "error") return <PageError loaded={loaded} />;
+  if (loaded.state === "error") return <PageError loaded={loaded} onOpenSettings={() => onOpen({ name: "settings" })} />;
   const songs = loaded.data.items;
   return (
     <>
@@ -1117,7 +1140,7 @@ function ArtistView({ id, catalog, canGoBack, onBack, onOpen, onPlayContext, onU
   );
 }
 
-function PlaylistView({ id, catalog, currentUri, canGoBack, onBack, onPlayTracks, onPlayContext, onQueue, onUnavailable }: DetailProps & { id: string }) {
+function PlaylistView({ id, catalog, currentUri, canGoBack, onBack, onOpen, onPlayTracks, onPlayContext, onQueue, onUnavailable }: DetailProps & { id: string }) {
   const playlist = useLoad(`playlist:${id}`, (signal) => catalog.playlist(id, signal));
   const tracks = usePagedLoad(
     `playlist-tracks:${id}`,
@@ -1134,7 +1157,13 @@ function PlaylistView({ id, catalog, currentUri, canGoBack, onBack, onPlayTracks
     return <Stranded canGoBack={canGoBack} onBack={onBack}><p role="status">Loading the playlist…</p></Stranded>;
   }
   if (playlist.state === "error") return <Stranded canGoBack={canGoBack} onBack={onBack}><p role="alert">{playlist.message}</p></Stranded>;
-  if (tracks.state === "error") return <Stranded canGoBack={canGoBack} onBack={onBack}><PageError loaded={tracks} /></Stranded>;
+  if (tracks.state === "error") {
+    return (
+      <Stranded canGoBack={canGoBack} onBack={onBack}>
+        <PageError loaded={tracks} onOpenSettings={() => onOpen({ name: "settings" })} />
+      </Stranded>
+    );
+  }
   const data = playlist.data;
   if (!data) return <Stranded canGoBack={canGoBack} onBack={onBack}><p>That playlist is not available.</p></Stranded>;
   const shuffle = () => {

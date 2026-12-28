@@ -1,0 +1,5 @@
+/* A screen-level notice for a Spotify refusal caused by the connection. One heading, one
+   sentence, one key: the panel itself stays in Settings. */
+.connection-notice { max-width: 62ch; margin: 8px 0 16px; }
+.connection-notice-heading { margin: 0 0 4px; font-size: 15px; font-weight: 700; }
+.connection-notice-detail { margin: 0 0 10px; }
