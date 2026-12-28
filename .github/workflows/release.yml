@@ -39,9 +39,23 @@ jobs:
           echo "source_tree=$tree" >> "$GITHUB_OUTPUT"
           echo "Recorded tagged source $commit (tree $tree)."
 
+  version:
+    name: Check the version against its commits
+    needs: verify
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # A version should track the app, not the paperwork: a tag whose commits are all
+      # documentation, or that does not match what its commits ask for, fails here.
+      - name: Refuse a tag its commits do not make
+        run: node scripts/next-version.mjs --check --tag "$GITHUB_REF_NAME"
+
   build:
     name: Build tag-only Windows installers
-    needs: verify
+    needs: [verify, version]
     if: inputs.artifact_run_id == '' || inputs.artifact_run_id == null
     runs-on: windows-latest
     steps:

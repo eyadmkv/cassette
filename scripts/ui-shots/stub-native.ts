@@ -1,0 +1,111 @@
+/**
+ * The Tauri bridge, answered in the browser. Everything the screens read comes from here so a
+ * screenshot can be taken without a window, and nothing else about the app is replaced.
+ */
+
+export type LyricsProvider = "LRCLIB" | "lrc.red" | "BiniLyrics" | "LyricsPlus" | "Unison" | "BetterLyrics" | "BetterLyrics Portato";
+
+export type LyricsProviderResult = {
+  source: string;
+  sourceHref: string;
+  format: string;
+  lyrics: string;
+  title?: string | null;
+  artist?: string | null;
+  durationSeconds?: number | null;
+  isrc?: string | null;
+  submitterName?: string | null;
+  submitterHref?: string | null;
+  videoId?: string | null;
+};
+
+/** Which answer the lyrics fetch gives: a timed lyric, nothing, or a failure. */
+let lyricsMode: "synced" | "none" | "error" = "synced";
+export function setLyricsMode(mode: "synced" | "none" | "error") {
+  lyricsMode = mode;
+}
+
+const SYNCED = [
+  "[00:00.00]I woke up in a house that was not mine",
+  "[00:04.00]Counting all the doors along the hallway",
+  "[00:08.00]Every window open to the rain",
+  "[00:12.00]And nobody here to tell me it is fine",
+  "[00:16.00]So I keep the engine running in the drive",
+  "[00:20.00]Listening to the radio go quiet",
+  "[00:24.00]There is a version of me that never left",
+  "[00:28.00]Standing in the kitchen with the lights on",
+].join("\n");
+
+export async function fetchLyricsProvider(): Promise<LyricsProviderResult | null> {
+  if (lyricsMode === "error") throw new Error("provider unreachable");
+  if (lyricsMode === "none") return null;
+  return {
+    source: "LRCLIB",
+    sourceHref: "https://lrclib.net/",
+    format: "lrc",
+    lyrics: SYNCED,
+    title: "Probe track",
+    artist: "Probe artist",
+    durationSeconds: 240,
+    isrc: null,
+  };
+}
+
+// Playback: a snapshot that says the player is ready and playing a track.
+const track = {
+  id: "spotify:track:probe",
+  title: "Probe track",
+  artist: "Probe artist",
+  album: "Probe album",
+  albumId: "spotify:album:probe",
+  durationMs: 240_000,
+};
+
+export const soloistState = {
+  connection: "ready",
+  endpointValidated: true,
+  playing: true,
+  track,
+  positionMs: 42_000,
+  positionTimestampMs: Date.now(),
+  positionSpeed: 1,
+  durationMs: 240_000,
+  volume: 0.7,
+  shuffle: false,
+  repeat: "off",
+  activeDevice: { id: "probe", name: "Cassette", isActive: true },
+};
+
+export async function soloistGetState() {
+  return soloistState;
+}
+export async function soloistStart() {
+  return soloistState;
+}
+export async function soloistStop() {
+  return soloistState;
+}
+export async function soloistSend() {
+  return soloistState;
+}
+export async function onSoloistState() {
+  return () => undefined;
+}
+export async function probeTarget() {
+  return null;
+}
+export async function probeResult() {
+  return undefined;
+}
+export async function openExternal() {
+  return undefined;
+}
+export async function setDiscordPresence() {
+  return undefined;
+}
+export async function clearDiscordPresence() {
+  return undefined;
+}
+export async function isTauri() {
+  return false;
+}
