@@ -68,6 +68,7 @@ export function Cassette({
   const artist = track?.artist ?? "Blank tape";
   // The last cover stays underneath while the new one fades in over it: no dip to paper.
   const covers = [...new Set([previous?.artworkUrl, track?.artworkUrl])];
+  const hasCover = covers.some(Boolean);
   const sides = previous && previous.id !== track?.id ? [previous, track] : [track];
   return (
     <svg className={playing ? "cassette playing" : "cassette"} viewBox="0 0 600 382" role="img" aria-label={`Cassette label: ${title}, ${artist}`}>
@@ -91,7 +92,9 @@ export function Cassette({
 
       <rect x="34" y="28" width="532" height="250" rx="8" fill="#f7f8f8" />
 
-      <g clipPath="url(#cover)">
+      {/* No cover means no cover window at all: an empty square reads as a broken image,
+          and a tape whose label has no picture on it is a different thing from a hole. */}
+      <g clipPath="url(#cover)" style={{ display: hasCover ? undefined : "none" }}>
 
         <rect x={COVER.x} y={COVER.y} width={COVER.size} height={COVER.size} fill="#d3d7da" />
         {covers.map((url) =>
@@ -109,22 +112,23 @@ export function Cassette({
           ) : null,
         )}
       </g>
-      <rect
-        x={COVER.x}
-        y={COVER.y}
-
-        width={COVER.size}
-        height={COVER.size}
-        rx="3"
-        fill="none"
-        stroke="#0e1012"
-        strokeOpacity=".35"
-      />
+      {hasCover && (
+        <rect
+          x={COVER.x}
+          y={COVER.y}
+          width={COVER.size}
+          height={COVER.size}
+          rx="3"
+          fill="none"
+          stroke="#0e1012"
+          strokeOpacity=".35"
+        />
+      )}
 
       <text className="deck-print" x={COLUMN} y="52">A</text>
       <text className="deck-print" x="538" y="52" textAnchor="end">C-90 · TYPE I</text>
 
-      <foreignObject x={COLUMN} y="58" width="344" height="113">
+      <foreignObject x={hasCover ? COLUMN : 52} y="58" width={hasCover ? 344 : 500} height="113">
         <div className="label-stack">
           {sides.map((side, index) => {
             const name = side?.title ?? "Nothing playing";
