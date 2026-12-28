@@ -213,7 +213,36 @@ const crateCatalog = {
   savedAlbums: () => Promise.resolve({ items: crateAlbums, next: null }),
 } as unknown as Catalog;
 
+/** A catalog that answers one artist page: the artist, and that artist's records. */
+const artistCatalog = {
+  artist: () => Promise.resolve({
+    id: "artist-0",
+    uri: "spotify:artist:artist-0",
+    name: "Aphex Twin",
+    image: coverFor(0),
+    genres: ["idm"],
+    popularity: 70,
+  }),
+  artistAlbums: () => Promise.resolve({ items: crateAlbums.filter((album) => album.artists === "Aphex Twin"), next: null }),
+} as unknown as Catalog;
+
 const screens: Record<string, () => React.ReactNode> = {
+  // The artist page: the hero, then the artist's records in the tray.
+  "artist-page": () => (
+    <Shell>
+      <Browse
+        route={{ name: "artist", id: "artist-0" }}
+        catalog={artistCatalog}
+        canGoBack
+        onBack={() => undefined}
+        onOpen={() => undefined}
+        onPlayTracks={() => undefined}
+        onPlayContext={() => undefined}
+        onQueue={() => undefined}
+        shelfSettings={DEFAULT_SHELF_SETTINGS}
+      />
+    </Shell>
+  ),
   // The Artists tab of the real Library page, with the real crate in it.
   "library-artists": () => (
     <Shell>

@@ -7,6 +7,7 @@ import type { Route } from "./App";
 import { Shelf, type ShelfItem } from "./Shelf";
 import { Crate } from "./Crate";
 import { buildCrate } from "./lib/crate";
+import { crateRun } from "./lib/crate-layout";
 import { TopTape } from "./TopTape";
 
 /** The four sections of the library, in the order the tabs are read. */
@@ -290,7 +291,7 @@ function PageControls<T extends { id: string }, C extends Cursor>({
 
 const isEmpty = (data: { items: unknown[]; next: Cursor | null }) => !data.items.length && data.next === null;
 
-function Card({
+export function Card({
   image,
   title,
   subtitle,
@@ -577,11 +578,19 @@ function ArtistCrate({ catalog, onOpen }: { catalog: Catalog; onOpen: (route: Ro
   const loaded = usePagedLoad("library:artist-crate", (offset, signal) => catalog.savedAlbums(offset, signal));
   if (loaded.state === "loading") return <p role="status">Loading your records…</p>;
   if (loaded.state === "error") return <PageError loaded={loaded} />;
+  const crate = buildCrate(loaded.data.items);
+  const run = crateRun(crate);
   return (
     <>
       <Crate
-        crate={buildCrate(loaded.data.items)}
-        onPull={(album) => onOpen({ name: "album", id: album.id })}
+        crate={crate}
+        onPull={(album, index) => {
+          // A record pulled out of the crate opens the artist it is filed under: the artist page
+          // is where that artist's records stand in a tray.
+          const item = run[index];
+          if (item?.kind === "artist" && item.artistId) onOpen({ name: "artist", id: item.artistId });
+          else onOpen({ name: "album", id: album.id });
+        }}
       />
       {loaded.data.next ? <PageControls loaded={loaded} label="records" /> : null}
     </>
@@ -805,59 +814,90 @@ function AlbumView({
   );
 }
 
-function ArtistView({ id, catalog, currentUri, canGoBack, onBack, onOpen, onPlayContext, onUnavailable }: DetailProps & { id: string }) {
+function ArtistView({ id, catalog, canGoBack, onBack, onOpen, onPlayContext, onUnavailable }: DetailProps & { id: string }) {
   const artist = useLoad(`artist:${id}`, (signal) => catalog.artist(id, signal));
   const albums = usePagedLoad(`artist-albums:${id}`, (offset, signal) => catalog.artistAlbums(id, offset, signal));
   const artistMissing = artist.state === "ready" && artist.data === null;
   useEffect(() => {
     if (artistMissing) onUnavailable?.();
   }, [artistMissing, onUnavailable]);
+
+  // The band is the same height in every state, so Back never moves.
   if (artist.state === "loading" || albums.state === "loading") {
-    return <Stranded canGoBack={canGoBack} onBack={onBack}><p role="status">Loading the artist…</p></Stranded>;
+    return (
+      <section className="page detail artist-page">
+        <Header canGoBack={canGoBack} onBack={onBack} label="Artists" />
+        <div className="artist-hero" aria-busy="true">
+          <div className="skeleton artist-sleeve" />
+          <div className="artist-hero-text">
+            <div className="skeleton skeleton-bar" style={{ width: 200, height: 24 }} />
+            <div className="skeleton skeleton-bar" style={{ width: 140, height: 16 }} />
+          </div>
+        </div>
+        <p className="tray-label">Records</p>
+        <div className="artist-tray" role="status">Loading the artist…</div>
+      </section>
+    );
   }
-  if (artist.state === "error") return <Stranded canGoBack={canGoBack} onBack={onBack}><p role="alert">{artist.message}</p></Stranded>;
-  if (albums.state === "error") return <Stranded canGoBack={canGoBack} onBack={onBack}><PageError loaded={albums} /></Stranded>;
+  if (artist.state === "error") {
+    return (
+      <section className="page detail artist-page">
+        <Header canGoBack={canGoBack} onBack={onBack} label="Artists" />
+        <div className="detail-card">
+          <p role="alert">Couldn't open this artist</p>
+          <p className="muted">{artist.message}</p>
+          <button className="key" onClick={() => onOpen({ name: "library" })}>Back to artists</button>
+        </div>
+      </section>
+    );
+  }
 
   const data = artist.data;
-  if (!data) return <Stranded canGoBack={canGoBack} onBack={onBack}><p>That artist is not available.</p></Stranded>;
+  if (!data) {
+    return (
+      <section className="page detail artist-page">
+        <Header canGoBack={canGoBack} onBack={onBack} label="Artists" />
+        <div className="detail-card">
+          <p>This artist isn't in the crate</p>
+          <button className="key" onClick={() => onOpen({ name: "library" })}>Back to artists</button>
+        </div>
+      </section>
+    );
+  }
+
+  const records = albums.data.items;
   return (
-    <section className="page detail">
-      <Header canGoBack={canGoBack} onBack={onBack} />
-      <div className="detail-grid">
-        <aside>
-          {data.image && <img src={data.image} alt="" />}
+    <section className="page detail artist-page">
+      <Header canGoBack={canGoBack} onBack={onBack} label="Artists" />
+      <div className="artist-hero">
+        {data.image ? <img className="artist-sleeve" src={data.image} alt="" /> : <div className="artist-sleeve is-empty" />}
+        <div className="artist-hero-text">
           <h2 dir="auto">{data.name}</h2>
-          <p className="muted">
-            {data.genres.length ? data.genres.slice(0, 3).join(", ") : "Artist"}
-            {typeof data.popularity === "number" ? ` · popularity ${data.popularity}` : ""}
-          </p>
-          <button className="key primary" onClick={() => onPlayContext(data.uri)}>
-            Play artist
-          </button>
-
-        </aside>
-        <div>
-          <h2>Albums and singles</h2>
-          {isEmpty(albums.data) && <p>Nothing to show here.</p>}
-          <div className="cards">
-            {albums.data.items.map((album) => (
-              <Card
-                key={album.id}
-                image={album.image}
-                title={album.name}
-                subtitle={[album.albumType, formatRelease(album.releaseDate, album.releasePrecision)]
-                  .filter(Boolean)
-                  .join(" · ")}
-                onOpen={() => onOpen({ name: "album", id: album.id })}
-                onPlay={() => onPlayContext(album.uri)}
-              />
-
-            ))}
-          </div>
-          <PageControls loaded={albums} label="albums and singles" />
-          {currentUri && <p className="sr-only">A track from this artist may be playing.</p>}
+          <p className="muted">{plural(records.length, "record")}</p>
+          <button className="key primary" onClick={() => onPlayContext(data.uri)}>Play</button>
         </div>
       </div>
+      <p className="tray-label">Records</p>
+      <div className="artist-tray">
+        {isEmpty(albums.data) ? <p className="muted">Nothing filed under this artist yet.</p> : null}
+        {records.map((album) => (
+          <button
+            key={album.id}
+            type="button"
+            className="tray-record"
+            onClick={() => onOpen({ name: "album", id: album.id })}
+          >
+            {album.image ? <img src={album.image} alt="" draggable={false} /> : <span className="tray-record-art is-empty" />}
+            <span className="tray-title" dir="auto">{album.name}</span>
+            <span className="tray-year">{formatRelease(album.releaseDate, album.releasePrecision) ?? ""}</span>
+          </button>
+        ))}
+      </div>
+      {albums.data.next ? (
+        <button className="key" onClick={() => void albums.loadMore()} disabled={albums.loadingMore}>
+          {albums.loadingMore ? "Loading…" : "More records"}
+        </button>
+      ) : null}
     </section>
   );
 }
@@ -939,12 +979,13 @@ function Stranded({ canGoBack, onBack, children }: { canGoBack: boolean; onBack:
   );
 }
 
-function Header({ canGoBack, onBack }: { canGoBack: boolean; onBack: () => void }) {
+function Header({ canGoBack, onBack, label }: { canGoBack: boolean; onBack: () => void; label?: string }) {
   return (
     <div className="detail-head">
       <button className="key small" onClick={onBack} disabled={!canGoBack}>
         Back
       </button>
+      {label ? <span className="detail-head-label">{label}</span> : null}
     </div>
   );
 }

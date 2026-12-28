@@ -398,3 +398,32 @@ nav button:active, nav button[aria-current] { transform: translateY(3px); --rest
 @media (min-width: 900px) {
   .shell > header { box-sizing: border-box; height: 56px; flex: none; flex-wrap: nowrap; align-items: center; padding-block: 0 10px; }
 }
+
+/* ---- The artist page: a hero, then the artist's records standing in a shallow tray. ---- */
+.detail-head { display: flex; align-items: center; gap: 12px; height: 56px; margin-bottom: 0; }
+.detail-head-label { font-size: 13px; line-height: 18px; color: var(--color-text-secondary); }
+.artist-page { display: flex; flex-direction: column; min-height: 0; padding-top: 0; }
+.artist-hero { display: flex; gap: 24px; align-items: center; height: 300px; }
+.artist-sleeve { flex: none; width: 240px; height: 240px; object-fit: cover; border-radius: 4px; background: var(--color-surface); box-shadow: 0 12px 24px #00000033; }
+.artist-hero-text { min-width: 0; }
+.artist-hero-text h2 { margin: 0; font-size: 32px; line-height: 38px; font-weight: 700; }
+.artist-hero-text p { margin: 8px 0 0; font-size: 13px; line-height: 18px; }
+.artist-hero-text .key { margin-top: 16px; height: 36px; }
+.tray-label { margin: 24px 0 8px; font-size: 12px; line-height: 16px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-text-secondary); }
+.artist-tray { display: flex; gap: 20px; align-items: flex-end; height: 294px; overflow-x: auto; overflow-y: hidden; padding: 8px 0 12px; }
+.tray-record { flex: none; width: 240px; display: flex; flex-direction: column; gap: 6px; padding: 0; border: 0; background: none; text-align: left; }
+.tray-record img, .tray-record-art { display: block; width: 240px; height: 240px; object-fit: cover; border-radius: 3px; background: var(--color-surface); box-shadow: 0 8px 18px #00000026; transition: transform var(--motion-fast) ease-out; }
+.tray-record:hover img, .tray-record:focus-visible img { transform: translateY(-6px); }
+.tray-title { font-size: 13px; line-height: 18px; font-weight: 600; color: var(--color-ink); }
+.tray-year { font-size: 12px; line-height: 16px; color: var(--color-text-secondary); }
+.detail-card { max-width: 480px; margin-top: 24px; }
+.skeleton { background: color-mix(in oklab, var(--color-border) 55%, var(--color-surface)); border-radius: 3px; animation: skeleton-pulse 1.6s ease-in-out infinite; }
+.skeleton-bar { height: 16px; }
+@keyframes skeleton-pulse { 50% { opacity: 0.55; } }
+@media (max-width: 1000px) {
+  .artist-hero { height: 240px; }
+  .artist-tray { height: 220px; }
+  .artist-sleeve, .tray-record, .tray-record img, .tray-record-art { width: 200px; }
+  .artist-sleeve, .tray-record img, .tray-record-art { height: 200px; }
+  .artist-hero-text h2 { font-size: 24px; line-height: 30px; }
+}
