@@ -21,6 +21,8 @@ export function TopTape({
   total,
   progress,
   spinning,
+  shell = LIKED_SHELL,
+  shellDeep = LIKED_SHELL_DEEP,
 }: {
   /** How many songs are on the tape as far as the page knows. */
   count: number;
@@ -30,6 +32,12 @@ export function TopTape({
   progress: number;
   /** True only while a song from this collection is playing. */
   spinning: boolean;
+  /**
+   * The shell's colour. A collection with a cover of its own takes it from that cover through the
+   * same theme chain the deck and the spine use; Liked songs has none, so it keeps the gold.
+   */
+  shell?: string;
+  shellDeep?: string;
 }) {
   const [reduced, setReduced] = useState(false);
   useEffect(() => {
@@ -74,7 +82,7 @@ export function TopTape({
   );
 
   return (
-    <div className="top-tape" style={{ "--liked-shell": LIKED_SHELL, "--liked-shell-deep": LIKED_SHELL_DEEP } as React.CSSProperties}>
+    <div className="top-tape" style={{ "--liked-shell": shell, "--liked-shell-deep": shellDeep } as React.CSSProperties}>
       <svg viewBox="0 0 900 260" role="img" aria-label={`Liked songs, ${label}${spinning ? ", playing" : ""}`}>
         <defs>
           <linearGradient id="top-shell" x1="0" y1="0" x2="0.15" y2="1">
