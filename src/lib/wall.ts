@@ -116,6 +116,35 @@ export function visibleRange(placed: Placed[], left: number, right: number): { s
 /** A plank under each row, and the air between one plank and the next. */
 export const PLANK_HEIGHT = 16;
 export const ROW_GAP = 10;
+/** The face's own margins: 7 at the sides, 5 at the foot, 7 above the insert. */
+export const FACE_SIDE = 7;
+export const FACE_TOP = 7;
+export const FACE_BOTTOM = 5;
+
+/**
+ * Room the label band needs under the window: a title, an artist and a side at their smallest.
+ * Below this the three lines start clipping rather than merely tightening.
+ */
+export const LABEL_BAND = 34;
+
+/**
+ * The art window is square, because a cover is square and a cropped cover is a lie about it: the
+ * window is as wide as the face allows and as tall as it is wide, so the whole cover shows with no
+ * crop and no bars. Everything below follows from that one decision.
+ */
+export function artWindow(width: number): number {
+  return Math.max(1, width - FACE_SIDE * 2);
+}
+
+/**
+ * The shortest a face can be with a square window and a label band under it. A wide tape's window
+ * is wider, so a wide tape cannot stand as short as a narrow one: the object's proportions follow
+ * its own cover rather than a single height imposed on every tape.
+ */
+export function faceFloor(width: number): number {
+  return FACE_TOP + artWindow(width) + LABEL_BAND + FACE_BOTTOM;
+}
+
 export const TAPE_MIN_HEIGHT = 132;
 export const TAPE_MAX_HEIGHT = 240;
 /** The shortest a row can stand and still hold a legible tape, plank included. */
@@ -162,7 +191,13 @@ export function rackLayout(
     Math.round(Math.min(TAPE_MAX_HEIGHT, Math.max(TAPE_MIN_HEIGHT, (room - rows * air) / rows)));
   // A row fills to capacity and the cabinet is as tall as its rows need, so a short
   // collection is a short cabinet rather than sparse rows reaching for the window.
-  const tapeHeight = tapeFor(fit);
+  // A row is as tall as its tallest tape needs to be: with a square window the widest case in the
+  // row sets the floor, and the window's own height still decides when it can give more.
+  const widest = ids.reduce((max, id, index) => {
+    const width = widthFor ? (widthFor(id, index) ?? tapeWidth(id)) : tapeWidth(id);
+    return Math.max(max, Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, width)));
+  }, MIN_WIDTH);
+  const tapeHeight = Math.max(tapeFor(fit), faceFloor(widest));
   const packed = packRows(ids, rowRoom, widthFor, pad);
   const pitch = tapeHeight + air;
   const rows: RackRow[] = packed.map((placed, index) => ({
