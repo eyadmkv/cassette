@@ -10,6 +10,8 @@ import { Shelf, type ShelfItem } from "../../src/Shelf";
 import { emptySnapshot, type Track } from "../../src/lib/playback";
 import { setLyricsMode } from "./stub-native";
 import { Browse } from "../../src/Browse";
+import { TopTape } from "../../src/TopTape";
+import { TrackList } from "../../src/TrackList";
 import { DEFAULT_SHELF_SETTINGS } from "../../src/lib/shelf-settings";
 import type { Catalog } from "../../src/lib/spotify/catalog";
 
@@ -172,7 +174,40 @@ function detail(answer: "pending" | "failed" | "missing", route: { name: "album"
   );
 }
 
+/** Twelve liked songs, so the top-down tape has a list under it and a count on its label. */
+const likedSongs: Track[] = Array.from({ length: 12 }, (_, index) => ({
+  ...track,
+  id: `spotify:track:liked-${index}`,
+  title: `Liked song ${index + 1}`,
+  artist: "Artist",
+  album: "Liked songs",
+  albumId: "spotify:album:liked",
+  artworkUrl: coverFor((index * 41 + 200) % 360, index % 5 === 3),
+}));
+
 const screens: Record<string, () => React.ReactNode> = {
+  // The cassette from above, at the head of the list it belongs to.
+  liked: () => (
+    <Shell>
+      <section className="page">
+        <h1>Library</h1>
+        <div className="tabs" role="tablist" aria-label="Library section">
+          {(["Playlists", "Albums", "Artists", "Liked"] as const).map((name) => (
+            <button key={name} role="tab" aria-selected={name === "Liked"} aria-pressed={name === "Liked"}>
+              {name === "Liked" ? "Liked songs" : name}
+            </button>
+          ))}
+        </div>
+        <TopTape count={likedSongs.length} total={248} progress={0.34} spinning={false} />
+        <TrackList
+          tracks={likedSongs}
+          currentUri={undefined}
+          onPlay={() => undefined}
+          onQueue={() => undefined}
+        />
+      </section>
+    </Shell>
+  ),
   "now-playing": () => deck(),
   library: () => (
     <Shell>
@@ -361,6 +396,7 @@ type Shot = Record<string, number | boolean | null>;
     wallWidth: shelfWall ? shelfWall.scrollWidth : null,
     wallClientWidth: shelfWall ? shelfWall.clientWidth : null,
     wallScrollHeight: shelfWall ? shelfWall.scrollHeight : null,
+    topTapeHeight: box(document.querySelector(".top-tape"))?.height ?? null,
     rows: shelfWall
       ? new Set(Array.from(shelfWall.querySelectorAll(".shelf-slot")).map((slot) => Math.round(slot.getBoundingClientRect().top / 16))).size
       : null,

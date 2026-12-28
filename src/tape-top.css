@@ -1,0 +1,36 @@
+/* The Liked songs cassette from above: the deck's tape seen from its other side. */
+.top-tape {
+  width: 100%;
+  /* The list is the reason people open this tab, so the tape gives up height first: it is
+     capped against the window and never taller than a quarter of it. */
+  /* 900/260 is the drawing's aspect, so capping the width against the window height caps the
+     tape's height: it takes about a quarter of the window at most, and gives way before the list. */
+  max-width: min(720px, 100%, 90vh);
+  margin: 4px auto 14px;
+}
+.top-tape svg { display: block; width: 100%; height: auto; filter: drop-shadow(0 6px 6px #00000059); }
+
+.top-tape-shell { stroke: #14100b; stroke-width: 2; }
+.top-tape-seam { fill: none; stroke: #00000038; stroke-width: 2; }
+.top-tape-window { fill: #24272b; stroke: #0d0f11; stroke-width: 2; }
+.top-tape-wound { fill: #8a6a3f; stroke: #b1915a; stroke-width: 1.5; }
+.top-tape-hub { fill: #e9e6df; }
+.top-tape-hub-ring { fill: #d8d4cb; stroke: #6f6a61; stroke-width: 1.5; }
+.top-tape-tooth { fill: #6f6a61; }
+.top-tape-spindle { fill: #2a2620; }
+.top-tape-hub.is-spinning { animation: top-tape-spin 2.6s linear infinite; }
+.top-tape-ribbon { stroke: #6b5433; stroke-width: 4; fill: none; }
+.top-tape-bridge { fill: #16181b; opacity: .9; stroke: #00000059; }
+.top-tape-screws circle { fill: #5d564b; stroke: #2c2620; stroke-width: 1; }
+.top-tape-label { fill: #f7f8f8; stroke: #00000026; }
+.top-tape-title { font-size: 21px; font-weight: 800; fill: #1b1a17; letter-spacing: .01em; }
+.top-tape-count { font-size: 14px; fill: #4a463c; }
+.top-tape-side { font-size: 12px; fill: #6a6459; letter-spacing: .14em; }
+
+@keyframes top-tape-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .top-tape-hub.is-spinning { animation: none; }
+}

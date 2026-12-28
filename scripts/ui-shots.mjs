@@ -24,7 +24,7 @@ const SIZES = [
   { width: 900, height: 640 },
   { width: 1280, height: 800 },
 ];
-const SCREENS = ["now-playing", "library", "lyrics", "lyrics-empty", "lyrics-error", "app"];
+const SCREENS = ["now-playing", "library", "liked", "lyrics", "lyrics-empty", "lyrics-error", "app"];
 
 /**
  * What each screen must hold once it has settled, per content area.
@@ -240,6 +240,14 @@ function expectation(screen, size, shot) {
     }
     if (Math.abs(n.rightGutter - HEADER.rightGutter) > HEADER.tolerance) {
       return `the right group ends ${n.rightGutter}px from the window edge, expected ${HEADER.rightGutter}`;
+    }
+  }
+  if (screen === "liked") {
+    // The list is the reason the tab exists, so the tape is capped: a tape that grows with the
+    // window would push the songs off the page at the floor size.
+    if (!n || n.topTapeHeight === null || n.topTapeHeight === undefined) return "the Liked songs tape is missing";
+    if (n.topTapeHeight > n.innerHeight * 0.3) {
+      return `the tape is ${n.topTapeHeight}px of a ${n.innerHeight}px window`;
     }
   }
   if (screen.startsWith("lyrics")) {

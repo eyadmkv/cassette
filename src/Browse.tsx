@@ -5,6 +5,7 @@ import type { Track } from "./lib/playback";
 import { useSavedAlbumIndex } from "./lib/saved-album-index";
 import type { Route } from "./App";
 import { Shelf, type ShelfItem } from "./Shelf";
+import { TopTape } from "./TopTape";
 import { TrackList } from "./TrackList";
 import { formatRelease, plural } from "./lib/format";
 import { appendLetterIndex } from "./lib/shelf-index";
@@ -609,10 +610,32 @@ function LikedTracks({
   onQueue: (uri: string) => void;
 }) {
   const loaded = usePagedLoad("library:liked", (offset, signal) => catalog.likedTracks(offset, signal));
+  // How far down the list the reader is. The tape's spools wind with this, not with a timer.
+  const [progress, setProgress] = useState(0);
+  useEffect(() => {
+    const read = () => {
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      setProgress(max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0);
+    };
+    read();
+    window.addEventListener("scroll", read, { passive: true });
+    window.addEventListener("resize", read);
+    return () => {
+      window.removeEventListener("scroll", read);
+      window.removeEventListener("resize", read);
+    };
+  }, []);
   if (loaded.state === "loading") return <p role="status">Loading your saved songs…</p>;
   if (loaded.state === "error") return <PageError loaded={loaded} />;
+  const songs = loaded.data.items;
   return (
     <>
+      <TopTape
+        count={songs.length}
+        total={loaded.data.next === null ? null : undefined}
+        progress={progress}
+        spinning={Boolean(currentUri && songs.some((song) => song.id === currentUri))}
+      />
       <TrackList
         tracks={loaded.data.items}
 
