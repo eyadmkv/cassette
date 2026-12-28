@@ -118,12 +118,21 @@ describe("lyrics walk budget", () => {
     expect(fetchLyricsProvider).toHaveBeenCalledTimes(4);
   });
 
-  it("reports a miss when the budget runs out with only plain lyrics held", async () => {
+  it("returns held plain lyrics when a provider is still running at the budget", async () => {
     vi.mocked(fetchLyricsProvider)
       .mockImplementation(() => slow(null, 4000))
       .mockImplementationOnce(() => slow(answer("Creep", "Radiohead", "plain"), 1000));
     const found = fetchLyrics(track);
     await vi.advanceTimersByTimeAsync(LYRICS_WALK_BUDGET_MS);
-    await expect(found).resolves.toBeNull();
+    await expect(found).resolves.toMatchObject({ format: "plain", lyrics: "words" });
+  });
+
+  it("returns held plain lyrics when a provider resolves at the walk deadline", async () => {
+    vi.mocked(fetchLyricsProvider)
+      .mockImplementation(() => slow(null, 4000))
+      .mockImplementationOnce(() => slow(answer("Creep", "Radiohead", "plain"), LYRICS_WALK_BUDGET_MS));
+    const found = fetchLyrics(track);
+    await vi.advanceTimersByTimeAsync(LYRICS_WALK_BUDGET_MS);
+    await expect(found).resolves.toMatchObject({ format: "plain", lyrics: "words" });
   });
 });
