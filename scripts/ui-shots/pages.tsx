@@ -15,12 +15,19 @@ import type { Catalog } from "../../src/lib/spotify/catalog";
 
 /** The screens worth looking at, rendered from the real components and the real stylesheets. */
 
+// A track with artwork and a title that wraps, because the fold test has to measure a deck
+// with its biggest element in it: a track with no artwork draws no tape on the ledge, and a
+// fold test that passes because the app drew nothing is the same lie as a stale server.
+const ARTWORK = "data:image/svg+xml;utf8,"
+  + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><rect width="300" height="300" fill="#8c2f1d"/><rect x="18" y="18" width="264" height="264" fill="none" stroke="#f7f8f8" stroke-width="6"/><circle cx="150" cy="150" r="54" fill="#f7f8f8"/><circle cx="150" cy="150" r="14" fill="#8c2f1d"/></svg>');
+
 const track: Track = {
   id: "spotify:track:probe",
-  title: "Probe track",
-  artist: "Probe artist",
+  title: "Kicking around on a piece of ground in your hometown",
+  artist: "Probe artist with a name long enough to reach the edge of the label",
   album: "Probe album",
   albumId: "spotify:album:probe",
+  artworkUrl: ARTWORK,
   durationMs: 240_000,
 };
 
@@ -297,7 +304,7 @@ function paintedOrGaveUp(): Promise<void> {
  * hand back what is actually on screen. Nothing is captured on a timer any more, and the page
  * does not decide for itself that a screen is ready before the screen has been asked for.
  */
-type Shot = Record<string, number | null>;
+type Shot = Record<string, number | boolean | null>;
 
 (window as unknown as { __settle: () => Promise<Shot> }).__settle = async () => {
   await paintedOrGaveUp();
@@ -325,6 +332,8 @@ type Shot = Record<string, number | null>;
     scrollerHeight: box(scroller)?.height ?? null,
     scrollerScrollHeight: scroller ? scroller.scrollHeight : null,
     creditTop: box(credit)?.top ?? null,
+    scrollerBottom: box(scroller)?.bottom ?? null,
+    creditInsideScroller: scroller && credit ? scroller.contains(credit) : null,
   };
 };
 

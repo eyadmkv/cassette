@@ -52,8 +52,8 @@ export async function fetchLyricsProvider(): Promise<LyricsProviderResult | null
     sourceHref: "https://lrclib.net/",
     format: "lrc",
     lyrics: SYNCED,
-    title: "Probe track",
-    artist: "Probe artist",
+    title: "Kicking around on a piece of ground in your hometown",
+    artist: "Probe artist with a name long enough to reach the edge of the label",
     durationSeconds: 240,
     isrc: null,
   };

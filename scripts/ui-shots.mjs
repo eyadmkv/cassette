@@ -197,8 +197,28 @@ function describe(numbers) {
   return `  [${parts.join(", ")}]`;
 }
 
+/**
+ * The rules the lyric sheet has to keep, whatever size it is shot at: the page itself never
+ * scrolls, the sheet is inside the viewport, and the credit scrolls with the lyrics rather than
+ * pinning to the foot of the paper where it clips the last line.
+ */
+function foldFault(shot) {
+  const n = shot.numbers;
+  if (!n) return "no numbers to judge";
+  if (n.documentScrollHeight > n.innerHeight) return `the page scrolls: ${n.documentScrollHeight} tall in ${n.innerHeight}`;
+  if (n.documentScrollTop !== 0) return `the page is scrolled to ${n.documentScrollTop}`;
+  if (n.sheetBottom === null || n.sheetBottom === undefined) return "the sheet is not on screen";
+  if (n.sheetBottom > n.innerHeight) return `the sheet ends at ${n.sheetBottom}, below the ${n.innerHeight} viewport`;
+  if (n.creditInsideScroller === false) return "the credit is outside the scrolling lyrics";
+  return "";
+}
+
 /** Does this settled frame hold what this screen is supposed to hold? */
 function expectation(screen, size, shot) {
+  if (screen.startsWith("lyrics")) {
+    const fault = foldFault(shot);
+    if (fault) return fault;
+  }
   const want = EXPECT[`${screen}@${size.width}x${size.height}`];
   if (!want) return "";
   if (!shot.numbers || shot.numbers.tapes === null) return "the screen has no shelf, but this size expects one";
