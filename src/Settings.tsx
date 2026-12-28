@@ -187,7 +187,6 @@ export function Settings({
   };
 
   const engineLine = (() => {
-    if (auth.engine === "soloist") return "Playing through Spotify Soloist, on this computer.";
     if (auth.engine === "sdk") {
       const reason = auth.engineReason ? ` ${auth.engineReason}` : "";
       return `Playing through Spotify's SDK player.${reason}`.trim();
@@ -208,9 +207,7 @@ export function Settings({
    */
   const engineState = (() => {
     if (snapshot.connection === "ready") {
-      return auth.engine === "soloist"
-        ? "Soloist is running and connected."
-        : "Spotify's own player is running and connected.";
+      return "Spotify's own player is running and connected.";
     }
     if (snapshot.connection === "connecting") {
       return "Starting Spotify's player…";
@@ -219,9 +216,7 @@ export function Settings({
       return `The player stopped: ${snapshot.message ?? "no reason given."}`;
     }
     if (snapshot.connection === "signed-out") {
-      return auth.engine === "soloist"
-        ? "Soloist is running, but Spotify has not accepted the key."
-        : "Not connected to Spotify. Sign in to play.";
+      return "Not connected to Spotify. Sign in to play.";
     }
     if (!soloistPath && !build?.buildDate) {
       return "Cassette has not started a player yet.";

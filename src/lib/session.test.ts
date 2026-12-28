@@ -15,7 +15,6 @@ const native = {
   opened: [] as string[],
   callbacks: [] as Handler[],
 
-  soloistConfigured: false,
 };
 
 vi.mock("./native", () => ({
@@ -23,7 +22,6 @@ vi.mock("./native", () => ({
   secureGet: async () => null,
   secureSet: async () => undefined,
   secureClear: async () => undefined,
-  soloistIsConfigured: async () => native.soloistConfigured,
   openExternal: async (url: string) => {
     native.opened.push(url);
   },
@@ -48,14 +46,6 @@ const playbackRuntime = vi.hoisted(() => ({
   restoreStarted: null as (() => void) | null,
 }));
 
-
-const soloistRuntime = vi.hoisted(() => ({
-  instances: 0,
-  starts: 0,
-  stops: 0,
-  failStart: false,
-  lastEngine: null as unknown,
-}));
 
 vi.mock("./spotify/provider", () => ({
   createSpotifyEngine: () => {
@@ -114,58 +104,6 @@ vi.mock("./spotify/provider", () => ({
   },
 }));
 
-vi.mock("./soloist/provider", () => ({
-  createSoloistEngine: () => {
-
-    soloistRuntime.instances += 1;
-    const engine = {
-      start: async () => {
-        soloistRuntime.starts += 1;
-        if (soloistRuntime.failStart) {
-          throw new Error("Soloist endpoint validation failed.");
-        }
-      },
-      stop: async () => {
-        soloistRuntime.stops += 1;
-      },
-      getSnapshot: async () => ({
-        connection: "signed-out",
-        activeDevice: null,
-        pending: false,
-        playing: false,
-
-        track: null,
-        positionMs: 0,
-        durationMs: 0,
-        volume: 1,
-        shuffle: false,
-        repeat: "off",
-      }),
-      subscribe: () => () => undefined,
-      play: async () => undefined,
-      playHere: async () => undefined,
-      pause: async () => undefined,
-      next: async () => undefined,
-      previous: async () => undefined,
-      seek: async () => undefined,
-      setVolume: async () => undefined,
-      playTracks: async () => undefined,
-
-      playContext: async () => undefined,
-      enqueue: async () => undefined,
-      setShuffle: async () => undefined,
-      setRepeat: async () => undefined,
-    };
-    soloistRuntime.lastEngine = engine;
-    return {
-      engine,
-      dispose: async () => {
-        await engine.stop();
-      },
-    };
-  },
-}));
-
 const CLIENT_ID = "a".repeat(32);
 
 
@@ -174,7 +112,6 @@ async function signInWith(listenerPort: number) {
   native.started = listenerPort;
   native.opened = [];
   native.callbacks = [];
-  native.soloistConfigured = false;
   vi.unstubAllGlobals();
 
   const bodies: URLSearchParams[] = [];
@@ -212,7 +149,6 @@ async function freshSession() {
   native.started = 8899;
   native.opened = [];
   native.callbacks = [];
-  native.soloistConfigured = false;
   const { createSession } = await import("./session");
   return createSession();
 }
@@ -299,79 +235,16 @@ describe("authentication playback state", () => {
 });
 
 describe("playback engine selection", () => {
-  it("plays through Spotify's own player even when a Soloist key is configured", async () => {
+  it("plays through Spotify's own player, which is the only engine left", async () => {
     const { createSession } = await import("./session");
-    native.soloistConfigured = true;
     playbackRuntime.starts = 0;
-    soloistRuntime.instances = 0;
-
-    const session = createSession();
-    await session.saveClientId(CLIENT_ID);
-    await session.start();
-
-    // Soloist is dormant: a configured key is not a reason to use it.
-    expect(soloistRuntime.instances).toBe(0);
-    expect(session.getPlaybackEngine()).not.toBeNull();
-    expect(playbackRuntime.starts).toBe(1);
-  });
-
-  it("selects Soloist when a key is configured and endpoint validation succeeds", async () => {
-    vi.stubGlobal("localStorage", { getItem: () => "true" });
-    const { createSession } = await import("./session");
-    native.soloistConfigured = true;
-    playbackRuntime.starts = 0;
-    soloistRuntime.instances = 0;
-    soloistRuntime.starts = 0;
-    soloistRuntime.stops = 0;
-    soloistRuntime.failStart = false;
-
-
-    const session = createSession();
-    await session.saveClientId(CLIENT_ID);
-    await session.start();
-
-    expect(soloistRuntime.starts).toBe(1);
-    // The session hands out the coordinated wrapper, so check where commands go.
-    const soloistEngine = soloistRuntime.lastEngine as { pause: () => Promise<void> };
-    const pause = vi.spyOn(soloistEngine, "pause");
-    await session.getPlaybackEngine()?.pause();
-    expect(pause).toHaveBeenCalledTimes(1);
-    expect(playbackRuntime.starts).toBe(0);
-  });
-
-  it("falls back to the SDK and exposes the Soloist connection failure", async () => {
-    vi.stubGlobal("localStorage", { getItem: () => "true" });
-    const { createSession } = await import("./session");
-
-    native.soloistConfigured = true;
-    soloistRuntime.failStart = true;
-
-    const session = createSession();
-    await session.saveClientId(CLIENT_ID);
-    await session.start();
-
-    const engine = session.getPlaybackEngine();
-    expect(engine).not.toBeNull();
-    expect(engine).not.toBe(soloistRuntime.lastEngine);
-    expect((await engine?.getSnapshot())?.message).toContain(
-      "Soloist endpoint validation failed.",
-    );
-    expect(playbackRuntime.restores).toBeGreaterThan(0);
-  });
-
-
-  it("always retains the SDK engine when configured Soloist fails", async () => {
-    vi.stubGlobal("localStorage", { getItem: () => "true" });
-    const { createSession } = await import("./session");
-    native.soloistConfigured = true;
-    soloistRuntime.failStart = true;
 
     const session = createSession();
     await session.saveClientId(CLIENT_ID);
     await session.start();
 
     expect(session.getPlaybackEngine()).not.toBeNull();
-    expect((await session.getPlaybackEngine()?.getSnapshot())?.connection).toBe("signed-out");
+    expect(playbackRuntime.starts).toBe(1);
   });
 });
 
