@@ -350,6 +350,9 @@ pub fn latest_archive_tag() -> Result<Option<String>, String> {
 /// Download a newer build into a staging folder when Spotify is serving one.
 /// Nothing is swapped in here: a running executable cannot be replaced on
 /// Windows, so the swap waits for the next start.
+// Kept for the dormant Soloist path: no build starts it, but the decision may
+// be revisited, so the code stays rather than being deleted.
+#[allow(dead_code)]
 pub fn stage_update(app_data_dir: &Path) -> Result<(), String> {
     // Nothing installed means the first-launch fetch owns this, not the update
     // check.

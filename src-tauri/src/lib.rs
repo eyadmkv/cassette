@@ -936,14 +936,6 @@ pub fn run() {
                 soloist_runtime::end_previous_engine(&app_data_dir);
             }
 
-            // Look for a newer Soloist after the app is usable, never in front
-            // of it. A failure is silent: the installed build still works.
-            if let Ok(app_data_dir) = app.path().app_data_dir() {
-                std::thread::spawn(move || {
-                    std::thread::sleep(std::time::Duration::from_secs(10));
-                    let _ = soloist_fetch::stage_update(&app_data_dir);
-                });
-            }
             // A person who chose to keep playing in the tray gets the icon at launch; everyone
             // else never sees one.
             let _ = tray::apply(app.handle());
