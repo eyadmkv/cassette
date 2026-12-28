@@ -186,7 +186,9 @@
     var(--shell, #33383d) 76%,
     color-mix(in srgb, var(--shell, #33383d) 70%, #000) 100%);
 }
-.tape-art { position: absolute; inset: 7px 7px 5px; width: auto; height: auto; max-width: none; object-fit: cover; display: block; border-radius: 2px; }
+/* The window is square and holds the whole cover: no crop, no bars, and the label band sits under
+   it rather than over its foot. A square cover in a square window is the only way both are true. */
+.tape-art { position: absolute; top: 7px; left: 7px; right: 7px; bottom: auto; width: auto; height: auto; aspect-ratio: 1; max-width: none; object-fit: contain; display: block; border-radius: 2px; }
 /* A title's own direction decides which edge it starts from: an Arabic spine title is right-aligned. */
 .spine-label { position: relative; z-index: 1; flex: 0 0 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; background: var(--spine-bg, rgba(12, 10, 8, .45)); text-align: start; }
 .spine-title, .spine-artist, .spine-side { min-width: 0; max-width: 100%; white-space: nowrap; overflow: hidden; }
@@ -200,7 +202,7 @@
 /* A local item is a cassette in a case with an insert cut by hand: it stops 6px short of the top,
    so bare case shows above it. The mixtape is card to the edge because a card has no case. */
 .tape-face.is-local { background: var(--color-surface-inset); }
-.tape-face.is-local .tape-art { inset: 13px 7px 5px; }
+.tape-face.is-local .tape-art { top: 13px; left: 7px; right: 7px; bottom: auto; }
 .tape-face.is-local .spine-label.is-paper { inset: 13px 7px 5px; background: var(--color-surface); color: var(--on-object, var(--color-ink)); }
 .tape-face.is-local .spine-label.is-paper .spine-side { color: var(--on-object-muted, var(--color-ink)); }
 /* A paper sticker, not a printed J-card: the band is stock, and its ink comes from the object. */
