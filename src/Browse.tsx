@@ -52,6 +52,13 @@ function useLoad<T>(key: string, load: (signal: AbortSignal) => Promise<T>): Loa
 
 type Cursor = number | string;
 
+/**
+ * A collection that never answers is not a page that is still loading: the reader is stuck on it
+ * with no way forward. After this long, say so and offer a retry.
+ */
+const COLLECTION_TIMEOUT_MS = 12_000;
+export const COLLECTION_TIMEOUT_MESSAGE = "This list could not be loaded.";
+
 type PagedLoad<T extends { id: string }, C extends Cursor = number> = {
   key: string;
   state: "loading" | "ready" | "error";
@@ -104,9 +111,22 @@ function usePagedLoad<T extends { id: string }, C extends Cursor = number>(
     resultRef.current = loading;
     setResult(loading);
 
+    const slow = window.setTimeout(() => {
+      if (request !== generation.current) return;
+      controller.abort();
+      commit({
+        key,
+        state: "error",
+        data: emptyCollection<T, C>(),
+        loadingMore: false,
+        message: COLLECTION_TIMEOUT_MESSAGE,
+      });
+    }, COLLECTION_TIMEOUT_MS);
+
     void loader(undefined, controller.signal).then(
       (page) => {
 
+        window.clearTimeout(slow);
         if (request !== generation.current) return;
         commit({
           key,
@@ -116,6 +136,7 @@ function usePagedLoad<T extends { id: string }, C extends Cursor = number>(
         });
       },
       (error: unknown) => {
+        window.clearTimeout(slow);
         if (request !== generation.current || controller.signal.aborted) return;
         commit({
           key,
@@ -129,6 +150,7 @@ function usePagedLoad<T extends { id: string }, C extends Cursor = number>(
     );
 
     return () => {
+      window.clearTimeout(slow);
       if (generation.current === request) generation.current += 1;
       activeController.current?.abort();
       activeController.current = null;
