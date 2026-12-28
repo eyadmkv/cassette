@@ -202,6 +202,28 @@ const screens: Record<string, () => React.ReactNode> = {
   "album-loading": () => detail("pending", { name: "album", id: "probe" }),
   "album-failed": () => detail("failed", { name: "album", id: "probe" }),
   "artist-missing": () => detail("missing", { name: "artist", id: "probe" }),
+  // The album answers, its track list never does: the case where a page used to sit on
+  // "Loading the album…" for ever with no way out.
+  "album-slow": () => (
+    <Shell>
+      <Browse
+        route={{ name: "album", id: "probe" }}
+        catalog={{
+          album: () => Promise.resolve({ id: "probe", uri: "spotify:album:probe", name: "Slow album", artists: "Probe artist", totalTracks: 2 }),
+          albumTracks: () => new Promise<never>(() => undefined),
+          artist: () => Promise.resolve(null),
+          artistAlbums: () => Promise.resolve({ items: [], next: null }),
+        } as unknown as Catalog}
+        canGoBack
+        onBack={() => undefined}
+        onOpen={() => undefined}
+        onPlayTracks={() => undefined}
+        onPlayContext={() => undefined}
+        onQueue={() => undefined}
+        shelfSettings={DEFAULT_SHELF_SETTINGS}
+      />
+    </Shell>
+  ),
 };
 
 const screen = new URLSearchParams(location.search).get("screen") ?? "now-playing";
