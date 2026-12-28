@@ -20,6 +20,7 @@ function paintOn(element: HTMLElement, palette: Palette) {
     "--color-accent-hover": palette.accentDeep,
     "--color-accent-deep": palette.accentDeep,
     "--color-accent-ondark": palette.onDark,
+    "--color-accent-text": palette.accentText,
     "--on-accent": palette.onAccent,
     "--shell-tint": palette.shellTint,
     "--wood": mixColour("#8a4524", palette.accentDeep, 0.22),

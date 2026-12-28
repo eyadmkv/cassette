@@ -16,9 +16,10 @@ These are the variables in `src/styles.css` today.
 | --color-border | #9AA0A6 | Borders and separators |
 | --color-accent | #C8321F | Primary action |
 | --color-accent-hover | #A82716 | Its hover |
+| --color-accent-text | #A5291A | The accent where it is read as words, such as sung lyrics: 5.8:1 on the surface |
 | --wood | #8A4524, tinted on the deck | Shelf planks and the deck's ledge |
 
-The cassette's label, tape window and reel detail keep fixed colours, matching the SVG in `src/Cassette.tsx`. Its shell, bands and the deck's accent are sampled from the playing cover.
+The cassette's label, tape window and reel detail keep fixed colours, matching the SVG in `src/Cassette.tsx`. Its shell, bands and the deck's accent are sampled from the playing cover. The accent holds 3:1, which serves bands and outlines; text uses `--color-accent-text`, the same hue taken down to 5.8:1. In the lyrics panel that leads, then upcoming lines (ink at 63%), then credits (ink at 61%), all at 4.5:1 or better.
 
 No screen gets a palette of its own. The exceptions are colours taken from a cover: the deck's, and each shelf label's. A new semantic colour goes into the root variables and gets a line in this table.
 

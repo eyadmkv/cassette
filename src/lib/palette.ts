@@ -12,6 +12,8 @@ export type Palette = {
   accent: string;
   /** The same hue, darker, for the second stripe and for edges. */
   accentDeep: string;
+  /** The accent where it is read as words: the same hue, strong enough to lead the lyrics. */
+  accentText: string;
   /** A wash of the same hue for the shell, so the case belongs to the cover. */
   shellTint: string;
   /** What reads on top of the accent: white on a dark one, ink on a light one. */
@@ -26,6 +28,7 @@ export type Palette = {
 export const DEFAULT_PALETTE: Palette = {
   accent: "#c8321f",
   accentDeep: "#7d1f14",
+  accentText: "#a5291a",
   shellTint: "#41464d",
   onAccent: "#ffffff",
   onDark: "#e0604a",
@@ -41,6 +44,11 @@ const PAPER = "#ffffff";
 export const LABEL_PAPER = "#f7f8f8";
 export const DECK_STRIP = "#2b2f35";
 export const ACCENT_MIN_CONTRAST = 3;
+/** The darkest paper text is read on, --color-surface, and the floor for any words. */
+export const TEXT_PAPER = "#e9ebec";
+export const TEXT_MIN_CONTRAST = 4.5;
+/** Sung words sit well above the floor, so the quieter inks have room under them. */
+export const SUNG_CONTRAST = 5.8;
 
 export function hexToRgb(hex: string): Rgb {
   const value = hex.replace("#", "");
@@ -161,6 +169,11 @@ export function accentOn(
   return candidate;
 }
 
+/** Three to one is enough for a band or an outline, not for the words being sung. */
+export function accentAsText(accent: string): string {
+  return accentOn(accent, TEXT_PAPER, SUNG_CONTRAST, 0);
+}
+
 /** Grey enough, or light enough, to say nothing about the cover's colour. */
 const isColour = (saturation: number, lightness: number): boolean =>
   saturation >= 0.18 && lightness >= 0.08 && lightness <= 0.94;
@@ -278,6 +291,7 @@ export function paletteFromSamples(samples: Rgb[]): Palette {
   return {
     accent,
     accentDeep: hslToHex(dominant.hue, saturation, 0.3),
+    accentText: accentAsText(accent),
     shellTint: hslToHex(dominant.hue, saturation * 0.85, 0.27),
     onAccent: inkOn(accent),
     onDark: accentOn(base, DECK_STRIP, ACCENT_MIN_CONTRAST, 0),
