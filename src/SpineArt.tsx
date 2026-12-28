@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { labelPaletteForIntensity, DEFAULT_PALETTE } from "./lib/palette";
+import { labelPaletteForIntensity, shelfShell, DEFAULT_PALETTE } from "./lib/palette";
 import type { LabelIntensity } from "./lib/shelf-settings";
 import { sampleCoverPalette } from "./lib/spine-art";
 
@@ -31,8 +31,10 @@ export function SpineArt({
   }, [url]);
 
   const selectedPalette = useMemo(() => labelPaletteForIntensity(palette, intensity), [palette, intensity]);
+  const shell = useMemo(() => shelfShell(palette.accent), [palette]);
   return (
     <>
+      {paper ? null : <span className="tape-shell" style={{ "--shell": shell } as React.CSSProperties} />}
       {paper
         ? null
         : url

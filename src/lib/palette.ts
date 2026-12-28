@@ -298,3 +298,18 @@ export function paletteFromSamples(samples: Rgb[]): Palette {
     ...label,
   };
 }
+
+/**
+ * The shell a tape is moulded in, taken from its cover.
+ *
+ * Real cassettes came in black, clear, red, blue and gold, and a shelf of them should read as a
+ * box rather than a wall of identical grey. The hue comes from the cover; the lightness is
+ * clamped to the band a cassette shell actually lives in, so a pale cover cannot produce a shell
+ * the printed label disappears into. The label keeps its own contrast-safe surface and ink, so
+ * where the two disagree the label wins.
+ */
+export function shelfShell(accent: string): string {
+  const [hue, saturation] = rgbToHsl(hexToRgb(accent));
+  const chroma = Math.max(0.18, Math.min(0.62, saturation));
+  return `hsl(${Math.round(hue)} ${Math.round(chroma * 100)}% 34%)`;
+}
