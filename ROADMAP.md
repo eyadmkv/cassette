@@ -2,45 +2,37 @@
 
 ## Working on currently
 
-- [ ] The line being sung written on the tape's label
-- [ ] Clicking that line opens the full lyrics
+- [ ] The line being sung written on the tape's label, and clicking it opening the full lyrics
 - [ ] A lyrics button in the transport row
+- [ ] The lyrics visible without scrolling on a small window
+
+## Small
+
 - [ ] Library opens on Albums, where the shelf is
 - [ ] The volume knob's focus ring drawn as a ring
-
-## Features to add
-
-### Lyrics
-
-- [ ] Every line reachable from the keyboard
-- [ ] Choose which source the lyrics come from
-- [ ] Clear messages when a song has no lyrics, or when the lookup fails
-
-### Library
-
+- [ ] Every lyric line reachable from the keyboard
+- [ ] Clear messages when a song has no lyrics, is still loading, or the lookup failed
 - [ ] The shelf stops grabbing focus when it opens or scrolls
-- [ ] Playlists on the shelf too, as mixtapes
-- [ ] A way back out of an album or artist page
-
-### Player
-
-- [ ] Media keys and keyboard shortcuts
+- [ ] An update check at the top right that offers a newer version
 - [ ] Picks up where you left off
+
+## Medium
+
+- [ ] Choose which source the lyrics come from
+- [ ] Playlists on the shelf too, as mixtapes
+- [ ] Artists as a crate behind the A to Z rail, with their records inside
+- [ ] A way back out of an album or artist page
+- [ ] Media keys and keyboard shortcuts
 - [ ] A tray player
 - [ ] A Walkman-shaped mini player
 - [ ] Controls on the Windows taskbar thumbnail
+- [ ] Prefer Arabic script when two sources both have the song
 - [ ] Uses less memory while minimised
 
-### App
+## Big
 
-- [ ] An update check at the top right that says when a newer version exists and offers to download it
-
-### Your own music
-
-- [ ] A folder you choose in settings
-- [ ] Tags and artwork read properly
-- [ ] Lyrics files sitting beside a track picked up automatically
-- [ ] Plays with no connection
+- [ ] Your own music: a folder you choose, tags and artwork read properly, lyrics files beside a track, and everything playable offline
+- [ ] More lyric sources than the seven we have
 
 ## Already implemented
 
