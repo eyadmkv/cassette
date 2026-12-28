@@ -103,7 +103,7 @@ Released versions are on the [releases page](https://github.com/eyadmkv/cassette
 Half-finished, in plain terms:
 
 - Search pages by offset, so if Spotify reorders results between two requests an item can be skipped. Duplicates are dropped when pages merge; a skipped item cannot be recovered.
-- The playlists, saved albums, followed artists and liked songs screens load the first fifty items and stop there.
+- The playlists, saved albums, followed artists and liked songs screens page through their whole collection. Each request asks for the largest page Spotify accepts at that endpoint, and a page it refuses is retried smaller: fifty is verified for saved albums and playlists, and unverified for liked songs and followed artists, where the retry is the safety net.
 - Playback runs on Spotify's SDK player, and that path has had far less real-machine use than the retired Soloist one had. Sign-in, audio and the device handover are the places to look first if something misbehaves.
 - Windows behaviour is covered by CI, but sign-in, audio and installing still need a person on a clean Windows machine.
 - Credential storage outside Windows writes a plain file. That is for development only.

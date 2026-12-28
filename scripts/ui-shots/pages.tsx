@@ -47,11 +47,27 @@ const snapshot = {
   volume: 0.7,
 };
 
+/**
+ * A cover per record, so a still shows covers rendering instead of forty copies of one flat
+ * square. One in eight is a near-white cover on purpose: that is the worst case for the label
+ * printed over it, and a fixture that never draws one cannot show it going wrong.
+ */
+const coverFor = (hue: number, pale = false) =>
+  "data:image/svg+xml;utf8,"
+  + encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300">`
+    + `<rect width="300" height="300" fill="hsl(${hue} 42% ${pale ? 93 : 30}%)"/>`
+    + `<circle cx="150" cy="112" r="72" fill="hsl(${(hue + 44) % 360} 54% ${pale ? 74 : 50}%)"/>`
+    + `<path d="M0 210 Q75 178 150 210 T300 210 V300 H0Z" fill="hsl(${hue} 38% ${pale ? 82 : 17}%)"/>`
+    + `</svg>`,
+  );
+
 const albums: ShelfItem[] = Array.from({ length: 40 }, (_, index) => ({
   id: `album-${index}`,
   name: `Album ${String(index).padStart(2, "0")}`,
   by: "Artist",
   trackCount: 1 + ((index * 7) % 25),
+  image: coverFor((index * 37) % 360, index % 8 === 7),
 }));
 
 function Shell({ children }: { children: React.ReactNode }) {
@@ -109,8 +125,9 @@ const mixtapes: ShelfItem[] = [
   name: String(name),
   by: "",
   trackCount: Number(count),
-  // One playlist with no cover, because that is the case that has to look deliberate.
-  image: index === 4 ? undefined : ARTWORK,
+  // One playlist with no cover, because that is the case that has to look deliberate, and one
+  // near-white cover, because the label printed over it is the worst case.
+  image: index === 4 ? undefined : coverFor((index * 53 + 12) % 360, index === 2),
   face: (index === 4 ? "paper" : "art") as "paper" | "art",
   subtitle: `${count} tracks`,
 }));
