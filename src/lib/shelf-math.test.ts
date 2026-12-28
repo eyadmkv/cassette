@@ -49,20 +49,20 @@ describe("packRows", () => {
     expect(new Set(gaps)).toEqual(new Set([GAP]));
   });
 
-  it("widens a tape with its runtime and stops at both ends", () => {
+  it("widens a tape with its track count and stops at both ends", () => {
     const id = "album-7";
-    const short = tapeWidth(id, 12 * 60_000);
-    const middle = tapeWidth(id, 50 * 60_000);
-    const long = tapeWidth(id, 3 * 60 * 60_000);
-    expect(short).toBe(100);
+    const single = tapeWidth(id, 1);
+    const middle = tapeWidth(id, 13);
+    const long = tapeWidth(id, 25);
+    expect(single).toBe(100);
     expect(long).toBe(122);
-    expect(middle).toBeGreaterThan(short);
+    expect(middle).toBeGreaterThan(single);
     expect(middle).toBeLessThan(long);
-    expect(tapeWidth(id, 20 * 60_000)).toBe(100);
-    expect(tapeWidth(id, 80 * 60_000)).toBe(122);
+    expect(tapeWidth(id, 40)).toBe(122);
+    expect(tapeWidth(id, 2)).toBeGreaterThan(single);
   });
 
-  it("keeps a tape's own width until its runtime is known", () => {
+  it("keeps a tape's own width until its track count is known", () => {
     const unknown = tapeWidth("album-7");
     expect(unknown).toBeGreaterThanOrEqual(100);
     expect(unknown).toBeLessThanOrEqual(122);
@@ -71,8 +71,8 @@ describe("packRows", () => {
     expect(tapeWidth("album-7", Number.NaN)).toBe(unknown);
   });
 
-  it("takes the width a caller supplies for a known runtime", () => {
-    const known = (id: string) => tapeWidth(id, 30 * 60_000);
+  it("takes the width a caller supplies for a known track count", () => {
+    const known = (id: string) => tapeWidth(id, 13);
     const rows = packRows(["a", "b", "c"], 1000, known);
     expect(rows[0].map((tape) => tape.width)).toEqual(["a", "b", "c"].map(known));
   });

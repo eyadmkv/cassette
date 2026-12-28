@@ -486,6 +486,7 @@ function AlbumShelf({
     image: album.image,
     spineImage: album.spineImage,
     uri: album.uri,
+    trackCount: album.totalTracks,
   }));
 
   return (

@@ -14,20 +14,22 @@ export const GAP = 12;
 export const MAX_PITCH = MAX_WIDTH + GAP;
 
 /**
- * The runtime range the widths are spread across. A tape is wider the longer it plays;
- * runtimes outside the range sit at an end rather than shrinking or growing without limit.
+ * The track counts the widths are spread across: a single is the narrowest case and a
+ * twenty-five track album or more is the widest. A count outside the range sits at an end.
  */
-export const MIN_RUNTIME_MS = 20 * 60_000;
-export const MAX_RUNTIME_MS = 80 * 60_000;
+export const MIN_TRACKS = 1;
+export const MAX_TRACKS = 25;
 
 /**
- * A tape's width from how long it plays. Until something knows the runtime the tape keeps a
- * steady width of its own, so the row does not reflow every time another page of albums lands.
+ * A tape's width from how many tracks it holds, which the album payload already carries: a
+ * thirty-track album stands wider than a five-track EP because it really is a bigger object.
+ * Until a count is known the tape keeps a steady width of its own, so the row does not reflow
+ * every time another page of albums lands.
  */
-export function tapeWidth(id: string, runtimeMs?: number | null): number {
+export function tapeWidth(id: string, trackCount?: number | null): number {
   const seed = hash(id);
-  if (runtimeMs == null || !Number.isFinite(runtimeMs) || runtimeMs <= 0) return fallbackWidth(seed);
-  const position = (runtimeMs - MIN_RUNTIME_MS) / (MAX_RUNTIME_MS - MIN_RUNTIME_MS);
+  if (trackCount == null || !Number.isFinite(trackCount) || trackCount <= 0) return fallbackWidth(seed);
+  const position = (trackCount - MIN_TRACKS) / (MAX_TRACKS - MIN_TRACKS);
   const clamped = Math.min(1, Math.max(0, position));
   return Math.round(MIN_WIDTH + clamped * (MAX_WIDTH - MIN_WIDTH));
 }

@@ -26,8 +26,8 @@ export type ShelfItem = {
   image?: string;
   spineImage?: string;
   uri?: string;
-  /** How long the item plays, which sets how wide its tape stands. Unknown until loaded. */
-  runtimeMs?: number;
+  /** How many tracks the item holds, which sets how wide its tape stands. Unknown until loaded. */
+  trackCount?: number;
 };
 export type Match = { uri: string; name: string };
 
@@ -165,7 +165,7 @@ export function Shelf({
     if (!slotCount) return [];
     // Every tape at its widest with its gap, so a row never wraps and drops tapes.
     const width = Math.max(view.width, slotCount * MAX_PITCH + 24);
-    return packRows(layoutIds, width, (id, index) => tapeWidth(id, items[index]?.runtimeMs))[0] ?? [];
+    return packRows(layoutIds, width, (id, index) => tapeWidth(id, items[index]?.trackCount))[0] ?? [];
   }, [items, layoutIds, slotCount, view.width]);
   const lastPlacement = placements[placements.length - 1];
   const contentWidth = Math.max(view.width, lastPlacement ? lastPlacement.x + lastPlacement.width + 12 : 1);
