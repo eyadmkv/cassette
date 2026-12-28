@@ -1,4 +1,5 @@
 import type { PlaybackEngine, PlaybackSnapshot, Track } from "./playback";
+import { fillTrackFields } from "./playback";
 
 /** A tape sent from the shelf, and the track that was on the deck at the time. */
 export type ShelfPreview = {
@@ -33,7 +34,13 @@ export function deckView(preview: ShelfPreview | null, snapshot: PlaybackSnapsho
       startUri: snapshot.track || snapshot.playing ? undefined : preview.track.id,
     };
   }
-  const { track, playing } = snapshot;
+  const { playing } = snapshot;
+  // The engine has taken the tape, but its first report of the same track may
+  // describe it more thinly than the preview does (a restored tape carries its
+  // isrc, disc number, popularity and web URL with it). Fields the engine has
+  // not supplied yet stay filled from the preview instead of being dropped the
+  // moment the preview stops being shown; a different track is untouched.
+  const track = preview ? fillTrackFields(snapshot.track, preview.track) : snapshot.track;
   return {
     pulled: false,
     track,

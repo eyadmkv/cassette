@@ -13,7 +13,7 @@ import { createUpdater, tauriBackend, type UpdateState } from "./lib/update";
 import type { AuthState } from "./lib/session";
 import type { PlaybackSnapshot } from "./lib/playback";
 import type { ShelfItem } from "./Shelf";
-import { emptySnapshot } from "./lib/playback";
+import { emptySnapshot, fillTrackFields } from "./lib/playback";
 import { readShelfSettings, writeShelfSettings, type ShelfSettings } from "./lib/shelf-settings";
 import { attachMediaActions, syncMediaSession } from "./lib/media-session";
 import { reportPlaying } from "./lib/tray";
@@ -253,7 +253,9 @@ export default function App() {
     // turned off cannot write the entry back.
     const remember = () => {
       const now = latest.current;
-      const track = now.track ?? now.resumed?.track ?? null;
+      // A restored tape's extra fields (isrc, disc number, popularity, web URL) survive
+      // the save even when the engine's first report of the same track is thinner.
+      const track = fillTrackFields(now.track, now.resumed?.track) ?? now.resumed?.track ?? null;
       const positionMs = now.track ? now.positionMs : now.resumed?.positionMs ?? 0;
       saveResume({ route: now.route, track, positionMs, savedAt: Date.now() });
     };

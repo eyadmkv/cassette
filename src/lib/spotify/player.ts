@@ -7,6 +7,8 @@
  * working are four different things and the interface needs to tell them apart.
  */
 
+import { INITIAL_VOLUME } from "../playback";
+
 const SDK_SRC = "https://sdk.scdn.co/spotify-player.js";
 
 export type SdkTrack = {
@@ -15,6 +17,20 @@ export type SdkTrack = {
   duration_ms?: number;
   artists?: { name?: string }[];
   album?: { name?: string; uri?: string; images?: { url?: string; width?: number }[] };
+  /**
+   * The documented SDK track carries none of these, but a payload that does —
+   * a newer SDK, or one reshaped by an intermediary — must not lose them at
+   * the mapping layer. `provider.ts` reads them when present and validates
+   * them the same way the web API shape is validated in `types.ts`.
+   */
+  external_ids?: { isrc?: string };
+  external_urls?: { spotify?: string };
+  disc_number?: number;
+  popularity?: number;
+  /** The same fields in the flat shape the app's own Track type uses. */
+  isrc?: string;
+  spotifyUrl?: string;
+  discNumber?: number;
 };
 
 export type SdkState = {
@@ -24,6 +40,13 @@ export type SdkState = {
   repeat_mode?: number;
   shuffle?: boolean;
   track_window?: { current_track?: SdkTrack };
+  /**
+   * Not part of the documented state, which has no volume field at all (that
+   * is what `getVolume()` is for). Declared so a payload that does carry one
+   * is mapped instead of silently dropped; absent, the mapping leaves the
+   * snapshot's volume alone rather than inventing one.
+   */
+  volume?: number;
 };
 
 type SdkPlayer = {
@@ -111,8 +134,12 @@ export type SdkHandle = {
   getVolume(): Promise<number>;
 };
 
-/** The volume the player is created with, and what it reports if it cannot be asked. */
-const DEFAULT_VOLUME = 0.8;
+/**
+ * The volume the player is created with, and what it reports if it cannot be asked.
+ * The same value a snapshot is born with (INITIAL_VOLUME), so the knob agrees
+ * with the player from the first frame instead of opening at 100%.
+ */
+const DEFAULT_VOLUME = INITIAL_VOLUME;
 
 export async function startSdkPlayer(handlers: PlayerHandlers): Promise<SdkHandle> {
   await loadSdk();

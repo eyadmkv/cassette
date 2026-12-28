@@ -3,7 +3,7 @@ import type { Api } from "./api";
 import { SpotifyApiError } from "./api";
 import type { TokenSource } from "./auth";
 import type { SdkState } from "./player";
-import { shouldOfferPlayHere, type PlaybackSnapshot } from "../playback";
+import { INITIAL_VOLUME, shouldOfferPlayHere, type PlaybackSnapshot } from "../playback";
 import { positionAt } from "../lyrics/clock";
 
 /**
@@ -26,6 +26,10 @@ const player = vi.hoisted(() => ({
   /** What the player answers when the engine reconciles against its own state. */
   currentState: null as SdkState | null,
   gate: null as Promise<void> | null,
+  /** Whether the ready event has fired; the player will not answer volume before it. */
+  ready: false,
+  /** Whether getVolume refuses outright. */
+  volumeFails: false,
 }));
 
 vi.mock("./player", () => ({
@@ -37,7 +41,10 @@ vi.mock("./player", () => ({
       disconnect: vi.fn(),
       activate: async () => {},
       currentState: async () => player.currentState,
-      getVolume: async () => player.sdkVolume,
+      getVolume: async () => {
+        if (player.volumeFails || !player.ready) throw new Error("player not ready");
+        return player.sdkVolume;
+      },
     };
     player.handles.push(handle);
     if (player.gate) await player.gate;
@@ -108,6 +115,8 @@ beforeEach(() => {
   player.gate = null;
   player.sdkVolume = 0.8;
   player.currentState = null;
+  player.ready = false;
+  player.volumeFails = false;
   vi.stubGlobal("window", {
     setInterval: () => 0,
     clearInterval: () => undefined,
@@ -115,6 +124,11 @@ beforeEach(() => {
     clearTimeout: (id: number) => globalThis.clearTimeout(id),
   });
 });
+
+function fireReady(deviceId = "dev-1") {
+  player.ready = true;
+  player.handlers?.onReady(deviceId);
+}
 
 async function ready(commandTimeoutMs = 15_000) {
   const { createSpotifyEngine } = await import("./provider");
@@ -131,7 +145,7 @@ async function ready(commandTimeoutMs = 15_000) {
     },
   });
   await built.engine.start();
-  player.handlers?.onReady("dev-1");
+  fireReady();
   await built.refreshNow();
   return { built, ...fake };
 }
@@ -329,7 +343,7 @@ describe("a command pressed before the device exists", () => {
     await built.engine.start();
 
     const pressed = built.engine.play();
-    player.handlers?.onReady("dev-1");
+    fireReady();
     await expect(pressed).resolves.toBeUndefined();
     expect(fake.calls.map((call) => `${call.method} ${call.path}`)).toContain(
       "PUT /me/player/play?device_id=dev-1",
@@ -551,6 +565,38 @@ describe("the clock the sung line reads", () => {
 });
 
 describe("the volume on the first snapshot", () => {
+  it("is born at the volume the player is created with, not at 100%", async () => {
+    const { createSpotifyEngine } = await import("./provider");
+    const fake = createFakeApi();
+    const built = createSpotifyEngine({ tokens, api: fake.api });
+    expect((await built.engine.getSnapshot()).volume).toBe(INITIAL_VOLUME);
+    expect(INITIAL_VOLUME).toBeLessThan(1);
+  });
+
+  it("stays at the born volume when the player will not report its own", async () => {
+    player.volumeFails = true;
+    const { built } = await ready();
+    expect((await built.engine.getSnapshot()).volume).toBe(INITIAL_VOLUME);
+  });
+
+  it("lands the ready-time read even when ready beats the handle", async () => {
+    const { createSpotifyEngine } = await import("./provider");
+    const fake = createFakeApi();
+    player.sdkVolume = 0.42;
+    let release = () => {};
+    player.gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const built = createSpotifyEngine({ tokens, api: fake.api });
+    const started = built.engine.start();
+    await vi.waitFor(() => expect(player.handlers).not.toBeNull());
+    fireReady();
+    release();
+    await started;
+    for (let i = 0; i < 10; i += 1) await Promise.resolve();
+    expect((await built.engine.getSnapshot()).volume).toBeCloseTo(0.42);
+  });
+
   it("reads the player's own volume as soon as it starts", async () => {
     // The SDK state has no volume, so the snapshot starts at 100% unless the player is asked.
     player.sdkVolume = 0.42;
@@ -621,6 +667,64 @@ describe("completing a track the player cannot describe", () => {
     expect(track?.title).toBe("Window Seat");
     expect(track?.isrc).toBe("GBAYE0000001");
     expect(track?.discNumber).toBe(2);
+  });
+
+  it("takes the fields from the player's own report when it carries them", async () => {
+    const { built } = await ready();
+    player.handlers?.onState({
+      paused: false,
+      position: 1000,
+      duration: 200_000,
+      track_window: {
+        current_track: {
+          uri: "spotify:track:1",
+          name: "Window Seat",
+          duration_ms: 200_000,
+          disc_number: 2,
+          popularity: 55,
+          external_ids: { isrc: "GBAYE0000001" },
+          external_urls: { spotify: "https://open.spotify.com/track/1" },
+        },
+      },
+    });
+    expect((await built.engine.getSnapshot()).track).toMatchObject({
+      isrc: "GBAYE0000001",
+      discNumber: 2,
+      popularity: 55,
+      spotifyUrl: "https://open.spotify.com/track/1",
+    });
+  });
+
+  it("keeps the isrc when a later poll describes the track more thinly", async () => {
+    const { built, plan } = await ready();
+    plan("GET /me/player", { value: described });
+    await built.refreshNow();
+    player.handlers?.onState(playing("spotify:track:1", "Window Seat"));
+    expect((await built.engine.getSnapshot()).track?.isrc).toBe("GBAYE0000001");
+
+    // The next poll's item has no external ids at all. It replaces the cached
+    // API description, so only the snapshot still holds the isrc; the player
+    // reporting the same thin track again must not strip it.
+    plan("GET /me/player", {
+      value: {
+        ...described,
+        item: {
+          uri: "spotify:track:1",
+          name: "Window Seat",
+          duration_ms: 200_000,
+          artists: [{ name: "The Paper Lanterns" }],
+          album: { name: "Night Buses", uri: "spotify:album:1", images: [] },
+        },
+      },
+    });
+    await built.refreshNow();
+    player.handlers?.onState(playing("spotify:track:1", "Window Seat"));
+    expect((await built.engine.getSnapshot()).track).toMatchObject({
+      isrc: "GBAYE0000001",
+      discNumber: 2,
+      popularity: 55,
+      spotifyUrl: "https://open.spotify.com/track/1",
+    });
   });
 
   it("keeps it through the reconcile that follows a command", async () => {

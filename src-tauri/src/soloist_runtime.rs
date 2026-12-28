@@ -372,7 +372,7 @@ fn snapshot(connection: &str, message: Option<&str>) -> Value {
         "positionTimestampMs": null,
         "positionSpeed": 1.0,
         "durationMs": 0,
-        "volume": 1.0,
+        "volume": 0.8,
         "shuffle": false,
         "repeat": "off"
     });
@@ -1394,7 +1394,9 @@ fn apply_event(snapshot: &mut Value, event: &Value) -> bool {
             true
         }
         Some("track_changed") => {
-            snapshot["track"] = track_from_entity(&event["item"]);
+            let mut next_track = track_from_entity(&event["item"]);
+            preserve_track_fields(snapshot, &mut next_track);
+            snapshot["track"] = next_track;
             snapshot["positionMs"] = json!(0);
             snapshot["positionTimestampMs"] = Value::Null;
             snapshot["positionSpeed"] = json!(1.0);
@@ -1483,7 +1485,8 @@ fn apply_position(snapshot: &mut Value, position: &Value) -> bool {
 fn apply_playback_state(snapshot: &mut Value, event: &Value) {
     let status = event["status"].as_str().unwrap_or("idle");
     snapshot["playing"] = json!(status == "playing" || status == "buffering");
-    let next_track = track_from_entity(&event["item"]);
+    let mut next_track = track_from_entity(&event["item"]);
+    preserve_track_fields(snapshot, &mut next_track);
     let previous_track_id = snapshot["track"]["id"].as_str();
     let next_track_id = next_track["id"].as_str();
     if previous_track_id != next_track_id {
@@ -1589,6 +1592,37 @@ fn track_from_entity(entity: &Value) -> Value {
         "album": album,
         "durationMs": duration
     });
+    // The entity may carry the fuller web-API shape; pass those fields through
+    // when it does. Dropping them made the lyrics lookup fall back to title
+    // and artist alone even when they were known.
+    let isrc = entity["external_ids"]["isrc"]
+        .as_str()
+        .filter(|value| !value.trim().is_empty())
+        .or_else(|| entity["isrc"].as_str().filter(|value| !value.trim().is_empty()));
+    if let Some(isrc) = isrc {
+        track["isrc"] = json!(isrc.trim());
+    }
+    if let Some(disc) = entity["disc_number"].as_u64().filter(|disc| *disc >= 1) {
+        track["discNumber"] = json!(disc);
+    }
+    if let Some(popularity) = entity["popularity"].as_f64().filter(|value| value.is_finite()) {
+        // Popularity is a whole number on the wire; keep it one.
+        track["popularity"] = if popularity.fract() == 0.0 && (0.0..=u64::MAX as f64).contains(&popularity) {
+            json!(popularity as u64)
+        } else {
+            json!(popularity)
+        };
+    }
+    let spotify_url = entity["external_urls"]["spotify"]
+        .as_str()
+        .or_else(|| entity["spotifyUrl"].as_str())
+        .filter(|url| {
+            url.starts_with("https://open.spotify.com/")
+                && !url.chars().any(char::is_whitespace)
+        });
+    if let Some(url) = spotify_url {
+        track["spotifyUrl"] = json!(url);
+    }
     if let Some(album_id) = album_id {
         track["albumId"] = json!(album_id);
     }
@@ -1596,6 +1630,33 @@ fn track_from_entity(entity: &Value) -> Value {
         track["artworkUrl"] = json!(artwork);
     }
     track
+}
+
+/**
+ * A later event describing the same track more thinly must not strip fields
+ * an earlier one supplied (isrc, discNumber, spotifyUrl, popularity). Fields
+ * the new description lacks are carried over from the snapshot's track when
+ * the id is the same recording; a different track is left alone.
+ */
+fn preserve_track_fields(snapshot: &Value, next_track: &mut Value) {
+    let previous_id = snapshot["track"]["id"].as_str().map(str::to_string);
+    let next_id = next_track["id"].as_str().map(str::to_string);
+    if previous_id.is_none() || previous_id != next_id {
+        return;
+    }
+    let Some(previous) = snapshot["track"].as_object() else {
+        return;
+    };
+    let Some(next) = next_track.as_object_mut() else {
+        return;
+    };
+    for field in ["isrc", "discNumber", "spotifyUrl", "popularity"] {
+        if !next.contains_key(field) {
+            if let Some(value) = previous.get(field) {
+                next.insert(field.to_string(), value.clone());
+            }
+        }
+    }
 }
 
 fn fill_random(bytes: &mut [u8]) -> Result<(), String> {
@@ -1880,5 +1941,78 @@ mod tests {
         ));
         assert_eq!(state["shuffle"], false);
         assert_eq!(state["repeat"], "one");
+    }
+
+    #[test]
+    fn track_fields_from_the_entity_pass_through_and_survive_thinner_events() {
+        let mut state = snapshot("ready", None);
+        let described = json!({
+            "type": "playback_state",
+            "status": "playing",
+            "position": { "position_ms": 1_000, "timestamp_ms": 1, "speed": 1.0 },
+            "volume": 50,
+            "is_active": true,
+            "item": {
+                "uri": "spotify:track:1",
+                "external_ids": { "isrc": "GBAYE0000001" },
+                "external_urls": { "spotify": "https://open.spotify.com/track/1" },
+                "disc_number": 2,
+                "popularity": 55,
+                "decorations": {
+                    "identity": { "name": "Window Seat" },
+                    "playback": { "duration_ms": 180_000 }
+                }
+            },
+            "options": { "shuffle": false, "repeat": "off" }
+        });
+        assert!(apply_event(&mut state, &described));
+        assert_eq!(state["track"]["isrc"], "GBAYE0000001");
+        assert_eq!(state["track"]["discNumber"], 2);
+        assert_eq!(state["track"]["popularity"], 55);
+        assert_eq!(
+            state["track"]["spotifyUrl"],
+            "https://open.spotify.com/track/1"
+        );
+
+        // The next event describes the same recording without any of them; the
+        // fields already known are carried over, not dropped.
+        let thin = json!({
+            "type": "playback_state",
+            "status": "paused",
+            "position": { "position_ms": 2_000, "timestamp_ms": 2, "speed": 1.0 },
+            "volume": 50,
+            "is_active": true,
+            "item": {
+                "uri": "spotify:track:1",
+                "decorations": {
+                    "identity": { "name": "Window Seat" },
+                    "playback": { "duration_ms": 180_000 }
+                }
+            },
+            "options": { "shuffle": false, "repeat": "off" }
+        });
+        assert!(apply_event(&mut state, &thin));
+        assert_eq!(state["track"]["isrc"], "GBAYE0000001");
+        assert_eq!(state["track"]["discNumber"], 2);
+        assert_eq!(
+            state["track"]["spotifyUrl"],
+            "https://open.spotify.com/track/1"
+        );
+
+        // A different recording borrows nothing.
+        let other = json!({
+            "type": "track_changed",
+            "item": {
+                "uri": "spotify:track:2",
+                "decorations": {
+                    "identity": { "name": "Second track" },
+                    "playback": { "duration_ms": 90_000 }
+                }
+            }
+        });
+        assert!(apply_event(&mut state, &other));
+        assert_eq!(state["track"]["id"], "spotify:track:2");
+        assert_eq!(state["track"]["isrc"], Value::Null);
+        assert_eq!(state["track"]["discNumber"], Value::Null);
     }
 }

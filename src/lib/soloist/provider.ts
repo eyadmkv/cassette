@@ -1,5 +1,6 @@
 import type { PlaybackEngine, PlaybackSnapshot, Repeat, Track } from "../playback";
-import { emptySnapshot } from "../playback";
+import { emptySnapshot, fillTrackFields, INITIAL_VOLUME } from "../playback";
+import { spotifyContentUrl } from "../spotify/types";
 import {
   onSoloistState,
   soloistGetState,
@@ -34,14 +35,26 @@ const trackOf = (value: unknown): Track | null => {
   const id = optionalText(value.id);
   const title = optionalText(value.title);
   if (!id || !title) return null;
+  const discNumber = optionalFinite(value.discNumber);
+  // The four fields below only ever reach this mapper when the native payload
+  // carries them; dropping them here made the lyrics lookup fall back to
+  // title and artist alone even when they were known.
   return {
     id,
     title,
     artist: optionalText(value.artist) ?? "Unknown artist",
+    primaryArtist: optionalText(value.primaryArtist),
     album: optionalText(value.album) ?? "",
     albumId: optionalText(value.albumId),
+    discNumber:
+      discNumber !== undefined && Number.isInteger(discNumber) && discNumber >= 1
+        ? discNumber
+        : undefined,
     artworkUrl: optionalText(value.artworkUrl),
+    spotifyUrl: spotifyContentUrl(value.spotifyUrl),
     durationMs: Math.max(0, finite(value.durationMs, 0)),
+    isrc: optionalText(value.isrc),
+    popularity: optionalFinite(value.popularity),
   };
 };
 
@@ -94,7 +107,7 @@ export function mapSoloistSnapshot(raw: unknown): MappedSoloistSnapshot {
     track,
     positionMs,
     durationMs: Math.max(0, finite(value.durationMs, track?.durationMs ?? 0)),
-    volume: Math.max(0, Math.min(1, finite(value.volume, 1))),
+    volume: Math.max(0, Math.min(1, finite(value.volume, INITIAL_VOLUME))),
     shuffle: value.shuffle === true,
     repeat: repeatOf(value.repeat),
     ...(message ? { message } : {}),
@@ -275,8 +288,12 @@ export function createSoloistEngine() {
       );
     }
 
+    // A payload that describes the same track more thinly than the last one
+    // must not strip the fields already known (isrc and its companions).
+    const completedTrack = fillTrackFields(mapped.snapshot.track, snapshot.track);
     snapshot = {
       ...mapped.snapshot,
+      ...(completedTrack ? { track: completedTrack } : {}),
       positionMs,
       positionAnchor: {
         positionMs: positionAnchor.positionMs,

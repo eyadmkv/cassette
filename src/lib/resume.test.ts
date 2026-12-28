@@ -59,6 +59,32 @@ describe("what a launch restores", () => {
     expect(read?.positionMs).toBe(61_000);
   });
 
+  it("keeps a restored tape's isrc, disc number, popularity and web URL", () => {
+    const storage = new MemoryStorage();
+    saveResume(
+      state({
+        track: {
+          id: "spotify:track:1",
+          title: "Kid A",
+          artist: "Radiohead",
+          album: "Kid A",
+          durationMs: 240_000,
+          discNumber: 2,
+          spotifyUrl: "https://open.spotify.com/track/1",
+          isrc: "GBAYE0000001",
+          popularity: 55,
+        },
+      }),
+      storage,
+    );
+    expect(readResume(NOW, storage)?.track).toMatchObject({
+      discNumber: 2,
+      spotifyUrl: "https://open.spotify.com/track/1",
+      isrc: "GBAYE0000001",
+      popularity: 55,
+    });
+  });
+
   it("never restores a position past the end of the tape", () => {
     const storage = new MemoryStorage();
     saveResume(state({ positionMs: 9_999_999 }), storage);

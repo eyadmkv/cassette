@@ -17,7 +17,9 @@ import type {
 
   Track,
 } from "../playback";
-import { emptySnapshot } from "../playback";
+import { emptySnapshot, fillTrackFields } from "../playback";
+
+export { fillTrackFields };
 import { isTrackUri } from "../deck-view";
 import { query, SpotifyApiError, type Api } from "./api";
 import {
@@ -27,7 +29,7 @@ import {
   specFor,
   SETTLE_MS,
 } from "../command-coordinator";
-import { toTrack } from "./types";
+import { spotifyContentUrl, toTrack } from "./types";
 import { startSdkPlayer, type PlayerErrorKind, type SdkHandle, type SdkState } from "./player";
 import type { TokenSource } from "./auth";
 
@@ -124,9 +126,16 @@ const trackOf = (state: SdkState | null): Track | null => {
   if (!current?.uri || !current.name) return null;
   const images = current.album?.images ?? [];
   const artwork = images.slice().sort((a, b) => (b.width ?? 0) - (a.width ?? 0))[0]?.url;
-  // The SDK's track object is thin: it has no isrc, no disc number, no popularity and no web
-  // URL. A track read straight from the player is therefore the thinnest one the app ever
-  // publishes. `fillTrackFields` below lets the web API read supply those for the same track.
+  // The documented SDK track object is thin: no isrc, no disc number, no popularity and no
+  // web URL. Those are read here anyway, in both the web API's shape and the flat app shape,
+  // because dropping them when a payload does carry them is silent and expensive: the lyrics
+  // lookup compares isrc and falls back to title and artist alone without one, so two
+  // pressings of the same song become indistinguishable. Values are held to the same rules
+  // `toTrack` applies to a web API payload. `fillTrackFields` then completes whatever the
+  // player still left out from a fuller description of the same track.
+  const isrc = current.external_ids?.isrc ?? current.isrc;
+  const discNumber = current.disc_number ?? current.discNumber;
+  const popularity = current.popularity;
   return {
     id: current.uri,
     title: current.name,
@@ -134,38 +143,21 @@ const trackOf = (state: SdkState | null): Track | null => {
     primaryArtist: current.artists?.[0]?.name,
     album: current.album?.name ?? "",
     albumId: current.album?.uri,
+    discNumber:
+      typeof discNumber === "number" && Number.isInteger(discNumber) && discNumber >= 1
+        ? discNumber
+        : undefined,
     artworkUrl: artwork,
+    spotifyUrl: spotifyContentUrl(current.external_urls?.spotify ?? current.spotifyUrl),
     // The SDK's own track object carries no duration; the state does, and it is the same
     // measurement. Without this the track went to the lyrics walk at zero seconds, which reads
     // as a duration nobody can match and costs a timed sheet its timing.
     durationMs: current.duration_ms ?? state?.duration ?? 0,
+    isrc: typeof isrc === "string" && isrc.trim() ? isrc.trim() : undefined,
+    popularity:
+      typeof popularity === "number" && Number.isFinite(popularity) ? popularity : undefined,
   };
 };
-
-/**
- * Fill in what the player cannot describe about a track.
- *
- * The SDK's track stops at id, name, artists, album, artwork and duration. An isrc, a disc
- * number, a popularity and a web URL only ever come from the web API. Leaving them off was
- * silent: the lyrics panel had no isrc to compare, so it fell back to title and artist and
- * could not tell two pressings of the same song apart. The API's description of the same
- * track now fills whatever the player left out. A different track id is a different
- * recording, and is returned untouched.
- */
-export function fillTrackFields(track: Track | null, from: Track | null | undefined): Track | null {
-  if (!track || !from || from.id !== track.id) return track;
-  return {
-    ...track,
-    primaryArtist: track.primaryArtist ?? from.primaryArtist,
-    albumId: track.albumId ?? from.albumId,
-    discNumber: track.discNumber ?? from.discNumber,
-    artworkUrl: track.artworkUrl ?? from.artworkUrl,
-    spotifyUrl: track.spotifyUrl ?? from.spotifyUrl,
-    durationMs: track.durationMs || from.durationMs,
-    isrc: track.isrc ?? from.isrc,
-    popularity: track.popularity ?? from.popularity,
-  };
-}
 
 
 /**
@@ -184,9 +176,23 @@ export function anchorFor(
   return { positionMs, atMs, speed: playing ? 1 : 0 };
 }
 
-/** Pure mapping from an SDK state to the interface's snapshot fields. */
-export function mapSdkState(state: SdkState | null): Partial<PlaybackSnapshot> {
+const clampedVolume = (value: number | undefined): number | undefined =>
+  typeof value === "number" && Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : undefined;
+
+/**
+ * Pure mapping from an SDK state to the interface's snapshot fields.
+ *
+ * Volume is part of the mapping, not an afterthought: the caller passes the
+ * player's own reading (read once per start via `getVolume()`, which an SDK
+ * state event cannot supply) and it wins over a volume the payload itself
+ * carried. When neither is known the field is left out entirely, so applying
+ * the patch keeps the snapshot's current volume instead of resetting it —
+ * resetting to a default here is what opened the knob at 100% until the
+ * fifteen-second poll caught up.
+ */
+export function mapSdkState(state: SdkState | null, volume?: number): Partial<PlaybackSnapshot> {
   if (!state) return { playing: false };
+  const mappedVolume = clampedVolume(volume) ?? clampedVolume(state.volume);
   return {
     playing: !state.paused,
     track: trackOf(state),
@@ -194,6 +200,7 @@ export function mapSdkState(state: SdkState | null): Partial<PlaybackSnapshot> {
     durationMs: state.duration ?? 0,
     repeat: REPEATS[state.repeat_mode ?? 0] ?? "off",
     shuffle: Boolean(state.shuffle),
+    ...(mappedVolume !== undefined ? { volume: mappedVolume } : {}),
   };
 }
 
@@ -266,6 +273,12 @@ export function createSpotifyEngine(options: SpotifyProviderOptions) {
   let skipWatch: { until: number } | null = null;
   /** The last track the web API described, which is the only description that carries an isrc. */
   let apiTrack: Track | null = null;
+  /**
+   * A volume read asked for before the SDK handle existed. On a first start the
+   * ready event fires before `startSdkPlayer` returns its handle, so the read
+   * from `onReady` finds no player; this remembers it until the handle lands.
+   */
+  let volumeReadPending = false;
 
   const emit = () => {
     const current = snapshot;
@@ -295,28 +308,47 @@ export function createSpotifyEngine(options: SpotifyProviderOptions) {
    */
   const applySdkState = (state: SdkState | null) => {
     const mapped = mapSdkState(state);
-    const completed = fillTrackFields(mapped.track ?? null, apiTrack);
+    // Completed from both fuller descriptions of the same track: the last one
+    // the web API gave, and the track already on the snapshot. The second is
+    // not redundant — a poll whose item describes the track more thinly
+    // replaces `apiTrack`, and only the snapshot still holds the isrc it
+    // dropped. Either way, a thin player report never strips fields that are
+    // already known, which is how a restored tape used to lose them.
+    const completed = fillTrackFields(fillTrackFields(mapped.track ?? null, apiTrack), snapshot.track);
     update(completed ? { ...mapped, track: completed } : mapped);
   };
 
   /**
    * Ask the player for its own volume.
    *
-   * The SDK state has no volume field, so without this the snapshot keeps the 100% it was
+   * The SDK state has no volume field, so without this the snapshot keeps the volume it was
    * born with until the first poll answers, which is a knob that does not match the sound
    * coming out of the speakers for the first few seconds after a launch or a reconnect.
    * It is read once per start rather than on every state event, so it cannot fight the
-   * optimistic value `setVolume` publishes.
+   * optimistic value `setVolume` publishes. A read asked for before the handle exists, or
+   * one the player refuses, stays pending for the next trigger instead of being dropped.
    */
   const readSdkVolume = async () => {
+    if (disposed) return;
     const player = sdk;
-    if (disposed || !player) return;
+    if (!player) {
+      volumeReadPending = true;
+      return;
+    }
     try {
       const value = await player.getVolume();
-      if (disposed || typeof value !== "number" || !Number.isFinite(value)) return;
+      // A handle replaced or torn down while the read was in flight must not
+      // publish its volume over the new player's.
+      if (disposed || sdk !== player) return;
+      if (typeof value !== "number" || !Number.isFinite(value)) {
+        volumeReadPending = true;
+        return;
+      }
+      volumeReadPending = false;
       update({ volume: Math.min(1, Math.max(0, value)) });
     } catch {
       // A player that will not report its volume leaves the last known value in place.
+      if (!disposed && sdk === player) volumeReadPending = true;
     }
   };
 
@@ -522,6 +554,7 @@ export function createSpotifyEngine(options: SpotifyProviderOptions) {
     stopPoller();
     skipWatch = null;
     ownDeviceId = null;
+    volumeReadPending = false;
     sdk?.disconnect();
     sdk = null;
 
@@ -623,9 +656,10 @@ export function createSpotifyEngine(options: SpotifyProviderOptions) {
           return;
         }
         sdk = handle;
-        // The ready event fires before the handle exists on a first start, so the volume is
-        // also read here; on a reconnect the ready path has already done it.
-        void readSdkVolume();
+        // The ready event fires before the handle exists on a first start, so the volume read
+        // it asked for is pending; this is where it lands. In the other ordering ready has
+        // yet to fire, and its handler makes the same request once the handle exists.
+        if (volumeReadPending) void readSdkVolume();
       } catch (error) {
         if (disposed || mine !== generation) return;
         update({

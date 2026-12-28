@@ -93,11 +93,15 @@ function readTrack(value: unknown): Track | null {
     durationMs: saved.durationMs,
     ...(typeof saved.primaryArtist === "string" ? { primaryArtist: saved.primaryArtist } : {}),
     ...(typeof saved.albumId === "string" ? { albumId: saved.albumId } : {}),
-    ...(typeof saved.discNumber === "number" ? { discNumber: saved.discNumber } : {}),
+    ...(typeof saved.discNumber === "number" && Number.isFinite(saved.discNumber)
+      ? { discNumber: saved.discNumber }
+      : {}),
     ...(typeof saved.artworkUrl === "string" ? { artworkUrl: saved.artworkUrl } : {}),
     ...(typeof saved.spotifyUrl === "string" ? { spotifyUrl: saved.spotifyUrl } : {}),
     ...(typeof saved.isrc === "string" ? { isrc: saved.isrc } : {}),
-    ...(typeof saved.popularity === "number" ? { popularity: saved.popularity } : {}),
+    ...(typeof saved.popularity === "number" && Number.isFinite(saved.popularity)
+      ? { popularity: saved.popularity }
+      : {}),
   };
 }
 

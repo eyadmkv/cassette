@@ -67,6 +67,35 @@ describe("what the deck shows", () => {
     expect(markup).toContain("3:05");
   });
 
+  it("keeps a restored tape's fields when the engine reports the same track thinly", () => {
+    const restored: Track = {
+      ...old,
+      isrc: "GBAYE0000001",
+      discNumber: 2,
+      popularity: 55,
+      spotifyUrl: "https://open.spotify.com/track/old",
+    };
+    const thin: Track = { ...old, title: "Engine Title" };
+    const snapshot = { ...ready, playing: true, track: thin, durationMs: 200_000 };
+    const view = deckView({ track: restored, previousId: null, positionMs: 61_000 }, snapshot, null);
+    expect(view.pulled).toBe(false);
+    // The engine's own words win where it has them; its silence does not strip the rest.
+    expect(view.track).toMatchObject({
+      title: "Engine Title",
+      isrc: "GBAYE0000001",
+      discNumber: 2,
+      popularity: 55,
+      spotifyUrl: "https://open.spotify.com/track/old",
+    });
+
+    const other = deckView(
+      { track: restored, previousId: null },
+      { ...snapshot, track: fromTape },
+      null,
+    );
+    expect(other.track?.isrc).toBeUndefined();
+  });
+
   it("is taken when the engine resumes the same first track", () => {
     const paused = { ...ready, track: fromTape, durationMs: 185_000 };
     expect(deckView(pull(fromTape.id), paused, null).pulled).toBe(true);

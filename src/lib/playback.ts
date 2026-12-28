@@ -61,6 +61,16 @@ export type PlaybackSnapshot = {
   message?: string;
 };
 
+/**
+ * The volume a snapshot is born with, before any engine has reported.
+ *
+ * Spotify's player is created at this volume (see DEFAULT_VOLUME in
+ * spotify/player.ts), so a fresh snapshot already agrees with the player it is
+ * about to start. Born at 1 instead, the knob opened at 100% and then jumped
+ * to wherever the player actually was when the first poll answered.
+ */
+export const INITIAL_VOLUME = 0.8;
+
 export const emptySnapshot: PlaybackSnapshot = {
   connection: "unconfigured",
   activeDevice: null,
@@ -69,10 +79,33 @@ export const emptySnapshot: PlaybackSnapshot = {
   track: null,
   positionMs: 0,
   durationMs: 0,
-  volume: 1,
+  volume: INITIAL_VOLUME,
   shuffle: false,
   repeat: "off",
 };
+
+/**
+ * Fill in what one description of a track left out, from another description of
+ * the same track. The player never carries an isrc, a disc number, a popularity
+ * or a web URL, and a later thin report must not drop them once any source has
+ * supplied them: the lyrics lookup compares isrc, and a restored tape carries
+ * them in the snapshot it was saved from. A different track id is a different
+ * recording, and is returned untouched.
+ */
+export function fillTrackFields(track: Track | null, from: Track | null | undefined): Track | null {
+  if (!track || !from || from.id !== track.id) return track;
+  return {
+    ...track,
+    primaryArtist: track.primaryArtist ?? from.primaryArtist,
+    albumId: track.albumId ?? from.albumId,
+    discNumber: track.discNumber ?? from.discNumber,
+    artworkUrl: track.artworkUrl ?? from.artworkUrl,
+    spotifyUrl: track.spotifyUrl ?? from.spotifyUrl,
+    durationMs: track.durationMs || from.durationMs,
+    isrc: track.isrc ?? from.isrc,
+    popularity: track.popularity ?? from.popularity,
+  };
+}
 
 /** The single playback boundary used by the app. */
 export interface PlaybackEngine {
