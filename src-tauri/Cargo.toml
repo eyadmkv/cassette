@@ -1,6 +1,6 @@
 [package]
 name = "cassette"
-version = "0.8.1"
+version = "0.9.0"
 description = "A desktop music player with an analog soul."
 authors = ["Cassette contributors"]
 edition = "2021"
