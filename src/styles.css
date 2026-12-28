@@ -279,7 +279,7 @@ nav button:active, nav button[aria-current] { transform: translateY(3px); --rest
    caption starts and the dial has no ticks. */
 .knob { overflow: visible; }
 .knob:focus-visible { outline-color: transparent !important; box-shadow: none !important; }
-.knob-focus-inner, .knob-focus-outer { fill: none; stroke: none; stroke-width: 2.5; }
+.knob-focus-inner, .knob-focus-outer { fill: none; stroke: none; stroke-width: 2; }
 .knob:focus-visible .knob-focus-inner { stroke: var(--color-ink); }
 .knob:focus-visible .knob-focus-outer { stroke: var(--color-surface); }
 .knob-track { fill: none; stroke: #6b7279; stroke-width: 2.6; stroke-linecap: round; }

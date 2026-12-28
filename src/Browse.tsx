@@ -318,7 +318,7 @@ export function Browse({
   onShelfTrack?: (item: ShelfItem) => void;
   shelfSettings: ShelfSettings;
 }) {
-  const [tab, setTab] = useState<"Playlists" | "Albums" | "Artists" | "Liked">("Playlists");
+  const [tab, setTab] = useState<"Playlists" | "Albums" | "Artists" | "Liked">("Albums");
 
   if (route.name === "explore") {
     return (
