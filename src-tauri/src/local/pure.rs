@@ -219,7 +219,8 @@ pub fn diff(
 /// The album view and the crate page over albums, never over tracks: paging by track splits an
 /// album across a page boundary and then sorts each page, so half an album appears in one place
 /// and half in another. An album is the unit, so an album is what a page holds.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AlbumSummary {
     pub album_key: String,
     pub album: String,
