@@ -257,8 +257,15 @@ mod tests {
         assert!(first.seen.is_empty());
 
         let second = scan(&root, &artwork, &Index::default(), &first.seen);
-        assert_eq!(second.unreadable.len(), 1, "the second scan reports it again");
-        assert!(second.seen.is_empty(), "and still remembers nothing about it");
+        assert_eq!(
+            second.unreadable.len(),
+            1,
+            "the second scan reports it again"
+        );
+        assert!(
+            second.seen.is_empty(),
+            "and still remembers nothing about it"
+        );
         assert_eq!(second.read, 1, "it was read again rather than skipped");
 
         std::fs::remove_dir_all(&root).unwrap();

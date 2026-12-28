@@ -242,7 +242,10 @@ pub fn albums(tracks: &[LocalTrack]) -> Vec<AlbumSummary> {
     });
     let mut seen: Vec<AlbumSummary> = Vec::new();
     for track in ordered {
-        if let Some(known) = seen.iter_mut().find(|album| album.album_key == track.album_key) {
+        if let Some(known) = seen
+            .iter_mut()
+            .find(|album| album.album_key == track.album_key)
+        {
             known.tracks += 1;
             // One track carrying a cover is enough: the rest were tagged without one.
             if known.artwork.is_none() && track.artwork.is_some() {
@@ -272,7 +275,11 @@ pub fn album_tracks(tracks: &[LocalTrack], album_key: &str) -> Vec<LocalTrack> {
         left.disc_number
             .unwrap_or(u32::MAX)
             .cmp(&right.disc_number.unwrap_or(u32::MAX))
-            .then_with(|| left.track_number.unwrap_or(u32::MAX).cmp(&right.track_number.unwrap_or(u32::MAX)))
+            .then_with(|| {
+                left.track_number
+                    .unwrap_or(u32::MAX)
+                    .cmp(&right.track_number.unwrap_or(u32::MAX))
+            })
             .then_with(|| left.title.to_lowercase().cmp(&right.title.to_lowercase()))
             .then_with(|| left.path.cmp(&right.path))
     });
@@ -281,7 +288,11 @@ pub fn album_tracks(tracks: &[LocalTrack], album_key: &str) -> Vec<LocalTrack> {
 
 /// One page of albums, with the offset the next page starts at, or None at the end. An album is
 /// never split: the unit of the page is the album.
-pub fn album_page(albums: &[AlbumSummary], offset: usize, limit: usize) -> (Vec<AlbumSummary>, usize) {
+pub fn album_page(
+    albums: &[AlbumSummary],
+    offset: usize,
+    limit: usize,
+) -> (Vec<AlbumSummary>, usize) {
     let start = offset.min(albums.len());
     let size = limit.max(1);
     let end = (start + size).min(albums.len());
@@ -368,7 +379,12 @@ mod tests {
         tracks.reverse();
         let key = album_key("Marina Fell", "Low Tide");
         let held = album_tracks(&tracks, &key);
-        assert_eq!(held.iter().map(|track| track.title.as_str()).collect::<Vec<_>>(), vec!["tidewater", "salt air", "last ferry"]);
+        assert_eq!(
+            held.iter()
+                .map(|track| track.title.as_str())
+                .collect::<Vec<_>>(),
+            vec!["tidewater", "salt air", "last ferry"]
+        );
         assert!(album_tracks(&tracks, "someone else").is_empty());
     }
 
