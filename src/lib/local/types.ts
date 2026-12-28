@@ -53,6 +53,8 @@ export type AlbumSummary = {
    * tape, and its name comes from this path rather than from a tag that does not exist.
    */
   folder?: string;
+  /** How many discs the album was released on; a spine prints a side only when there is more than one. */
+  discs?: number;
   artwork?: string;
   tracks: number;
 };

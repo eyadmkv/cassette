@@ -27,9 +27,9 @@ import { readAlbumTracks } from "./lib/local/client";
 import type { LocalTrack } from "./lib/local/types";
 import { AlbumJCard } from "./AlbumJCard";
 import { recordPrint } from "./lib/record-print";
-import { albumSpineLines, splitMerged } from "./lib/local/shelf";
+import { albumSpineLines, localCopies, splitMerged } from "./lib/local/shelf";
 import { groupAlbumSides } from "./lib/album-sides";
-import type { ShelfSettings } from "./lib/shelf-settings";
+import type { ShelfOrder, ShelfSettings } from "./lib/shelf-settings";
 import {
   addPage,
   emptyCollection,
@@ -523,6 +523,21 @@ function PlaylistShelf({
   );
 }
 
+/**
+ * One run, one sort.
+ *
+ * A local tape is the same object as any other, so it stands in the run by its own name rather
+ * than in a block after it. The two orders that are not by name — recently played, and the order
+ * the albums were added in — have no name position to hold, so there the local tapes follow the
+ * run instead of being filed into a sequence that is not alphabetical.
+ */
+function interleave(albums: ShelfItem[], local: ShelfItem[], order: ShelfOrder): ShelfItem[] {
+  if (!local.length) return albums;
+  if (order !== "artist-a-z") return [...albums, ...local];
+  const combined = [...albums, ...local];
+  return combined.sort((left, right) => left.name.localeCompare(right.name, undefined, { sensitivity: "base" }));
+}
+
 function AlbumShelf({
   catalog,
   onOpen,
@@ -594,8 +609,8 @@ function AlbumShelf({
       source: "local",
       // The name was written by a person, so it is set at 600 rather than printed at 800.
       written: true,
-      // A home recording carries no factory print, so no side line until a disc number says so.
-      side: null,
+      // A home recording carries no factory print; a multi-disc album says which disc it opens on.
+      side: lines.side,
     };
   });
 
@@ -609,9 +624,9 @@ function AlbumShelf({
       )}
       <Shelf
         label="Saved albums"
-        items={[...items, ...localItems]}
+        items={interleave(items, localItems, shelfSettings.shelfOrder)}
         totalItems={(index.total ?? 0) + localItems.length}
-        letterIndex={appendLetterIndex({}, [...items, ...localItems], 0)}
+        letterIndex={appendLetterIndex({}, interleave(items, localItems, shelfSettings.shelfOrder), 0)}
         letterIndexStatus={index.status}
         letterIndexMessage={index.message}
         resumeLetterIndex={index.resume}
@@ -942,6 +957,8 @@ function AlbumView({
   // is a fresh load rather than the same cached failure.
   const [attempt, setAttempt] = useState(0);
   const album = useLoad(`album:${id}:${attempt}`, (signal) => catalog.album(id, signal));
+  // Asked before the early returns: the merge count is part of what the record says about itself.
+  const local = useLocalLibrary();
   const tracks = usePagedLoad(`album-tracks:${id}`, (offset, signal) => catalog.albumTracks(id, offset, signal));
   const previousSide = useRef<string | null>(null);
   const [sideFlipping, setSideFlipping] = useState(false);
@@ -1075,9 +1092,12 @@ function AlbumView({
             <h2 dir="auto">{data.name}</h2>
             <p className="record-artist" dir="auto">{data.artists}</p>
             <p className="record-print">
-              {[data.albumType, formatRelease(data.releaseDate, data.releasePrecision), data.totalTracks ? plural(data.totalTracks, "track") : undefined]
-                .filter(Boolean)
-                .join(" · ")}
+              {recordPrint({
+                albumType: data.albumType,
+                release: formatRelease(data.releaseDate, data.releasePrecision),
+                totalTracks: data.totalTracks,
+                onThisComputer: localCopies(local.albums, data.artists, data.name),
+              })}
             </p>
           </div>
 

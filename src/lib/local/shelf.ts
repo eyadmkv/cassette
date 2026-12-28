@@ -62,18 +62,42 @@ export function splitMerged(
  * not generic is the title, and the folder it was found in is the second line, with the count
  * standing in when the title was already specific.
  */
-export function albumSpineLines(album: Pick<AlbumSummary, "album" | "albumArtist" | "folder" | "tracks">): {
+export function albumSpineLines(album: Pick<AlbumSummary, "album" | "albumArtist" | "folder" | "tracks" | "discs">): {
   title: string;
   sub: string;
   /** True when line 2 is carrying the path, which is when the count belongs on the album page. */
   subIsPath: boolean;
+  /**
+   * The label's third line, or null for a home recording, which carries no factory print. A
+   * multi-disc album prints the letter of its first disc, because one tape holds the whole release.
+   */
+  side: string | null;
 } {
+  const multiDisc = (album.discs ?? 1) > 1;
+  const side = multiDisc ? "SIDE A" : null;
   if (album.album.trim()) {
-    return { title: album.album, sub: album.albumArtist.trim() || album.album, subIsPath: false };
+    return { title: album.album, sub: album.albumArtist.trim() || album.album, subIsPath: false, side };
   }
   const folder = album.folder ?? "";
   const named = nameFolder({ path: folder, count: album.tracks });
-  return { title: named.title, sub: named.sub, subIsPath: named.subIsPath };
+  return { title: named.title, sub: named.sub, subIsPath: named.subIsPath, side };
+}
+
+/**
+ * How many copies of this album live on this computer, when a local album merged into it.
+ *
+ * The album page asks this of its own record: the merge is a fact about the album, and the page
+ * states it in words rather than marking the rows that happen to be local.
+ */
+export function localCopies(
+  albums: readonly LocalAlbumFace[],
+  artists: string,
+  name: string,
+): number | undefined {
+  const match = albums.find(
+    (album) => fold(album.albumArtist) === fold(artists) && fold(album.album) === fold(name),
+  );
+  return match && match.tracks > 0 ? match.tracks : undefined;
 }
 
 /** The name a single loose file prints when it is the only thing in its folder. */

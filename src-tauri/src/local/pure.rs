@@ -228,6 +228,9 @@ pub struct AlbumSummary {
     /// The folder this album is, when its tracks carry no album tag. A folder tape's name comes
     /// from its path, so the path has to reach the screen that names it.
     pub folder: Option<String>,
+    /// How many discs this album was released on. A spine prints a side only when there is more
+    /// than one, because a single disc has nothing to tell apart.
+    pub discs: u32,
     pub artwork: Option<String>,
     pub tracks: usize,
 }
@@ -251,6 +254,7 @@ pub fn albums(tracks: &[LocalTrack]) -> Vec<AlbumSummary> {
             .find(|album| album.album_key == track.album_key)
         {
             known.tracks += 1;
+            known.discs = known.discs.max(track.disc_number.unwrap_or(1));
             // One track carrying a cover is enough: the rest were tagged without one.
             if known.artwork.is_none() && track.artwork.is_some() {
                 known.artwork = track.artwork.clone();
@@ -262,6 +266,7 @@ pub fn albums(tracks: &[LocalTrack]) -> Vec<AlbumSummary> {
             album: track.album.clone(),
             album_artist: track.album_artist.clone(),
             folder: folder_of(track),
+            discs: track.disc_number.unwrap_or(1).max(1),
             artwork: track.artwork.clone(),
             tracks: 1,
         });
@@ -272,7 +277,13 @@ pub fn albums(tracks: &[LocalTrack]) -> Vec<AlbumSummary> {
 /// How much a file's format is worth when the same song exists twice: lossless first, then the
 /// containers that carry a lossless stream, then a lossy one, then anything this does not know.
 fn format_rank(path: &str) -> u8 {
-    match path.rsplit('.').next().unwrap_or_default().to_lowercase().as_str() {
+    match path
+        .rsplit('.')
+        .next()
+        .unwrap_or_default()
+        .to_lowercase()
+        .as_str()
+    {
         "flac" => 0,
         "wav" => 1,
         "m4a" => 2,
@@ -784,5 +795,4 @@ mod tests {
         assert_eq!(kept.len(), 2);
         assert!(duplicates.is_empty());
     }
-
 }

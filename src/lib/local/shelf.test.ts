@@ -47,6 +47,7 @@ describe("albumSpineLines", () => {
       title: "Low Tide",
       sub: "Marina Fell",
       subIsPath: false,
+      side: null,
     });
   });
 
@@ -55,6 +56,7 @@ describe("albumSpineLines", () => {
       title: "Kitchen 2019",
       sub: "300 tracks",
       subIsPath: false,
+      side: null,
     });
   });
 
@@ -63,6 +65,7 @@ describe("albumSpineLines", () => {
       title: "Eyad",
       sub: "Music",
       subIsPath: true,
+      side: null,
     });
   });
 });
