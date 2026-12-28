@@ -292,29 +292,41 @@ function paintedOrGaveUp(): Promise<void> {
   ]);
 }
 
-void (async () => {
+/**
+ * The shooter drives this: it presses what needs pressing, then asks the page to settle and
+ * hand back what is actually on screen. Nothing is captured on a timer any more, and the page
+ * does not decide for itself that a screen is ready before the screen has been asked for.
+ */
+type Shot = Record<string, number | null>;
+
+(window as unknown as { __settle: () => Promise<Shot> }).__settle = async () => {
   await paintedOrGaveUp();
   await whenStill();
-  if (shelfWall) {
-    document.documentElement.dataset.tapes = String(shelfWall.querySelectorAll(".spine").length);
-    document.documentElement.dataset.wallWidth = String(shelfWall.scrollWidth);
-  }
-  // Where the lyric sheet actually lands, so "below the fold" is a number and not an opinion.
-  const sheet = document.querySelector<HTMLElement>(".lyrics-panel");
-  if (sheet) {
-    const rect = sheet.getBoundingClientRect();
-    const deck = document.querySelector<HTMLElement>(".deck")?.getBoundingClientRect();
-    document.documentElement.dataset.sheetTop = String(Math.round(rect.top));
-    document.documentElement.dataset.sheetBottom = String(Math.round(rect.bottom));
-    document.documentElement.dataset.sheetHeight = String(Math.round(rect.height));
-    document.documentElement.dataset.deckHeight = String(deck ? Math.round(deck.height) : 0);
-    document.documentElement.dataset.viewportHeight = String(window.innerHeight);
-  }
-  document.documentElement.dataset.settled = "true";
-})();
+  const box = (element: Element | null) => {
+    const rect = element?.getBoundingClientRect();
+    return rect ? { top: Math.round(rect.top), bottom: Math.round(rect.bottom), height: Math.round(rect.height) } : null;
+  };
+  const sheet = document.querySelector(".lyrics-panel");
+  const scroller = document.querySelector(".lyrics-viewport");
+  const credit = document.querySelector(".lyrics-credit");
+  return {
+    innerWidth: window.innerWidth,
+    innerHeight: window.innerHeight,
+    devicePixelRatio: window.devicePixelRatio,
+    documentScrollHeight: document.documentElement.scrollHeight,
+    documentScrollTop: Math.round(window.scrollY),
+    tapes: shelfWall ? shelfWall.querySelectorAll(".spine").length : null,
+    wallWidth: shelfWall ? shelfWall.scrollWidth : null,
+    deckTop: box(document.querySelector(".deck"))?.top ?? null,
+    deckHeight: box(document.querySelector(".deck"))?.height ?? null,
+    sheetTop: box(sheet)?.top ?? null,
+    sheetBottom: box(sheet)?.bottom ?? null,
+    sheetHeight: box(sheet)?.height ?? null,
+    scrollerHeight: box(scroller)?.height ?? null,
+    scrollerScrollHeight: scroller ? scroller.scrollHeight : null,
+    creditTop: box(credit)?.top ?? null,
+  };
+};
 
-// The sheet is opened from the transport, so the lyrics screens press that key the way a
-// person would rather than rendering a state the app cannot reach.
-if (screen.startsWith("lyrics")) {
-  window.setTimeout(() => document.querySelector<HTMLElement>(".key-lyrics")?.click(), 1200);
-}
+// The sheet is opened by the shooter, which presses the transport key and then waits for the
+// panel to be open before it settles the page. A timer here raced the capture.

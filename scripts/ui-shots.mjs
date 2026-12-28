@@ -4,29 +4,35 @@
  *
  *   node scripts/ui-shots.mjs [screen ...]
  *
- * Writes one PNG per screen at two window sizes into /downloads/ui-shots. It does not judge
- * anything: the point is that a person looks at the pixels after a change instead of reasoning
- * about them.
+ * Writes one PNG per screen at each size into /downloads/ui-shots, and fails the run when a
+ * frame does not hold what that screen is supposed to hold.
+ *
+ * The viewport is pinned through the browser's own device emulation, not through a window flag:
+ * a 640px window laid the page out at 553px and every fold measurement made from it was against
+ * a window smaller than the one it claimed to be. The size is read back out of the page after
+ * every navigation and the run fails if it is not the size that was pinned.
  */
 import { spawn } from "node:child_process";
-import { mkdir } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
 const OUT = "/downloads/ui-shots";
+/** The content areas to shoot at. 1440x790 is the window he runs; 900x640 is the floor. */
 const SIZES = [
+  { width: 1440, height: 790 },
   { width: 900, height: 640 },
   { width: 1280, height: 800 },
 ];
 const SCREENS = ["now-playing", "library", "lyrics", "lyrics-empty", "lyrics-error", "app"];
+
 /**
- * What each shelf screen must have on it once it has settled, per window size.
+ * What each screen must hold once it has settled, per content area.
  *
  * A gate that only prints the numbers still needs a person to read them, and a person is not
- * always looking. The tape count is exact: a shelf that lays out one tape instead of the rack
- * is the failure this exists to catch. The wall width is the content width the shelf measured,
- * which lands within a few pixels of the same number at both sizes, so it is allowed a small
- * tolerance rather than pretending to be pixel-stable.
+ * always looking. Tape counts are exact: a shelf that lays out one tape instead of the rack is
+ * the failure this exists to catch. Wall widths get a small tolerance because the measured
+ * content width is not pixel-stable.
  */
 const EXPECT = {
   "playlists@900x640": { tapes: 10, wall: 1288 },
@@ -37,6 +43,7 @@ const EXPECT = {
 const WALL_TOLERANCE = 10;
 
 const PORT = 5199;
+const DEBUG_PORT = 9333;
 const CHROME = process.env.CHROME_BIN ?? "google-chrome";
 
 const BASE = [
@@ -45,63 +52,10 @@ const BASE = [
   "--no-sandbox",
   "--hide-scrollbars",
   // A still frame, not a frame caught mid-animation: the app already has a reduced-motion
-  // mode, so ask for it instead of racing a 700ms transition with a timer.
+  // mode, so ask for it instead of racing a transition with a timer.
   "--force-prefers-reduced-motion",
+  `--remote-debugging-port=${DEBUG_PORT}`,
 ];
-
-/** Run Chrome and hand back its stdout, so the page can be asked what state it is in. */
-function run(args) {
-  return new Promise((resolve) => {
-    const child = spawn(CHROME, args, { stdio: ["ignore", "pipe", "ignore"] });
-    let out = "";
-    child.stdout.on("data", (chunk) => { out += chunk; });
-    child.on("exit", (code) => resolve({ code, out }));
-    child.on("error", () => resolve({ code: -1, out: "" }));
-  });
-}
-
-/**
- * Wait until the page says it has settled, then photograph it.
- *
- * A fixed timer used to decide this, and it photographed the shelf with one tape on it and an
- * unpainted wall: a half-rendered frame that looks exactly like a bug. The page now sets
- * data-settled once its geometry has stopped changing, and a shot that never settles is
- * reported as unsettled rather than saved as if it were the truth.
- */
-async function shoot(screen, size) {
-  const url = `http://localhost:${PORT}/index.html?screen=${screen}`;
-  const file = path.join(OUT, `${screen}-${size.width}x${size.height}.png`);
-  const window_ = `--window-size=${size.width},${size.height}`;
-  let settled = false;
-  let state = "";
-  let numbers = null;
-  let budget = 60000;
-  // Virtual time is spent fast, and 20s of it was not enough: the wall painted and the shelf
-  // filled only after the budget ran out, so the shot held one tape on a bare wall and the
-  // settle marker had nothing left to watch change. Give the page far more clock than it needs.
-  for (const attempt of [60000, 120000]) {
-    budget = attempt;
-    const dom = await run([...BASE, `--virtual-time-budget=${budget}`, window_, "--dump-dom", url]);
-    if (dom.out.includes('data-settled="true"')) {
-      settled = true;
-      const tapes = dom.out.match(/data-tapes="(\d+)"/)?.[1];
-      const wall = dom.out.match(/data-wall-width="(\d+)"/)?.[1];
-      const sheetTop = dom.out.match(/data-sheet-top="(-?\d+)"/)?.[1];
-      const sheetBottom = dom.out.match(/data-sheet-bottom="(-?\d+)"/)?.[1];
-      const sheetHeight = dom.out.match(/data-sheet-height="(\d+)"/)?.[1];
-      const deckHeight = dom.out.match(/data-deck-height="(\d+)"/)?.[1];
-      const viewportHeight = dom.out.match(/data-viewport-height="(\d+)"/)?.[1];
-      state = tapes ? `  [${tapes} tapes, wall ${wall}px]` : "";
-      if (sheetTop) {
-        state += `  [deck ${deckHeight}px, sheet ${sheetTop}..${sheetBottom} (${sheetHeight}px), viewport ${viewportHeight}px]`;
-      }
-      numbers = tapes ? { tapes: Number(tapes), wall: Number(wall) } : null;
-      break;
-    }
-  }
-  const shot = await run([...BASE, `--virtual-time-budget=${budget}`, window_, `--screenshot=${file}`, url]);
-  return { file, ok: shot.code === 0, settled, state, numbers };
-}
 
 /** Is something already answering on our port? */
 async function serving() {
@@ -114,16 +68,143 @@ async function serving() {
   }
 }
 
+/** A devtools connection, so the viewport can be pinned and the page asked what it shows. */
+async function devtools() {
+  const chrome = spawn(CHROME, [...BASE, "about:blank"], { stdio: "ignore", detached: true });
+  let wsUrl = null;
+  for (let tries = 0; tries < 60 && !wsUrl; tries += 1) {
+    await delay(250);
+    try {
+      // eslint-disable-next-line no-undef -- node's fetch, not the browser's
+      const res = await fetch(`http://localhost:${DEBUG_PORT}/json/version`, { signal: AbortSignal.timeout(1000) });
+      wsUrl = (await res.json()).webSocketDebuggerUrl;
+    } catch {
+      /* not up yet */
+    }
+  }
+  if (!wsUrl) {
+    try { process.kill(-chrome.pid, "SIGKILL"); } catch { chrome.kill("SIGKILL"); }
+    throw new Error(`the browser never opened its devtools port ${DEBUG_PORT}`);
+  }
+  // eslint-disable-next-line no-undef -- node's WebSocket, not the browser's
+  const socket = new WebSocket(wsUrl);
+  await new Promise((resolve, reject) => {
+    socket.addEventListener("open", resolve, { once: true });
+    socket.addEventListener("error", reject, { once: true });
+  });
+  let next = 0;
+  const waiting = new Map();
+  socket.addEventListener("message", (event) => {
+    const message = JSON.parse(event.data);
+    if (message.id && waiting.has(message.id)) {
+      waiting.get(message.id)(message);
+      waiting.delete(message.id);
+    }
+  });
+  const send = (method, params = {}, sessionId) =>
+    new Promise((resolve) => {
+      const id = (next += 1);
+      waiting.set(id, resolve);
+      socket.send(JSON.stringify({ id, method, params, sessionId }));
+    });
+  return {
+    send,
+    close: () => {
+      socket.close();
+      try { process.kill(-chrome.pid, "SIGKILL"); } catch { chrome.kill("SIGKILL"); }
+    },
+  };
+}
+
+/**
+ * Photograph one screen at one pinned size.
+ *
+ * Order matters: pin the size, navigate, press what the screen needs pressing, then let the page
+ * settle and hand back its numbers. Nothing is captured on a timer, and a frame that never
+ * settles is reported rather than saved as the truth.
+ */
+async function shoot(client, screen, size) {
+  const file = path.join(OUT, `${screen}-${size.width}x${size.height}.png`);
+  const created = await client.send("Target.createTarget", { url: "about:blank" });
+  const attached = await client.send("Target.attachToTarget", { targetId: created.result.targetId, flatten: true });
+  const session = attached.result.sessionId;
+  try {
+    await client.send("Emulation.setDeviceMetricsOverride", {
+      width: size.width,
+      height: size.height,
+      deviceScaleFactor: 1,
+      mobile: false,
+    }, session);
+    await client.send("Page.enable", {}, session);
+    await client.send("Page.navigate", { url: `http://localhost:${PORT}/index.html?screen=${screen}` }, session);
+
+    const evaluate = async (expression) => {
+      const answer = await client.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, session);
+      return answer.result?.result?.value;
+    };
+
+    // Wait for the app to have mounted before pressing anything.
+    let mounted = false;
+    for (let tries = 0; tries < 80 && !mounted; tries += 1) {
+      mounted = Boolean(await evaluate("Boolean(window.__settle)"));
+      if (!mounted) await delay(250);
+    }
+    if (!mounted) return { file, ok: false, settled: false, state: "", numbers: null, note: "the page never mounted" };
+
+    if (screen.startsWith("lyrics")) {
+      // The sheet is opened the way a person opens it, and the press has to land before the
+      // page is asked to settle: pressing on a timer raced the capture and sometimes shot a
+      // closed sheet.
+      const pressed = await evaluate(`(() => { const key = document.querySelector('.key-lyrics'); if (!key) return false; key.click(); return true; })()`);
+      if (!pressed) return { file, ok: false, settled: false, state: "", numbers: null, note: "the transport has no Lyrics key" };
+      let open = false;
+      for (let tries = 0; tries < 40 && !open; tries += 1) {
+        open = Boolean(await evaluate("(() => { const panel = document.querySelector('.lyrics-panel'); return !!panel && panel.getBoundingClientRect().height > 0; })()"));
+        if (!open) await delay(100);
+      }
+      if (!open) return { file, ok: false, settled: false, state: "", numbers: null, note: "the Lyrics key did not open the sheet" };
+    }
+
+    const numbers = await evaluate("window.__settle()");
+    if (!numbers) return { file, ok: false, settled: false, state: "", numbers: null, note: "the page never reported that it stopped moving" };
+
+    const state = describe(numbers);
+    if (numbers.innerWidth !== size.width || numbers.innerHeight !== size.height) {
+      return { file, ok: false, settled: true, state, numbers, note: `viewport ${numbers.innerWidth}x${numbers.innerHeight}, pinned ${size.width}x${size.height}` };
+    }
+
+    const shot = await client.send("Page.captureScreenshot", { format: "png" }, session);
+    if (!shot.result?.data) return { file, ok: false, settled: true, state, numbers, note: "the browser returned no image" };
+    // eslint-disable-next-line no-undef -- node's Buffer, not the browser's
+    await writeFile(file, Buffer.from(shot.result.data, "base64"));
+    return { file, ok: true, settled: true, state, numbers, note: "" };
+  } finally {
+    await client.send("Target.closeTarget", { targetId: created.result.targetId });
+  }
+}
+
+/** What was on screen, in one line. */
+function describe(numbers) {
+  const parts = [];
+  if (numbers.tapes !== null && numbers.tapes !== undefined) parts.push(`${numbers.tapes} tapes, wall ${numbers.wallWidth}px`);
+  if (numbers.sheetTop !== null && numbers.sheetTop !== undefined) {
+    parts.push(`deck ${numbers.deckHeight}px at ${numbers.deckTop}`);
+    parts.push(`sheet ${numbers.sheetTop}..${numbers.sheetBottom} (${numbers.sheetHeight}px)`);
+    parts.push(`scroller ${numbers.scrollerHeight}/${numbers.scrollerScrollHeight}`);
+    parts.push(`credit at ${numbers.creditTop}`);
+  }
+  parts.push(`page ${numbers.documentScrollHeight} tall, scrolled ${numbers.documentScrollTop}`);
+  return `  [${parts.join(", ")}]`;
+}
+
 /** Does this settled frame hold what this screen is supposed to hold? */
 function expectation(screen, size, shot) {
   const want = EXPECT[`${screen}@${size.width}x${size.height}`];
   if (!want) return "";
-  if (!shot.numbers) return "the screen has no shelf, but this size expects one";
-  if (shot.numbers.tapes !== want.tapes) {
-    return `${shot.numbers.tapes} tapes, expected ${want.tapes}`;
-  }
-  if (Math.abs(shot.numbers.wall - want.wall) > WALL_TOLERANCE) {
-    return `wall ${shot.numbers.wall}px, expected ${want.wall}px`;
+  if (!shot.numbers || shot.numbers.tapes === null) return "the screen has no shelf, but this size expects one";
+  if (shot.numbers.tapes !== want.tapes) return `${shot.numbers.tapes} tapes, expected ${want.tapes}`;
+  if (Math.abs(shot.numbers.wallWidth - want.wall) > WALL_TOLERANCE) {
+    return `wall ${shot.numbers.wallWidth}px, expected ${want.wall}px`;
   }
   return "";
 }
@@ -149,6 +230,7 @@ async function main() {
     // A vite left behind keeps the port and quietly serves later shots from a stale build.
     { stdio: "ignore", detached: true },
   );
+  let client = null;
   try {
     let up = false;
     for (let waited = 0; waited < 30000 && !up; waited += 250) {
@@ -156,19 +238,22 @@ async function main() {
       up = await serving();
     }
     if (!up) throw new Error(`the screenshot server never answered on port ${PORT}`);
+
+    client = await devtools();
     const results = [];
     for (const screen of screens) {
       for (const size of SIZES) {
-        const shot = await shoot(screen, size);
-        const note = shot.settled ? "" : "  [UNSETTLED: the page never reported that it stopped moving]";
+        const shot = await shoot(client, screen, size);
         const wrong = expectation(screen, size, shot);
         results.push({ screen, ...size, ...shot, wrong });
+        const note = shot.note ? `  [${shot.note}]` : "";
         console.log(`${shot.ok && !wrong ? "wrote" : "FAILED"} ${shot.file}${shot.state}${note}${wrong ? `  [${wrong}]` : ""}`);
       }
     }
     const failed = results.filter((entry) => !entry.ok || !entry.settled || entry.wrong);
     process.exitCode = failed.length ? 1 : 0;
   } finally {
+    client?.close();
     try { process.kill(-server.pid, "SIGTERM"); } catch { server.kill(); }
   }
 }
