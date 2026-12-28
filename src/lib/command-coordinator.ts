@@ -23,6 +23,7 @@ export const TIMED_OUT =
   "Spotify did not confirm the playback command before it timed out. Check the connection and active device, then try again.";
 export const INTERRUPTED = "Playback command was interrupted because the player disconnected.";
 export const LOST = "Cassette's player lost its connection. Press again once it is back.";
+export const CANCELLED = "A newer press replaced this one.";
 
 export type CommandSpec = {
   /** Commands in one slot replace each other while waiting. */
@@ -31,7 +32,8 @@ export type CommandSpec = {
   key?: string;
   skip?: boolean;
   timeoutMs?: number;
-
+  /** A waiting or running command in this slot is cancelled by this one. */
+  cancels?: string;
 };
 
 type CommandName = Exclude<keyof PlaybackEngine, "start" | "stop" | "getSnapshot" | "subscribe">;
@@ -40,8 +42,12 @@ export function specFor(name: CommandName, ...args: unknown[]): CommandSpec {
   const key = JSON.stringify([name, ...args]);
   switch (name) {
     case "play":
-    case "pause":
       return { slot: "transport", key };
+    case "pause":
+      // Pause means "stop what is playing", not "stop what I just asked for".
+      // Without this the pause waited behind the pull and then paused the new
+      // album while the old one kept playing.
+      return { slot: "transport", key, cancels: "source" };
     case "next":
     case "previous":
       return { skip: true };
@@ -67,6 +73,7 @@ export function specFor(name: CommandName, ...args: unknown[]): CommandSpec {
 
 
 type Entry = CommandSpec & {
+  cancelled?: boolean;
   run: (signal: AbortSignal) => Promise<unknown>;
   promise: Promise<void>;
   resolve: () => void;
@@ -141,11 +148,13 @@ export function createCoordinator(options: CoordinatorOptions = {}) {
       await Promise.race([aborted, Promise.resolve().then(() => entry.run(controller.signal))]);
     } catch (error) {
       failure = {
-        error: timedOut
-          ? new Error(TIMED_OUT)
-          : controller.signal.aborted
-            ? new Error(INTERRUPTED)
-            : error,
+        error: entry.cancelled
+          ? new Error(CANCELLED)
+          : timedOut
+            ? new Error(TIMED_OUT)
+            : controller.signal.aborted
+              ? new Error(INTERRUPTED)
+              : error,
       };
     } finally {
       clearTimeout(timer);
@@ -160,7 +169,7 @@ export function createCoordinator(options: CoordinatorOptions = {}) {
     }
     active = null;
     let dropped: Entry[] = [];
-    if (failure) {
+    if (failure && !entry.cancelled) {
       failed = true;
       if (timedOut) options.onTimeout?.();
       if (timedOut || options.isFatal?.(failure.error)) {
@@ -174,6 +183,27 @@ export function createCoordinator(options: CoordinatorOptions = {}) {
     entry.reject(failure.error);
     // The same error, so the message on screen stays the cause.
     for (const other of dropped) other.reject(failure.error);
+  };
+
+  /**
+   * Cancel everything in a slot, running or waiting, so the newer press acts on
+   * what is actually happening instead of on what was asked for a moment ago.
+   */
+  const cancelSlot = (slot: string) => {
+    const kept: Entry[] = [];
+    for (const entry of waiting) {
+      if (entry.slot === slot) {
+        entry.cancelled = true;
+        entry.reject(new Error(CANCELLED));
+      } else {
+        kept.push(entry);
+      }
+    }
+    waiting = kept;
+    if (active?.entry.slot === slot) {
+      active.entry.cancelled = true;
+      active.controller.abort();
+    }
   };
 
   const pump = () => {
@@ -190,6 +220,7 @@ export function createCoordinator(options: CoordinatorOptions = {}) {
 
   return {
     submit(spec: CommandSpec, run: Entry["run"]): Promise<void> {
+      if (spec.cancels) cancelSlot(spec.cancels);
       if (spec.slot) {
         const replaced = waiting.filter((entry) => entry.slot === spec.slot && entry.key !== spec.key);
         waiting = waiting.filter((entry) => !replaced.includes(entry));

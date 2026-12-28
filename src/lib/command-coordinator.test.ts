@@ -5,6 +5,7 @@ import {
   MAX_WAITING_SKIPS,
   specFor,
   TIMED_OUT,
+  CANCELLED,
 } from "./command-coordinator";
 import { emptySnapshot, type PlaybackEngine, type PlaybackSnapshot } from "./playback";
 
@@ -70,6 +71,23 @@ describe("command coordinator", () => {
     await expect(first).rejects.toBe(lost);
     await expect(second).rejects.toBe(lost);
     expect(ran).toEqual(["next"]);
+  });
+
+  it("cancels a pending pull when pause is pressed, then pauses what is playing", async () => {
+    const { press, ran, finishAll } = harness();
+    // Pulling a tape: the play request is in flight and slow.
+    const pull = press("playContext", "spotify:album:2");
+    // Let the pull start, so this is about a command that is really in flight.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(ran).toEqual(["playContext:spotify:album:2"]);
+
+    // Pause must act on what is playing now, not queue behind the pull and then
+    // pause the album that was only asked for.
+    const pause = press("pause");
+    await expect(pull).rejects.toThrow(CANCELLED);
+    await finishAll();
+    await expect(pause).resolves.toBeUndefined();
+    expect(ran).toEqual(["playContext:spotify:album:2", "pause"]);
   });
 
   it("moves on at the deadline even when the work ignores the abort", async () => {
