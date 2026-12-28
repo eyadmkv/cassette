@@ -281,17 +281,56 @@ export type LyricsOutcome =
   | { state: "none" }
   | { state: "failed" };
 
+/** Arabic letters, including the presentation forms a TTML source may use. */
+const ARABIC_LETTER = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/u;
+
+/**
+ * True when the sheet is written in Arabic script. A single stray letter is not
+ * enough: the lyrics have to be mostly Arabic, so a Latin sheet with one Arabic
+ * word in a title does not win.
+ */
+export function isArabicScript(lines: LyricLine[]): boolean {
+  let arabic = 0;
+  let letters = 0;
+  for (const line of lines) {
+    for (const character of line.text) {
+      if (!/\p{L}/u.test(character)) continue;
+      letters += 1;
+      if (ARABIC_LETTER.test(character)) arabic += 1;
+    }
+  }
+  return letters > 0 && arabic / letters >= 0.5;
+}
+
+/**
+ * Whether this track could have an Arabic sheet at all. The hunt costs a wait, so it
+ * is spent only where the song itself looks Arabic: the title or the artist. A song
+ * with an Arabic sheet and a Latin title misses the hunt, and that is the right trade
+ * against making every English track wait for a sheet that does not exist.
+ */
+export function looksArabic(track: Track): boolean {
+  return ARABIC_LETTER.test(track.title) || ARABIC_LETTER.test(track.artist);
+}
+
+/** How long the walk keeps looking for an Arabic sheet after a Latin one answered. */
+export const LYRICS_ARABIC_HUNT_MS = 1_500;
+
 /**
  * The walk, with the difference between "nothing was found" and "nothing could be asked"
  * kept. A failure is not an absence: the panel has to be able to say which one it is.
  */
 export async function fetchLyricsOutcome(track: Track, signal?: AbortSignal): Promise<LyricsOutcome> {
+  let timedFallback: LyricsResult | null = null;
   let plainFallback: LyricsResult | null = null;
+  let plainArabic: LyricsResult | null = null;
   let answered = false;
   const deadline = performance.now() + LYRICS_WALK_BUDGET_MS;
+  // A Latin track keeps the walk it had: first synced sheet wins, no waiting.
+  const hunt = looksArabic(track);
+  let huntDeadline = Infinity;
   for (const provider of LYRICS_PROVIDER_ORDER) {
     if (signal?.aborted) break;
-    const remaining = deadline - performance.now();
+    const remaining = Math.min(deadline, huntDeadline) - performance.now();
     // Keep already matched plain lyrics when the walk has no budget left.
     if (remaining <= 0) break;
     try {
@@ -302,12 +341,25 @@ export async function fetchLyricsOutcome(track: Track, signal?: AbortSignal): Pr
       const lines = parseLyrics(result);
       if (!lines.length) continue;
       const matched = { ...result, lines };
-      if (result.format !== "plain") return { state: "found", result: matched };
-      plainFallback ??= matched;
+      const arabic = isArabicScript(lines);
+      if (result.format !== "plain") {
+        if (arabic || !hunt) return { state: "found", result: matched };
+        // Only an Arabic-looking song holds a Latin sheet back, and only briefly, so a
+        // synced Arabic one from a later source can still win.
+        if (!timedFallback) {
+          timedFallback = matched;
+          huntDeadline = performance.now() + LYRICS_ARABIC_HUNT_MS;
+        }
+        continue;
+      }
+      if (arabic) plainArabic ??= matched;
+      else plainFallback ??= matched;
     } catch {
       // Errors and timeouts are expected for public fallbacks. Keep the order.
     }
   }
+  if (timedFallback) return { state: "found", result: timedFallback };
+  if (plainArabic) return { state: "found", result: plainArabic };
   if (plainFallback) return { state: "found", result: plainFallback };
   return { state: answered ? "none" : "failed" };
 }
