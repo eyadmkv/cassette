@@ -9,6 +9,9 @@ import { NowPlaying } from "../../src/NowPlaying";
 import { Shelf, type ShelfItem } from "../../src/Shelf";
 import { emptySnapshot, type Track } from "../../src/lib/playback";
 import { setLyricsMode } from "./stub-native";
+import { Browse } from "../../src/Browse";
+import { DEFAULT_SHELF_SETTINGS } from "../../src/lib/shelf-settings";
+import type { Catalog } from "../../src/lib/spotify/catalog";
 
 /** The screens worth looking at, rendered from the real components and the real stylesheets. */
 
@@ -93,6 +96,46 @@ const mixtapes: ShelfItem[] = [
   subtitle: `${count} tracks`,
 }));
 
+/**
+ * A detail page whose load never answers, answers with a failure, or answers with nothing.
+ * The real Browse and the real detail views are rendered; only the catalog's answer is faked,
+ * because these are the three states a person can get stranded in and they must each still
+ * offer a way back.
+ */
+function strandedCatalog(answer: "pending" | "failed" | "missing"): Catalog {
+  const pending = () => new Promise<never>(() => undefined);
+  const failed = () => Promise.reject(new Error("Spotify could not be reached."));
+  const missing = () => Promise.resolve(null);
+  const pick = answer === "pending" ? pending : answer === "failed" ? failed : missing;
+  // The paged calls resolve an empty page for "missing": a detail page waits on both answers,
+  // and a collection that never answers would leave it loading instead of not available.
+  const emptyPage = () => Promise.resolve({ items: [], next: null });
+  return {
+    album: () => pick(),
+    albumTracks: () => (answer === "missing" ? emptyPage() : pick()),
+    artist: () => pick(),
+    artistAlbums: () => (answer === "missing" ? emptyPage() : pick()),
+  } as unknown as Catalog;
+}
+
+function detail(answer: "pending" | "failed" | "missing", route: { name: "album" | "artist"; id: string }) {
+  return (
+    <Shell>
+    <Browse
+      route={route}
+      catalog={strandedCatalog(answer)}
+      canGoBack
+      onBack={() => undefined}
+      onOpen={() => undefined}
+      onPlayTracks={() => undefined}
+      onPlayContext={() => undefined}
+      onQueue={() => undefined}
+      shelfSettings={DEFAULT_SHELF_SETTINGS}
+    />
+    </Shell>
+  );
+}
+
 const screens: Record<string, () => React.ReactNode> = {
   "now-playing": () => deck(),
   library: () => (
@@ -156,6 +199,9 @@ const screens: Record<string, () => React.ReactNode> = {
     return deck();
   },
   app: () => <App />,
+  "album-loading": () => detail("pending", { name: "album", id: "probe" }),
+  "album-failed": () => detail("failed", { name: "album", id: "probe" }),
+  "artist-missing": () => detail("missing", { name: "artist", id: "probe" }),
 };
 
 const screen = new URLSearchParams(location.search).get("screen") ?? "now-playing";

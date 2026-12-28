@@ -79,6 +79,7 @@ async function shoot(screen, size) {
 /** Is something already answering on our port? */
 async function serving() {
   try {
+    // eslint-disable-next-line no-undef -- node's fetch and AbortSignal, not the browser's
     const res = await fetch(`http://localhost:${PORT}/index.html`, { signal: AbortSignal.timeout(1000) });
     return res.ok;
   } catch {
