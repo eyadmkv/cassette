@@ -7,12 +7,14 @@
 .shell:has(.shelf) .view { min-height: 0; min-width: 0; align-items: stretch; }
 .shell:has(.shelf) .page.shelf-page { align-self: stretch; display: flex; flex-direction: column; min-height: 0; box-sizing: border-box; padding: 12px 24px; }
 .shell:has(.shelf) .shelf-page > h1 { margin-bottom: 8px; }
-.shelf { position: relative; flex: 1 1 auto; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+.shelf { position: relative; flex: 0 1 auto; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
 
 .wall {
   position: relative;
   isolation: isolate;
-  flex: 1 1 auto;
+  /* The cabinet is as tall as its rows need, and never taller than the window: a short
+     shelf ends under its last plank and the page continues below it. */
+  flex: 0 1 auto;
   min-height: 0;
   margin-inline-end: 28px;
   overflow-x: auto;

@@ -160,15 +160,11 @@ export function rackLayout(
   const room = viewHeight - pad * 2;
   const tapeFor = (rows: number) =>
     Math.round(Math.min(TAPE_MAX_HEIGHT, Math.max(TAPE_MIN_HEIGHT, (room - rows * air) / rows)));
-  // A few tapes would otherwise stand as one row across a tall wall. Capping the row at the
-  // width that makes the rows the window can hold leaves the wall full of planks instead.
-  const capacity = Math.max(1, Math.ceil(ids.length / fit));
-  // Every row packs to the same width, so the right edge is one straight line down the wall.
-  const usable = Math.min(rowRoom, capacity * (MAX_WIDTH + GAP) + pad * 2);
-  const packed = packRows(ids, usable, widthFor, pad);
-  const count = Math.max(1, packed.length);
-  const tapeHeight = tapeFor(Math.min(fit, count));
-  const pitch = count <= fit ? Math.max(tapeHeight + air, room / count) : tapeHeight + air;
+  // A row fills to capacity and the cabinet is as tall as its rows need, so a short
+  // collection is a short cabinet rather than sparse rows reaching for the window.
+  const tapeHeight = tapeFor(fit);
+  const packed = packRows(ids, rowRoom, widthFor, pad);
+  const pitch = tapeHeight + air;
   const rows: RackRow[] = packed.map((placed, index) => ({
     index,
     y: Math.round(pad + index * pitch),

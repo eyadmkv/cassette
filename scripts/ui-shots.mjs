@@ -248,10 +248,6 @@ function expectation(screen, size, shot) {
   }
   const want = EXPECT[`${screen}@${size.width}x${size.height}`];
   if (!want) return "";
-  // The wall fills the height it is given; a fixed band would leave the page empty below it.
-  if (n && n.wallHeight !== null && n.wallHeight !== undefined && n.wallHeight < n.innerHeight * 0.6) {
-    return `the wall is ${n.wallHeight}px of a ${n.innerHeight}px window`;
-  }
   if (!shot.numbers || shot.numbers.tapes === null) return "the screen has no shelf, but this size expects one";
   // The rack mounts the rows in view plus a row of slack, so the count is a floor, not an
   // exact number: what it catches is a shelf that laid out one tape instead of the rack.
