@@ -332,6 +332,36 @@ const searchCatalog = {
   }),
 } as unknown as Catalog;
 
+/** Scrolls the rack to its last row once it has laid out, so a still can show the end of it. */
+function ScrollToEnd() {
+  React.useEffect(() => {
+    // The rack lays out after it has measured the window, so a single scroll on mount is lost.
+    // Keep pushing it to the end for a moment, then stop.
+    let tries = 0;
+    const timer = window.setInterval(() => {
+      const wall = document.querySelector(".wall");
+      if (wall) wall.scrollTop = wall.scrollHeight;
+      tries += 1;
+      if (tries > 12) window.clearInterval(timer);
+    }, 60);
+    return () => window.clearInterval(timer);
+  }, []);
+  return null;
+}
+
+/** A catalog whose only interesting answer is forty playlists, so the rack overflows the window. */
+const playlistsCatalog = {
+  playlists: async (offset = 0) => ({
+    items: Array.from({ length: 40 }, (_, index) => ({
+      id: `pl-${index}`,
+      uri: `spotify:playlist:${index}`,
+      name: `Playlist ${String(index + 1).padStart(2, "0")}`,
+      trackCount: 8 + index,
+    })).slice(offset, offset + 50),
+    next: null,
+  }),
+} as unknown as Catalog;
+
 const screens: Record<string, () => React.ReactNode> = {
   // The album page, reached the way the crate reaches it.
   "album-page": () => (
@@ -516,6 +546,62 @@ const screens: Record<string, () => React.ReactNode> = {
             onPlay={() => undefined}
             openDeck={() => undefined}
           />
+        </section>
+      </Shell>
+    );
+  },
+  // The real Playlists tab, through the real Browse, with forty playlists and the wall scrolled
+  // to its last row. This is the screen the bug was reported on.
+  "library-playlists": () => (
+    <Shell>
+      <Browse
+        route={{ name: "library" }}
+        catalog={playlistsCatalog}
+        canGoBack={false}
+        onBack={() => undefined}
+        onOpen={() => undefined}
+        onPlayTracks={() => undefined}
+        onPlayContext={() => undefined}
+        onQueue={() => undefined}
+        shelfSettings={DEFAULT_SHELF_SETTINGS}
+        initialTab="Playlists"
+      />
+      <ScrollToEnd />
+    </Shell>
+  ),
+  // Forty playlists, so the rack has more rows than the window and the wall has to scroll. The
+  // screen scrolls itself to the bottom after mounting, because a still of the top of a list
+  // proves nothing about whether the list can be read to its end.
+  "playlists-many": () => {
+    const many: ShelfItem[] = Array.from({ length: 40 }, (_, index) => ({
+      id: `pl-${index}`,
+      name: `Playlist ${String(index + 1).padStart(2, "0")}`,
+      by: `${8 + index} tracks`,
+      trackCount: 8 + index,
+      face: "paper",
+      uri: `spotify:playlist:${index}`,
+    }));
+    return (
+      <Shell>
+        <section className="page shelf-page">
+          <h1>Library</h1>
+          <div className="tabs" role="tablist" aria-label="Library section">
+            {(["Playlists", "Albums", "Artists", "Liked"] as const).map((name) => (
+              <button key={name} role="tab" aria-selected={name === "Playlists"} aria-pressed={name === "Playlists"}>
+                {name === "Liked" ? "Liked songs" : name}
+              </button>
+            ))}
+          </div>
+          <Shelf
+            label="Playlists"
+            items={many}
+            letterRail={false}
+            letterIndex={{}}
+            letterIndexStatus="complete"
+            onPlay={() => undefined}
+            openDeck={() => undefined}
+          />
+          <ScrollToEnd />
         </section>
       </Shell>
     );

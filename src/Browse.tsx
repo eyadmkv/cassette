@@ -411,7 +411,11 @@ export function Browse({
   if (route.name === "playlist") return <PlaylistView id={route.id} {...shared} />;
 
   return (
-    <section className={tab === "Albums" ? "page shelf-page" : "page"}>
+    // Any tab that puts a rack on the page needs the shelf page's height chain: the wall scrolls
+    // inside a page that is exactly the window's height, and a plain `.page` lets it grow instead,
+    // so the list runs off the bottom with nothing to scroll it. Playlists had the same rack as
+    // Albums and was the tab that showed it.
+    <section className={tab === "Albums" || tab === "Playlists" ? "page shelf-page" : "page"}>
 
       <h1>Library</h1>
       <div className="tabs" role="tablist" aria-label="Library section">
