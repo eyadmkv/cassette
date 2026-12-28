@@ -26,6 +26,30 @@ const UNPACK_FAILED: &str = "Cassette could not unpack Spotify Soloist.";
 
 const CHOICE_FILE: &str = "soloist-download-choice.txt";
 
+/// What the person decided when the installer asked about downloading Soloist.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum DownloadConsent {
+    /// Said yes at install time. The app may fetch, and may retry a failed fetch.
+    Accepted,
+    /// Said no at install time. The app never fetches on its own.
+    Declined,
+    /// Nobody has asked: a silent install, an MSI install, or a first run.
+    NotAsked,
+}
+
+/// What Cassette may do about the download without asking anybody again.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum DownloadDecision {
+    /// A runnable engine is already installed.
+    Present,
+    /// A recorded yes allows the download.
+    Allowed,
+    /// A recorded no refuses it.
+    Declined,
+    /// Nobody has said yes yet, so nothing may be downloaded.
+    NotAsked,
+}
+
 /// Where the executable lives, beside Soloist's own data and cache folders.
 pub fn install_dir(app_data_dir: &Path) -> PathBuf {
     app_data_dir.join("soloist")
@@ -42,12 +66,34 @@ pub fn record_choice(app_data_dir: &Path, accepted: bool) -> Result<(), String> 
         .map_err(|error| format!("Cassette could not record the Soloist choice: {error}"))
 }
 
+/// What the person said when the installer asked, or that nobody has asked.
+pub fn download_consent(app_data_dir: &Path) -> DownloadConsent {
+    match std::fs::read_to_string(app_data_dir.join(CHOICE_FILE)) {
+        Ok(value) if value.trim().eq_ignore_ascii_case("accepted") => DownloadConsent::Accepted,
+        Ok(value) if value.trim().eq_ignore_ascii_case("declined") => DownloadConsent::Declined,
+        _ => DownloadConsent::NotAsked,
+    }
+}
+
+/// The one place that decides whether a download may happen without asking.
+///
+/// The installer records the answer; a silent install, an MSI install and a
+/// first run record nothing, and nothing means no download until the person
+/// asks for one in Settings.
+pub fn download_decision(app_data_dir: &Path) -> DownloadDecision {
+    if install_dir(app_data_dir).join(EXECUTABLE_NAME).is_file() {
+        return DownloadDecision::Present;
+    }
+    match download_consent(app_data_dir) {
+        DownloadConsent::Accepted => DownloadDecision::Allowed,
+        DownloadConsent::Declined => DownloadDecision::Declined,
+        DownloadConsent::NotAsked => DownloadDecision::NotAsked,
+    }
+}
+
 /// True only when the person explicitly turned the download down.
 pub fn download_declined(app_data_dir: &Path) -> bool {
-    match std::fs::read_to_string(app_data_dir.join(CHOICE_FILE)) {
-        Ok(value) => value.trim().eq_ignore_ascii_case("declined"),
-        Err(_) => false,
-    }
+    download_consent(app_data_dir) == DownloadConsent::Declined
 }
 
 /// Called after an explicit download, so a declined choice stops applying.
