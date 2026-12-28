@@ -131,7 +131,10 @@ const trackOf = (state: SdkState | null): Track | null => {
     album: current.album?.name ?? "",
     albumId: current.album?.uri,
     artworkUrl: artwork,
-    durationMs: current.duration_ms ?? 0,
+    // The SDK's own track object carries no duration; the state does, and it is the same
+    // measurement. Without this the track went to the lyrics walk at zero seconds, which reads
+    // as a duration nobody can match and costs a timed sheet its timing.
+    durationMs: current.duration_ms ?? state?.duration ?? 0,
   };
 };
 

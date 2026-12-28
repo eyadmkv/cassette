@@ -53,6 +53,25 @@ describe("SDK state mapping", () => {
     expect(mapped.positionMs).toBe(30_000);
   });
 
+  it("takes the track's duration from the state when the SDK's track object has none", () => {
+    // The Web Playback SDK's current_track carries no duration_ms; only the state does. A track
+    // that reported zero seconds lost its timed lyrics to the duration check downstream.
+    const mapped = mapSdkState(
+      state({
+        duration: 118_000,
+        track_window: {
+          current_track: {
+            uri: "spotify:track:blood",
+            name: "BLOOD.",
+            artists: [{ name: "Kendrick Lamar" }],
+            album: { name: "DAMN.", uri: "spotify:album:damn", images: [] },
+          },
+        },
+      }),
+    );
+    expect(mapped.track?.durationMs).toBe(118_000);
+  });
+
   it("has no track before playback starts", () => {
     expect(mapSdkState(state({ track_window: {} })).track).toBeNull();
   });
