@@ -6,14 +6,14 @@ export type LyricLine = { text: string; startMs: number; endMs: number; words: L
 export type LyricsResult = LyricsProviderResult & { lines: LyricLine[] };
 
 export const LYRICS_PROVIDER_ORDER: readonly LyricsProvider[] = [
+  "LRCLIB",
   "lrc.red",
   "BiniLyrics",
-  "BetterLyrics",
-  "BetterLyrics Portato",
   "LyricsPlus",
   "Unison",
+  "BetterLyrics",
+  "BetterLyrics Portato",
   // KuGou is omitted: verified HTTPS search returned no matchable candidate.
-  "LRCLIB",
 ];
 
 const normalize = (value: string): string => value
@@ -175,27 +175,44 @@ export function parseLyrics(result: LyricsProviderResult): LyricLine[] {
   return toLines(result.lyrics.split(/\r?\n/).map((text) => ({ text, startMs: 0, endMs: 0, words: [] })));
 }
 
+function stripFeatureSegment(value: string): string {
+  return value.split(/\s+(?:feat\.?|ft\.?|featuring)\s+/i, 1)[0].trim();
+}
+
+function coreTitle(value: string): string {
+  let title = stripFeatureSegment(value).trim();
+  title = title.replace(/\s*\((?:19|20)\d{2}\)\s*$/, "");
+  title = title.replace(/\s*\((?:remaster(?:ed)?|live|radio edit|mono|stereo|edit)(?:\s+[^)]*)?\)\s*$/i, "");
+  title = title.replace(/\s+-\s+(?:remaster(?:ed)?|live|radio edit|mono|stereo|edit|single version|album version)(?:\s+\d{4})?\s*$/i, "");
+  return normalize(title);
+}
+
+function firstArtist(value: string): string {
+  return normalize(stripFeatureSegment(value).split(",", 1)[0]);
+}
+
 function matchesTrack(result: LyricsProviderResult, track: Track): boolean {
   if (!result.title || !result.artist) return false;
-  if (normalize(result.title) !== normalize(track.title) || normalize(result.artist) !== normalize(track.artist)) return false;
+  if (coreTitle(result.title) !== coreTitle(track.title) || firstArtist(result.artist) !== firstArtist(track.artist)) return false;
   if (track.isrc && result.isrc && track.isrc.toUpperCase() !== result.isrc.toUpperCase()) return false;
-  if (typeof result.durationSeconds === "number") {
-    return Math.abs(result.durationSeconds * 1000 - track.durationMs) <= 5000;
-  }
-  return Boolean(track.isrc && result.isrc && track.isrc.toUpperCase() === result.isrc.toUpperCase());
+  return true;
 }
 
 export async function fetchLyrics(track: Track, signal?: AbortSignal): Promise<LyricsResult | null> {
+  let plainFallback: LyricsResult | null = null;
   for (const provider of LYRICS_PROVIDER_ORDER) {
-    if (signal?.aborted) return null;
+    if (signal?.aborted) return plainFallback;
     try {
       const result = await fetchLyricsProvider(provider, track);
       if (!result || !matchesTrack(result, track)) continue;
       const lines = parseLyrics(result);
-      if (lines.length) return { ...result, lines };
+      if (!lines.length) continue;
+      const matched = { ...result, lines };
+      if (result.format !== "plain") return matched;
+      plainFallback ??= matched;
     } catch {
       // Errors and timeouts are expected for public fallbacks. Keep the order.
     }
   }
-  return null;
+  return plainFallback;
 }

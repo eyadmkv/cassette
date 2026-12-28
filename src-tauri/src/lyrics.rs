@@ -3,7 +3,7 @@ use serde_json::{json, Value};
 use std::time::Duration;
 
 const USER_AGENT: &str = "Cassette/0.2.2 (https://github.com/eyadmkv/cassette; 108591924+eyadmkv@users.noreply.github.com)";
-const PROVIDER_TIMEOUT: Duration = Duration::from_secs(8);
+const PROVIDER_TIMEOUT: Duration = Duration::from_secs(3);
 
 #[derive(Clone, Debug)]
 pub struct TrackQuery<'a> {
@@ -73,6 +73,81 @@ fn norm(value: &str) -> String {
         .join(" ")
 }
 
+fn strip_feature_segment(value: &str) -> &str {
+    let lower = value.to_ascii_lowercase();
+    for marker in [" feat.", " feat ", " ft.", " ft ", " featuring "] {
+        if let Some(index) = lower.find(marker) {
+            return value[..index].trim();
+        }
+    }
+    value.trim()
+}
+
+fn core_title(value: &str) -> String {
+    let value = strip_feature_segment(value);
+    let mut core = value.trim().to_string();
+
+    if let Some(open) = core.rfind('(') {
+        if core.ends_with(')') {
+            let inside = core[open + 1..core.len() - 1].trim();
+            if inside.len() == 4 && inside.bytes().all(|byte| byte.is_ascii_digit()) {
+                core.truncate(open);
+            } else {
+                let normalized = norm(inside);
+                if is_version_suffix(&normalized) {
+                    core.truncate(open);
+                }
+            }
+        }
+    }
+
+    let lower = core.to_ascii_lowercase();
+    if let Some(index) = lower.rfind(" - ") {
+        let suffix = norm(&core[index + 3..]);
+        if is_version_suffix(&suffix) {
+            core.truncate(index);
+        }
+    }
+
+    norm(core.trim())
+}
+
+fn is_version_suffix(value: &str) -> bool {
+    [
+        "remaster",
+        "remastered",
+        "live",
+        "radio edit",
+        "mono",
+        "stereo",
+        "edit",
+        "single version",
+        "album version",
+    ]
+    .iter()
+    .any(|suffix| value == *suffix || value.starts_with(&format!("{suffix} ")))
+}
+
+fn first_artist(value: &str) -> String {
+    norm(
+        strip_feature_segment(value)
+            .split(',')
+            .next()
+            .unwrap_or(value),
+    )
+}
+
+fn candidate_score(query: &TrackQuery<'_>, candidate: &Value, duration_keys: &[&str]) -> (u8, f64) {
+    let isrc = match (query.isrc, text(candidate, &["isrc", "ISRC"])) {
+        (Some(wanted), Some(found)) if wanted.trim().eq_ignore_ascii_case(found.trim()) => 0,
+        _ => 1,
+    };
+    let duration_delta = number(candidate, duration_keys)
+        .map(|duration| (duration - query.duration_seconds).abs())
+        .unwrap_or(f64::MAX);
+    (isrc, duration_delta)
+}
+
 fn text<'a>(value: &'a Value, keys: &[&str]) -> Option<&'a str> {
     keys.iter().find_map(|key| {
         value
@@ -102,7 +177,7 @@ fn candidate_matches(
     candidate: &Value,
     title_keys: &[&str],
     artist_keys: &[&str],
-    duration_keys: &[&str],
+    _duration_keys: &[&str],
 ) -> bool {
     let Some(title) = text(candidate, title_keys) else {
         return false;
@@ -110,17 +185,9 @@ fn candidate_matches(
     let Some(artist) = text(candidate, artist_keys) else {
         return false;
     };
-    if norm(title) != norm(query.title)
-        || norm(artist) != norm(query.artist)
-        || !isrc_matches(query, candidate)
-    {
-        return false;
-    }
-    if let Some(duration) = number(candidate, duration_keys) {
-        (duration - query.duration_seconds).abs() <= 5.0
-    } else {
-        query.isrc.is_some() && text(candidate, &["isrc", "ISRC"]).is_some()
-    }
+    core_title(title) == core_title(query.title)
+        && first_artist(artist) == first_artist(query.artist)
+        && isrc_matches(query, candidate)
 }
 
 fn result(
@@ -164,7 +231,12 @@ async fn lrc_red(client: &Client, q: &TrackQuery<'_>) -> Result<Option<Value>, S
     };
     let Some(hit) = hits
         .iter()
-        .find(|hit| candidate_matches(q, hit, &["title"], &["artist"], &["duration"]))
+        .filter(|hit| candidate_matches(q, hit, &["title"], &["artist"], &["duration"]))
+        .min_by(|left, right| {
+            candidate_score(q, left, &["duration"])
+                .partial_cmp(&candidate_score(q, right, &["duration"]))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
     else {
         return Ok(None);
     };
@@ -213,7 +285,12 @@ async fn bini(client: &Client, q: &TrackQuery<'_>) -> Result<Option<Value>, Stri
     };
     let Some(hit) = results
         .iter()
-        .find(|hit| candidate_matches(q, hit, &["track_name"], &["artist_name"], &["duration"]))
+        .filter(|hit| candidate_matches(q, hit, &["track_name"], &["artist_name"], &["duration"]))
+        .min_by(|left, right| {
+            candidate_score(q, left, &["duration"])
+                .partial_cmp(&candidate_score(q, right, &["duration"]))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
     else {
         return Ok(None);
     };
@@ -457,33 +534,45 @@ async fn unison(client: &Client, q: &TrackQuery<'_>) -> Result<Option<Value>, St
 
 async fn lrclib(client: &Client, q: &TrackQuery<'_>) -> Result<Option<Value>, String> {
     let endpoint = url(
-        "https://lrclib.net/api/get",
+        "https://lrclib.net/api/search",
         &[
             ("track_name", q.title.to_string()),
             ("artist_name", q.artist.to_string()),
-            ("album_name", q.album.to_string()),
-            ("duration", q.duration_seconds.round().to_string()),
         ],
     )?;
     let Some(body) = get_json(client, endpoint).await? else {
         return Ok(None);
     };
-    if !candidate_matches(
-        q,
-        &body,
-        &["trackName", "name"],
-        &["artistName"],
-        &["duration"],
-    ) {
+    let Some(candidates) = body.as_array() else {
         return Ok(None);
-    }
-    let format = if text(&body, &["syncedLyrics"]).is_some() {
+    };
+    let Some(hit) = candidates
+        .iter()
+        .filter(|candidate| {
+            candidate_matches(
+                q,
+                candidate,
+                &["trackName", "name"],
+                &["artistName"],
+                &["duration"],
+            )
+        })
+        .min_by(|left, right| {
+            candidate_score(q, left, &["duration"])
+                .partial_cmp(&candidate_score(q, right, &["duration"]))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
+    else {
+        return Ok(None);
+    };
+
+    let format = if text(hit, &["syncedLyrics"]).is_some() {
         "lrc"
     } else {
         "plain"
     };
     let Some(lyrics) = text(
-        &body,
+        hit,
         if format == "lrc" {
             &["syncedLyrics"]
         } else {
@@ -497,7 +586,7 @@ async fn lrclib(client: &Client, q: &TrackQuery<'_>) -> Result<Option<Value>, St
         "https://lrclib.net/",
         format,
         lyrics.to_string(),
-        &body,
+        hit,
         (&["trackName", "name"], &["artistName"], &["duration"]),
     )))
 }
@@ -530,4 +619,88 @@ pub async fn fetch(provider: &str, query: TrackQuery<'_>) -> Result<Option<Value
         eprintln!("Cassette lyrics source answered: {source}");
     }
     Ok(outcome)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn query<'a>(title: &'a str, artist: &'a str, duration_seconds: f64) -> TrackQuery<'a> {
+        TrackQuery {
+            title,
+            artist,
+            album: "",
+            duration_seconds,
+            isrc: None,
+        }
+    }
+
+    fn candidate(title: &str, artist: &str, duration: f64) -> Value {
+        json!({
+            "title": title,
+            "artist": artist,
+            "duration": duration
+        })
+    }
+
+    fn matches(title: &str, artist: &str, duration: f64, wanted: &TrackQuery<'_>) -> bool {
+        candidate_matches(
+            wanted,
+            &candidate(title, artist, duration),
+            &["title"],
+            &["artist"],
+            &["duration"],
+        )
+    }
+
+    #[test]
+    fn exact_title_artist_and_duration_match() {
+        let wanted = query("Creep", "Radiohead", 238.0);
+        assert!(matches("Creep", "Radiohead", 238.0, &wanted));
+    }
+
+    #[test]
+    fn remastered_year_suffix_matches_plain_title() {
+        let wanted = query("Creep", "Radiohead", 238.0);
+        assert!(matches(
+            "Creep - Remastered 2011",
+            "Radiohead",
+            238.0,
+            &wanted
+        ));
+    }
+
+    #[test]
+    fn featured_artist_segment_is_ignored() {
+        let wanted = query("Creep", "Radiohead", 238.0);
+        assert!(matches(
+            "Creep",
+            "Radiohead feat. Thom Yorke",
+            238.0,
+            &wanted
+        ));
+    }
+
+    #[test]
+    fn duration_difference_does_not_veto_match() {
+        let wanted = query("Creep", "Radiohead", 238.0);
+        assert!(matches("Creep", "Radiohead", 244.0, &wanted));
+    }
+
+    #[test]
+    fn different_song_does_not_match() {
+        let wanted = query("Creep", "Radiohead", 238.0);
+        assert!(!matches("Karma Police", "Radiohead", 238.0, &wanted));
+    }
+
+    #[test]
+    fn duration_breaks_ties_between_matching_candidates() {
+        let wanted = query("Creep", "Radiohead", 238.0);
+        let close = candidate("Creep", "Radiohead", 239.0);
+        let far = candidate("Creep", "Radiohead", 260.0);
+        assert!(
+            candidate_score(&wanted, &close, &["duration"])
+                < candidate_score(&wanted, &far, &["duration"])
+        );
+    }
 }

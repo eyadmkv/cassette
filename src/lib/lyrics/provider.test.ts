@@ -11,13 +11,13 @@ const result = (format: string, lyrics: string) => ({
 describe("lyrics fallback contract", () => {
   it("keeps the requested public-provider order and omits credentialed Genius", () => {
     expect(LYRICS_PROVIDER_ORDER).toEqual([
+      "LRCLIB",
       "lrc.red",
       "BiniLyrics",
-      "BetterLyrics",
-      "BetterLyrics Portato",
       "LyricsPlus",
       "Unison",
-      "LRCLIB",
+      "BetterLyrics",
+      "BetterLyrics Portato",
     ]);
   });
 
