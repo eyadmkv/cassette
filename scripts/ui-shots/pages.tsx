@@ -112,7 +112,7 @@ const screens: Record<string, () => React.ReactNode> = {
           totalItems={albums.length}
           onPlay={() => undefined}
           openDeck={() => undefined}
-          letterIndex={{}}
+          letterIndex={{ A: 0, B: 6, C: 12, D: 18, E: 24, F: 30, G: 36 }}
           letterIndexStatus="complete"
         />
       </section>
@@ -162,6 +162,29 @@ const screen = new URLSearchParams(location.search).get("screen") ?? "now-playin
 const render = screens[screen];
 const root = ReactDOM.createRoot(document.getElementById("root")!);
 root.render(<React.StrictMode>{render ? render() : <p>Unknown screen {screen}</p>}</React.StrictMode>);
+
+// A screenshot must not catch a screen half-built: the shelf settles after it measures, so the
+// page says when it has stopped moving and the shooter waits for that instead of guessing.
+const shelfWall = document.querySelector(".wall");
+if (shelfWall) {
+  let signature = "";
+  let still = 0;
+  let ticks = 0;
+  const watch = window.setInterval(() => {
+    ticks += 1;
+    const slots = [...shelfWall.querySelectorAll(".shelf-slot")].map((slot) => Math.round(slot.getBoundingClientRect().left));
+    const now = `${shelfWall.scrollWidth}x${shelfWall.scrollHeight}:${slots.join(",")}`;
+    const moving = document.getAnimations().some((motion) => motion.playState === "running");
+    still = now === signature && !moving ? still + 1 : 0;
+    signature = now;
+    if (ticks > 6 && still >= 3) {
+      document.documentElement.dataset.settled = "true";
+      window.clearInterval(watch);
+    }
+  }, 120);
+} else {
+  document.documentElement.dataset.settled = "true";
+}
 
 // The sheet is opened from the transport, so the lyrics screens press that key the way a
 // person would rather than rendering a state the app cannot reach.
