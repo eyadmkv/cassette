@@ -198,49 +198,6 @@ jobs:
             Write-Host "no cassette.exe anywhere under: $($roots -join ', ')"
             throw "The app is not installed where the installer puts it."
           }
-
-          Remove-Item -Recurse -Force $appData -ErrorAction SilentlyContinue
-          $proved = New-Object System.Collections.Generic.List[string]
-          $notProved = New-Object System.Collections.Generic.List[string]
-
-          # 1. A fresh silent install. Silent mode answers the hook's dialog with
-          #    its /SD default, which is Yes, so the hook fetches Soloist.
-          Install-App
-          $appExe = Find-App
-          $proved.Add("The app installed: $appExe")
-          # The uninstall entry is where the installer says it is, which is not
-          # always the identifier; find it rather than assume its name.
-          $entry = Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' -ErrorAction SilentlyContinue |
-            Where-Object { $_.PSChildName -like '*cassette*' -or (Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue).DisplayName -like '*assette*' } |
-            Select-Object -First 1
-          if ($entry) {
-            $proved.Add("The install registered itself under $($entry.PSChildName).")
-          } else {
-            Write-Host "no uninstall entry found under HKCU; listing what is there:"
-            Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  $($_.PSChildName)" }
-            $notProved.Add("An uninstall entry was not found under HKCU, which is a packaging detail rather than the hook, and the rest of this job did not depend on it.")
-          }
-          Write-Host "app-data tree:"
-          Get-ChildItem $appData -Recurse -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  $($_.FullName) $($_.Length)" }
-          if (-not (Test-Path $engine)) {
-            throw "The hook left no engine at $engine. The app-data tree above is what the hook actually produced; this is a finding, not a flake."
-          }
-          if ((Get-Item $engine).Length -lt 1MB) { throw "The engine at $engine is only $((Get-Item $engine).Length) bytes." }
-          $proved.Add("The hook fetched Soloist: $engine is $((Get-Item $engine).Length) bytes.")
-          if (-not (Test-Path $tag)) { throw "The fetch wrote no archive tag at $tag." }
-          $tagValue = (Get-Content $tag -Raw).Trim()
-          if ([string]::IsNullOrWhiteSpace($tagValue)) { throw "The archive tag file is empty." }
-          $proved.Add("The fetch recorded the archive tag: $tagValue")
-          if (Test-Path $choice) { throw "An accepted download left the choice file behind at $choice." }
-          $proved.Add("An accepted download cleared the declined marker.")
-          $versionOut = Join-Path $env:TEMP "soloist-version.txt"
-          $versionRun = Start-Process -FilePath $engine -ArgumentList '--version' -Wait -PassThru `
-            -RedirectStandardOutput $versionOut
-          if ($versionRun.ExitCode -ne 0) { throw "The fetched engine exited $($versionRun.ExitCode) for --version." }
-          $versionOutput = if (Test-Path $versionOut) { Get-Content $versionOut -Raw } else { "" }
-          if ([string]::IsNullOrWhiteSpace($versionOutput)) { throw "The fetched engine printed nothing for --version." }
-          $proved.Add("The fetched engine answers --version: $($versionOutput.Trim())")
-
           # The app is built as a Windows-subsystem binary, so running it with
           # & returns at once and leaves $LASTEXITCODE stale. Every flag run has
           # to be started and waited on, or the assertions read the wrong thing.
@@ -251,34 +208,69 @@ jobs:
             return $process.ExitCode
           }
 
-          # 2. The hidden flag on its own, with Soloist already present: it must
-          #    return zero without downloading again.
-          $before = (Get-Item $engine).LastWriteTimeUtc
-          $code = Run-Flag '--install-soloist'
-          if ($code -ne 0) { throw "--install-soloist exited $code with Soloist already installed." }
-          if ((Get-Item $engine).LastWriteTimeUtc -ne $before) { throw "--install-soloist rewrote an engine that was already there." }
-          $proved.Add("--install-soloist returns 0 and does nothing when Soloist is already installed.")
-
-          # 3. The command the hook's No branch runs. A silent installer cannot
-          #    answer No, so this is the command itself, not the dialog.
           Remove-Item -Recurse -Force $appData -ErrorAction SilentlyContinue
+          $proved = New-Object System.Collections.Generic.List[string]
+          $notProved = New-Object System.Collections.Generic.List[string]
+
+          # 1. A silent install offers nothing, so it must fetch nothing. Soloist
+          #    is retired: the installer has no prompt and no download step.
+          Install-App
+          $appExe = Find-App
+          $proved.Add("The app installed: $appExe")
+          $entry = Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' -ErrorAction SilentlyContinue |
+            Where-Object { $_.PSChildName -like '*cassette*' -or (Get-ItemProperty $_.PSPath -ErrorAction SilentlyContinue).DisplayName -like '*assette*' } |
+            Select-Object -First 1
+          if ($entry) {
+            $proved.Add("The install registered itself under $($entry.PSChildName).")
+          } else {
+            $notProved.Add("An uninstall entry was not found under HKCU, which is a packaging detail rather than the hook, and the rest of this job did not depend on it.")
+          }
+          Write-Host "app-data tree:"
+          Get-ChildItem $appData -Recurse -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  $($_.FullName) $($_.Length)" }
+          if (Test-Path $engine) { throw "A silent install fetched Soloist, which is retired: $engine exists." }
+          if (Test-Path $tag) { throw "A silent install wrote an archive tag at $tag." }
+          if (Test-Path $choice) { throw "A silent install recorded a download choice at $choice." }
+          $proved.Add("A silent install fetched nothing, wrote no archive tag and recorded no download choice: Soloist is not offered any more.")
+
+          # 2. The dormant flags still answer, and still do what they say. They
+          #    are kept for the proof job and for the engine's own path.
           $code = Run-Flag '--decline-soloist'
           if ($code -ne 0) { throw "--decline-soloist exited $code." }
           if (-not (Test-Path $choice)) { throw "--decline-soloist recorded nothing." }
           if ((Get-Content $choice -Raw).Trim() -ne 'declined') { throw "The choice file does not say declined." }
           if (Test-Path $engine) { throw "Declining left an engine behind." }
           $proved.Add("--decline-soloist records the refusal, leaves no engine, and returns 0.")
-          $notProved.Add("The hook's No branch itself was not clicked: a silent installer answers its dialog with the /SD default. What ran is the exact command that branch runs.")
+
+          $code = Run-Flag '--install-soloist'
+          if ($code -ne 0) { throw "--install-soloist exited $code." }
+          if (-not (Test-Path $engine)) { throw "The fetch left no engine at $engine." }
+          if ((Get-Item $engine).Length -lt 1MB) { throw "The engine at $engine is only $((Get-Item $engine).Length) bytes." }
+          if (-not (Test-Path $tag)) { throw "The fetch wrote no archive tag at $tag." }
+          $tagValue = (Get-Content $tag -Raw).Trim()
+          if ([string]::IsNullOrWhiteSpace($tagValue)) { throw "The archive tag file is empty." }
+          if ((Get-Content $choice -Raw).Trim() -eq 'declined') { throw "An accepted download left the refusal in place." }
+          $versionOut = Join-Path $env:TEMP "soloist-version.txt"
+          $versionRun = Start-Process -FilePath $engine -ArgumentList '--version' -Wait -PassThru `
+            -RedirectStandardOutput $versionOut
+          if ($versionRun.ExitCode -ne 0) { throw "The fetched engine exited $($versionRun.ExitCode) for --version." }
+          $versionOutput = if (Test-Path $versionOut) { Get-Content $versionOut -Raw } else { "" }
+          if ([string]::IsNullOrWhiteSpace($versionOutput)) { throw "The fetched engine printed nothing for --version." }
+          $proved.Add("--install-soloist still fetches Spotify's build on request: $((Get-Item $engine).Length) bytes, tag $tagValue, and it answers --version: $($versionOutput.Trim())")
+
+          # 3. A second run with the engine already there must not fetch again.
+          $before = (Get-Item $engine).LastWriteTimeUtc
+          $code = Run-Flag '--install-soloist'
+          if ($code -ne 0) { throw "--install-soloist exited $code with Soloist already installed." }
+          if ((Get-Item $engine).LastWriteTimeUtc -ne $before) { throw "--install-soloist rewrote an engine that was already there." }
+          $proved.Add("--install-soloist returns 0 and does nothing when Soloist is already installed.")
 
           # 4. An update is what the updater starts, and it is the only thing
-          #    that sets $UpdateMode. A person running the installer again is
-          #    not an update, so the flag has to be passed the way the updater
-          #    passes it, or this tests the wrong path.
+          #    that sets $UpdateMode. Nothing may be fetched by an update.
+          $choiceBefore = (Get-Content $choice -Raw).Trim()
           Install-App -Extra @('/UPDATE')
-          if (Test-Path $engine) { throw 'The update run of the installer fetched Soloist again; the $UpdateMode skip did not hold.' }
-          if (-not (Test-Path $choice)) { throw "The update run removed the recorded refusal." }
-          if ((Get-Content $choice -Raw).Trim() -ne 'declined') { throw "The update run changed the recorded refusal." }
-          $proved.Add("A second install behaves as an update: the hook is skipped, nothing is fetched, and the refusal survives.")
+          if ((Get-Item $engine).LastWriteTimeUtc -ne $before) { throw "An update run fetched Soloist again." }
+          if ((Get-Content $choice -Raw).Trim() -ne $choiceBefore) { throw "An update run changed the recorded choice." }
+          $proved.Add("An update run fetches nothing and changes no recorded choice.")
 
           # 5. The installer has to survive the app running. This is the case
           #    that failed in the field: the template asks the Restart Manager to
@@ -296,9 +288,9 @@ jobs:
             if (-not $running.HasExited) { $running.Kill() }
           }
           $proved.Add("The app is installed at $appExe and still registered after both runs.")
-          $notProved.Add("An interactive install with a person at the dialog was not run: the runner has no one to click it. The dialog text and its /SD default are the same code the silent run exercised.")
+          $notProved.Add("An interactive install with a person at the dialog was not run: the runner has no one to click it. There is no Soloist dialog any more, so this is now only about the rest of the installer.")
 
-          $lines = @("### Installer hook, proved and not proved", "", "Proved on windows-latest by a silent install of the installer this run built:", "")
+          $lines = @("### Installer hook, proved and not proved", "", "Proved on windows-latest by silent and flag-driven runs of the installer and app this run built:", "")
           $lines += $proved | ForEach-Object { "- $_" }
           $lines += @("", "Not proved:", "")
           $lines += $notProved | ForEach-Object { "- $_" }
@@ -484,7 +476,8 @@ jobs:
             const { SETUP, VERSION, GITHUB_REPOSITORY: repo, GITHUB_REF_NAME: tag } = process.env;
             fs.writeFileSync("release/latest.json", JSON.stringify({
               version: VERSION,
-              notes: "Windows: Soloist restarts now stay hidden. Key provisioning reports a clear failure after fifteen seconds instead of hanging. Automatic restart attempts stop after three.",
+              // One source for the notes: the same file the release page uses.
+              notes: fs.readFileSync("release-notes.txt", "utf8").trim(),
               pub_date: new Date().toISOString(),
               platforms: { "windows-x86_64": {
                 signature: fs.readFileSync(`release/${SETUP}.sig`, "utf8").trim(),
@@ -500,6 +493,7 @@ jobs:
           name: Cassette ${{ github.ref_name }}
           generate_release_notes: false
           fail_on_unmatched_files: true
-          body: |
-            Windows: Soloist restarts now stay hidden. Key provisioning reports a clear failure after fifteen seconds instead of hanging. Automatic restart attempts stop after three.
+          # The same file latest.json carries, so the Updates panel and the
+          # release page cannot say different things.
+          body_path: release-notes.txt
           files: release/*

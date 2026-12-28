@@ -1,13 +1,13 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    // The Windows installer runs this once so the app is ready the moment it
-    // opens. It is the same fetch the app falls back to on first launch.
+    // Kept for the dormant Soloist path and for the Windows proof job. The
+    // installer no longer calls it: Cassette plays through Spotify's own player.
     if std::env::args().any(|argument| argument == "--install-soloist") {
         std::process::exit(cassette_lib::install_soloist_headless());
     }
-    // The person installing said no. Record it, so the app never downloads
-    // behind their back later.
+    // Recorded refusal, for the dormant Soloist path. Nothing offers Soloist
+    // any more, so nothing writes this in normal use.
     if std::env::args().any(|argument| argument == "--decline-soloist") {
         std::process::exit(cassette_lib::decline_soloist_headless());
     }

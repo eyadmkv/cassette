@@ -1,0 +1,1 @@
+Windows: Cassette plays through Spotify's own player, which it starts itself. Pressing play in Cassette plays in Cassette, even when another Spotify device is active. Soloist is no longer used or offered.

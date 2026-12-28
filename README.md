@@ -4,7 +4,7 @@ Cassette is a third party Spotify client.
 
 It is a music player for Windows that looks like a cassette deck. Music plays through your own Spotify account, and the track is drawn onto a tape: the label carries the title and artist, the reels turn while it plays, and the transport buttons sit where your hand expects them. Records live on a shelf of tapes and planks rather than in a list, so finding something is a matter of pulling it out.
 
-It is a Tauri 2 application. Rust does the native work, which here means the loopback listener that catches the sign-in reply, the Windows credential store, the Soloist engine and its download, and Discord. React and TypeScript draw the interface inside WebView2.
+It is a Tauri 2 application. Rust does the native work, which here means the loopback listener that catches the sign-in reply, the Windows credential store, and Discord. React and TypeScript draw the interface inside WebView2.
 
 ## You bring your own Spotify app
 
@@ -20,13 +20,11 @@ If something else holds port 8899, Cassette takes the next free port and sends S
 
 You need Spotify Premium, because Spotify will not stream to a free account. New Spotify apps start on the Personal tier: personal, non-commercial use, for the owner and up to five people added in User Management. Anything beyond that is Spotify's Business tier, with their approval. [Access tiers](https://developer.spotify.com/personal/documentation/web-api/concepts/access-tiers) has the current rules.
 
-## Playback: Soloist first, the SDK as the fallback
+## Playback: Spotify's own player
 
-Cassette plays through **Soloist**, Spotify's own playback engine for Windows. It is a separate program from Spotify's distribution, and Spotify's licence does not allow anyone to redistribute it, so it is not inside our installer. The installer offers to fetch it from Spotify for you, and Settings can fetch it later.
+Cassette plays through Spotify's **Web Playback SDK**, which Cassette starts itself: it registers as a device and streams inside WebView2. Pressing play in Cassette takes playback to Cassette's device first, so another device being active on your account cannot send the music somewhere else.
 
-Soloist needs an API key of its own, which comes from Spotify, entered in Settings. Without that key Cassette falls back to Spotify's **Web Playback SDK**, which registers Cassette as a device and streams inside WebView2. The SDK path is the fallback rather than the default: it plays, but the engine is the thing we build for, and the SDK keeps the app usable for someone who has not set a key up yet.
-
-Spotify expires each Soloist build ninety days after it was built, and an expired build stops working rather than degrading. Cassette reads the installed build's date and warns you in Settings before it runs out.
+Earlier builds played through **Soloist**, Spotify's own playback engine for Windows. It is retired. Soloist signs in only by pairing from a Spotify app, so it can never be the player Cassette needs on its own, and no build starts it or offers it any more. Its code is still in the tree, dormant and unreachable, because that work is proven and the decision may be revisited; a saved key can still be removed in Settings.
 
 ## Lyrics
 
@@ -106,7 +104,7 @@ Half-finished, in plain terms:
 
 - Search pages by offset, so if Spotify reorders results between two requests an item can be skipped. Duplicates are dropped when pages merge; a skipped item cannot be recovered.
 - The playlists, saved albums, followed artists and liked songs screens load the first fifty items and stop there.
-- The installer's Soloist download is fixed in code and unproven in practice. 0.2.2 downloaded Soloist and then refused it because it could not read the build date; 0.2.3 reads that date, but no automated install has yet completed against Spotify's real archive, so nobody has watched it work end to end.
+- Playback runs on Spotify's SDK player, and that path has had far less real-machine use than the retired Soloist one had. Sign-in, audio and the device handover are the places to look first if something misbehaves.
 - Windows behaviour is covered by CI, but sign-in, audio and installing still need a person on a clean Windows machine.
 - Credential storage outside Windows writes a plain file. That is for development only.
 

@@ -685,10 +685,11 @@ fn probe_result(app: tauri::AppHandle, payload: String) -> Result<(), String> {
 // ---------------------------------------------------------------------------
 
 /// Cassette's app-data folder name, which is the bundle identifier from
-/// tauri.conf.json. The installer needs it before the interface has started.
+/// tauri.conf.json. Headless runs need it before the interface has started.
 const APP_DATA_FOLDER: &str = "com.eyadmkv.cassette";
 
-/// Fetch Soloist without starting the interface, for the installer step.
+/// Fetch Soloist without starting the interface, for the proof job. The
+/// installer no longer asks: Soloist is dormant and nothing offers it.
 /// Returns a process exit code: zero when Soloist is ready to run.
 pub fn install_soloist_headless() -> i32 {
     let directory = match app_data_directory() {
@@ -700,7 +701,7 @@ pub fn install_soloist_headless() -> i32 {
     match soloist_fetch::ensure_installed(&directory, false) {
         Ok(_) => 0,
         Err(error) => {
-            // Nothing is watching a silent installer, so leave a trail.
+            // Nobody is watching a headless run, so leave a trail.
             eprintln!("Cassette could not download Spotify Soloist: {error}");
             1
         }
@@ -733,7 +734,7 @@ pub fn run_key_change_probe() -> i32 {
     }
 }
 
-/// Record a declined download from the installer. The app then leaves the
+/// Record a declined download, for the dormant Soloist path. The app then leaves the
 /// engine on the SDK and offers the download in Settings instead.
 pub fn decline_soloist_headless() -> i32 {
     match app_data_directory() {
