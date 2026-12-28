@@ -1,5 +1,5 @@
 /** Palette mixing in OKLCH: hue turns the short way round, so midpoints stay coloured. */
-import { hexToRgb, inkOn, type Palette } from "./palette";
+import { hexToRgb, accentAsText, inkOn, type Palette } from "./palette";
 
 type Lch = [number, number, number];
 
@@ -57,6 +57,8 @@ export function mixPalette(from: Palette, to: Palette, t: number): Palette {
   return {
     accent,
     accentDeep: mix("accentDeep"),
+    // Floored again on every frame: a blend of two readable colours need not be readable.
+    accentText: accentAsText(mix("accentText")),
     shellTint: mix("shellTint"),
     // Ink is never blended: half way between white and black would vanish into the key.
     onAccent: t >= 1 ? to.onAccent : inkOn(accent),
