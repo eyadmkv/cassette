@@ -248,7 +248,11 @@ jobs:
           if (-not (Test-Path $tag)) { throw "The fetch wrote no archive tag at $tag." }
           $tagValue = (Get-Content $tag -Raw).Trim()
           if ([string]::IsNullOrWhiteSpace($tagValue)) { throw "The archive tag file is empty." }
-          if ((Get-Content $choice -Raw).Trim() -eq 'declined') { throw "An accepted download left the refusal in place." }
+          # The accepted download clears the refusal, so the file is gone. Read it
+          # only if it is there: Get-Content on a missing file is an error here.
+          if ((Test-Path $choice) -and ((Get-Content $choice -Raw).Trim() -eq 'declined')) {
+            throw "An accepted download left the refusal in place."
+          }
           $versionOut = Join-Path $env:TEMP "soloist-version.txt"
           $versionRun = Start-Process -FilePath $engine -ArgumentList '--version' -Wait -PassThru `
             -RedirectStandardOutput $versionOut
@@ -266,10 +270,11 @@ jobs:
 
           # 4. An update is what the updater starts, and it is the only thing
           #    that sets $UpdateMode. Nothing may be fetched by an update.
-          $choiceBefore = (Get-Content $choice -Raw).Trim()
+          $choiceBefore = if (Test-Path $choice) { (Get-Content $choice -Raw).Trim() } else { "" }
           Install-App -Extra @('/UPDATE')
           if ((Get-Item $engine).LastWriteTimeUtc -ne $before) { throw "An update run fetched Soloist again." }
-          if ((Get-Content $choice -Raw).Trim() -ne $choiceBefore) { throw "An update run changed the recorded choice." }
+          $choiceAfter = if (Test-Path $choice) { (Get-Content $choice -Raw).Trim() } else { "" }
+          if ($choiceAfter -ne $choiceBefore) { throw "An update run changed the recorded choice." }
           $proved.Add("An update run fetches nothing and changes no recorded choice.")
 
           # 5. The installer has to survive the app running. This is the case
