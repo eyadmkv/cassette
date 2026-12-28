@@ -359,6 +359,7 @@ async fn fetch_lyrics_provider(
     provider: String,
     title: String,
     artist: String,
+    primary_artist: Option<String>,
     album: String,
     duration_ms: f64,
     isrc: Option<String>,
@@ -375,6 +376,7 @@ async fn fetch_lyrics_provider(
         lyrics::TrackQuery {
             title: &title,
             artist: &artist,
+            primary_artist: primary_artist.as_deref(),
             album: &album,
             duration_seconds: duration_ms / 1000.0,
             isrc: isrc.as_deref(),

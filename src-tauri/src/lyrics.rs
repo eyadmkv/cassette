@@ -3,21 +3,37 @@ use serde_json::{json, Value};
 use std::time::Duration;
 
 const USER_AGENT: &str = "Cassette/0.2.2 (https://github.com/eyadmkv/cassette; 108591924+eyadmkv@users.noreply.github.com)";
-const PROVIDER_TIMEOUT: Duration = Duration::from_secs(8);
+const PROVIDER_TIMEOUT: Duration = Duration::from_secs(3);
+// LRCLIB holds most of the library, so a timeout there is the costly miss. The
+// budget for the whole walk lives with the walk, in src/lib/lyrics/provider.ts.
+const LRCLIB_TIMEOUT: Duration = Duration::from_secs(6);
+// How much closer in duration a plain LRCLIB record must be to beat a synced one.
+const SYNCED_PREFERENCE_SECONDS: f64 = 2.0;
 
 #[derive(Clone, Debug)]
 pub struct TrackQuery<'a> {
     pub title: &'a str,
     pub artist: &'a str,
+    /// The first name in the source's artist list. `artist` is that list joined
+    /// with commas, which cannot be split again when a name contains one.
+    pub primary_artist: Option<&'a str>,
     pub album: &'a str,
     pub duration_seconds: f64,
     pub isrc: Option<&'a str>,
 }
 
-fn client() -> Result<Client, String> {
+fn provider_timeout(provider: &str) -> Duration {
+    if provider == "LRCLIB" {
+        LRCLIB_TIMEOUT
+    } else {
+        PROVIDER_TIMEOUT
+    }
+}
+
+fn client(timeout: Duration) -> Result<Client, String> {
     Client::builder()
         .user_agent(USER_AGENT)
-        .timeout(PROVIDER_TIMEOUT)
+        .timeout(timeout)
         .redirect(reqwest::redirect::Policy::none())
         .build()
         .map_err(|error| format!("Could not create lyrics client: {error}"))
@@ -63,14 +79,168 @@ async fn get_text(client: &Client, endpoint: Url) -> Result<Option<String>, Stri
 }
 
 fn norm(value: &str) -> String {
-    value
+    let words = value
         .chars()
         .flat_map(char::to_lowercase)
         .map(|ch| if ch.is_alphanumeric() { ch } else { ' ' })
         .collect::<String>()
         .split_whitespace()
         .collect::<Vec<_>>()
-        .join(" ")
+        .join(" ");
+    // "?" and "!!!" are real names. Reducing them to nothing would make every
+    // such name equal to every other.
+    if words.is_empty() {
+        value.trim().to_lowercase()
+    } else {
+        words
+    }
+}
+
+fn strip_feature_segment(value: &str) -> &str {
+    let lower = value.to_ascii_lowercase();
+    [" feat.", " feat ", " ft.", " ft ", " featuring "]
+        .iter()
+        .filter_map(|marker| lower.find(marker))
+        .min()
+        .map_or(value, |index| &value[..index])
+        .trim()
+}
+
+fn is_feature_credit(value: &str) -> bool {
+    let lower = value.trim().to_ascii_lowercase();
+    ["feat.", "feat ", "ft.", "ft ", "featuring "]
+        .iter()
+        .any(|marker| lower.starts_with(marker))
+}
+
+fn is_year(word: &str) -> bool {
+    word.len() == 4
+        && (word.starts_with("19") || word.starts_with("20"))
+        && word.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+/// Whether a whole bracket or dash suffix describes a release of a song. A
+/// leading keyword is not enough: "Live and Let Die" and "Mono No Aware" are names.
+fn is_version_suffix(value: &str) -> bool {
+    let normalized = norm(value);
+    let mut words: Vec<&str> = normalized.split(' ').collect();
+    if words.first().is_some_and(|word| is_year(word)) {
+        words.remove(0);
+    }
+    if matches!(words.first(), Some(&("digital" | "digitally"))) {
+        words.remove(0);
+    }
+    let tail = |rest: &[&str]| match rest {
+        [] => true,
+        [word] => is_year(word) || matches!(*word, "version" | "mix"),
+        _ => false,
+    };
+    match words.as_slice() {
+        ["remaster" | "remastered", ..] => true,
+        ["live", "at" | "from" | "in", ..] => true,
+        ["live" | "mono" | "stereo" | "edit", rest @ ..] => tail(rest),
+        ["radio", "edit", rest @ ..] => tail(rest),
+        ["single" | "album", "version"] => true,
+        _ => false,
+    }
+}
+
+/// Byte offset of a trailing "(...)", "[...]" or " - ..." that says nothing
+/// about which song this is.
+fn removable_suffix(title: &str) -> Option<usize> {
+    for (open, close) in [('(', ')'), ('[', ']')] {
+        if let Some(body) = title.strip_suffix(close) {
+            let start = body.rfind(open)?;
+            let inside = body[start + 1..].trim();
+            return (is_year(inside) || is_feature_credit(inside) || is_version_suffix(inside))
+                .then_some(start);
+        }
+    }
+    let start = title.rfind(" - ")?;
+    let suffix = &title[start + 3..];
+    (is_version_suffix(suffix) || is_feature_credit(suffix)).then_some(start)
+}
+
+/// The title without version and feature text, still spelled as the source had it.
+fn strip_title(value: &str) -> String {
+    let mut title = value.trim().to_string();
+    // A feature credit can sit ahead of another suffix: "Song (feat. X) - Live at Y".
+    for (open, close) in [('(', ')'), ('[', ']')] {
+        if let Some(start) = title.find(open) {
+            if let Some(length) = title[start..].find(close) {
+                let end = start + length;
+                if start > 0 && is_feature_credit(&title[start + 1..end]) {
+                    title.replace_range(start..=end, "");
+                    title = title.trim().replace("  ", " ");
+                }
+            }
+        }
+    }
+    while let Some(start) = removable_suffix(&title) {
+        let head = title[..start].trim_end().len();
+        if head == 0 {
+            break;
+        }
+        title.truncate(head);
+    }
+    // Only the dotted form counts outside brackets: "6 ft Under" and "A Feat of
+    // Strength" are names. Text after a later separator is never discarded.
+    let lower = title.to_ascii_lowercase();
+    if let Some(start) = [" feat. ", " featuring "]
+        .iter()
+        .filter_map(|marker| lower.find(marker))
+        .min()
+    {
+        if !title[start..].contains(['(', '[']) && !title[start..].contains(" - ") {
+            title.truncate(start);
+        }
+    }
+    title
+}
+
+fn core_title(value: &str) -> String {
+    norm(&strip_title(value))
+}
+
+/// The credit to search for: the source's own first artist when it gave a list,
+/// otherwise everything before the first comma.
+fn first_artist<'a>(artist: &'a str, primary: Option<&'a str>) -> &'a str {
+    primary
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| {
+            let credits = strip_feature_segment(artist);
+            credits.split(',').next().unwrap_or(credits).trim()
+        })
+}
+
+fn artist_matches(query: &TrackQuery<'_>, found: &str) -> bool {
+    let found = strip_feature_segment(found);
+    let Some(primary) = query
+        .primary_artist
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+    else {
+        return norm(first_artist(found, None)) == norm(first_artist(query.artist, None));
+    };
+    // The whole credit, the first artist alone, or the first artist followed by others.
+    norm(found) == norm(primary)
+        || norm(found) == norm(query.artist)
+        || found
+            .to_lowercase()
+            .strip_prefix(&primary.to_lowercase())
+            .is_some_and(|rest| rest.trim_start().starts_with(','))
+}
+
+fn candidate_score(query: &TrackQuery<'_>, candidate: &Value, duration_keys: &[&str]) -> (u8, f64) {
+    let isrc = match (query.isrc, text(candidate, &["isrc", "ISRC"])) {
+        (Some(wanted), Some(found)) if wanted.trim().eq_ignore_ascii_case(found.trim()) => 0,
+        _ => 1,
+    };
+    let duration_delta = number(candidate, duration_keys)
+        .map(|duration| (duration - query.duration_seconds).abs())
+        .unwrap_or(f64::MAX);
+    (isrc, duration_delta)
 }
 
 fn text<'a>(value: &'a Value, keys: &[&str]) -> Option<&'a str> {
@@ -102,7 +272,7 @@ fn candidate_matches(
     candidate: &Value,
     title_keys: &[&str],
     artist_keys: &[&str],
-    duration_keys: &[&str],
+    _duration_keys: &[&str],
 ) -> bool {
     let Some(title) = text(candidate, title_keys) else {
         return false;
@@ -110,17 +280,9 @@ fn candidate_matches(
     let Some(artist) = text(candidate, artist_keys) else {
         return false;
     };
-    if norm(title) != norm(query.title)
-        || norm(artist) != norm(query.artist)
-        || !isrc_matches(query, candidate)
-    {
-        return false;
-    }
-    if let Some(duration) = number(candidate, duration_keys) {
-        (duration - query.duration_seconds).abs() <= 5.0
-    } else {
-        query.isrc.is_some() && text(candidate, &["isrc", "ISRC"]).is_some()
-    }
+    core_title(title) == core_title(query.title)
+        && artist_matches(query, artist)
+        && isrc_matches(query, candidate)
 }
 
 fn result(
@@ -164,7 +326,12 @@ async fn lrc_red(client: &Client, q: &TrackQuery<'_>) -> Result<Option<Value>, S
     };
     let Some(hit) = hits
         .iter()
-        .find(|hit| candidate_matches(q, hit, &["title"], &["artist"], &["duration"]))
+        .filter(|hit| candidate_matches(q, hit, &["title"], &["artist"], &["duration"]))
+        .min_by(|left, right| {
+            candidate_score(q, left, &["duration"])
+                .partial_cmp(&candidate_score(q, right, &["duration"]))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
     else {
         return Ok(None);
     };
@@ -213,7 +380,12 @@ async fn bini(client: &Client, q: &TrackQuery<'_>) -> Result<Option<Value>, Stri
     };
     let Some(hit) = results
         .iter()
-        .find(|hit| candidate_matches(q, hit, &["track_name"], &["artist_name"], &["duration"]))
+        .filter(|hit| candidate_matches(q, hit, &["track_name"], &["artist_name"], &["duration"]))
+        .min_by(|left, right| {
+            candidate_score(q, left, &["duration"])
+                .partial_cmp(&candidate_score(q, right, &["duration"]))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })
     else {
         return Ok(None);
     };
@@ -455,35 +627,65 @@ async fn unison(client: &Client, q: &TrackQuery<'_>) -> Result<Option<Value>, St
     Ok(Some(item))
 }
 
+fn best_lrclib_hit<'a>(q: &TrackQuery<'_>, candidates: &'a [Value]) -> Option<&'a Value> {
+    let rank = |candidate: &Value| {
+        let (isrc, delta) = candidate_score(q, candidate, &["duration"]);
+        let penalty = if text(candidate, &["syncedLyrics"]).is_some() {
+            0.0
+        } else {
+            SYNCED_PREFERENCE_SECONDS
+        };
+        (isrc, delta + penalty)
+    };
+    candidates
+        .iter()
+        .filter(|candidate| {
+            // An instrumental or empty record must not shadow one with words.
+            text(candidate, &["syncedLyrics", "plainLyrics"]).is_some()
+                && candidate_matches(
+                    q,
+                    candidate,
+                    &["trackName", "name"],
+                    &["artistName"],
+                    &["duration"],
+                )
+        })
+        .min_by(|left, right| {
+            let (left, right) = (rank(left), rank(right));
+            left.0.cmp(&right.0).then(left.1.total_cmp(&right.1))
+        })
+}
+
 async fn lrclib(client: &Client, q: &TrackQuery<'_>) -> Result<Option<Value>, String> {
     let endpoint = url(
-        "https://lrclib.net/api/get",
+        "https://lrclib.net/api/search",
         &[
-            ("track_name", q.title.to_string()),
-            ("artist_name", q.artist.to_string()),
-            ("album_name", q.album.to_string()),
-            ("duration", q.duration_seconds.round().to_string()),
+            // The search filters on these: a suffix or a second credit sent here
+            // hides the plain record before the comparison below can see it.
+            ("track_name", strip_title(q.title)),
+            (
+                "artist_name",
+                first_artist(q.artist, q.primary_artist).to_string(),
+            ),
         ],
     )?;
     let Some(body) = get_json(client, endpoint).await? else {
         return Ok(None);
     };
-    if !candidate_matches(
-        q,
-        &body,
-        &["trackName", "name"],
-        &["artistName"],
-        &["duration"],
-    ) {
+    let Some(candidates) = body.as_array() else {
         return Ok(None);
-    }
-    let format = if text(&body, &["syncedLyrics"]).is_some() {
+    };
+    let Some(hit) = best_lrclib_hit(q, candidates) else {
+        return Ok(None);
+    };
+
+    let format = if text(hit, &["syncedLyrics"]).is_some() {
         "lrc"
     } else {
         "plain"
     };
     let Some(lyrics) = text(
-        &body,
+        hit,
         if format == "lrc" {
             &["syncedLyrics"]
         } else {
@@ -497,13 +699,14 @@ async fn lrclib(client: &Client, q: &TrackQuery<'_>) -> Result<Option<Value>, St
         "https://lrclib.net/",
         format,
         lyrics.to_string(),
-        &body,
+        hit,
         (&["trackName", "name"], &["artistName"], &["duration"]),
     )))
 }
 
 pub async fn fetch(provider: &str, query: TrackQuery<'_>) -> Result<Option<Value>, String> {
-    let client = client()?;
+    let timeout = provider_timeout(provider);
+    let client = client(timeout)?;
     let work = async {
         match provider {
             "lrc.red" => lrc_red(&client, &query).await,
@@ -519,7 +722,7 @@ pub async fn fetch(provider: &str, query: TrackQuery<'_>) -> Result<Option<Value
             _ => Ok(None),
         }
     };
-    let outcome = tokio::time::timeout(PROVIDER_TIMEOUT, work)
+    let outcome = tokio::time::timeout(timeout, work)
         .await
         .map_err(|_| format!("{provider} timed out"))??;
     if let Some(found) = outcome.as_ref() {
@@ -530,4 +733,160 @@ pub async fn fetch(provider: &str, query: TrackQuery<'_>) -> Result<Option<Value
         eprintln!("Cassette lyrics source answered: {source}");
     }
     Ok(outcome)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn query<'a>(title: &'a str, artist: &'a str, duration_seconds: f64) -> TrackQuery<'a> {
+        TrackQuery {
+            title,
+            artist,
+            primary_artist: None,
+            album: "",
+            duration_seconds,
+            isrc: None,
+        }
+    }
+
+    fn candidate(title: &str, artist: &str, duration: f64) -> Value {
+        json!({
+            "title": title,
+            "artist": artist,
+            "duration": duration
+        })
+    }
+
+    fn matches(title: &str, artist: &str, duration: f64, wanted: &TrackQuery<'_>) -> bool {
+        candidate_matches(
+            wanted,
+            &candidate(title, artist, duration),
+            &["title"],
+            &["artist"],
+            &["duration"],
+        )
+    }
+
+    #[test]
+    fn exact_title_artist_and_duration_match() {
+        let wanted = query("Creep", "Radiohead", 238.0);
+        assert!(matches("Creep", "Radiohead", 238.0, &wanted));
+    }
+
+    #[test]
+    fn remastered_year_suffix_matches_plain_title() {
+        let wanted = query("Creep", "Radiohead", 238.0);
+        assert!(matches(
+            "Creep - Remastered 2011",
+            "Radiohead",
+            238.0,
+            &wanted
+        ));
+    }
+
+    #[test]
+    fn featured_artist_segment_is_ignored() {
+        let wanted = query("Creep", "Radiohead", 238.0);
+        assert!(matches(
+            "Creep",
+            "Radiohead feat. Thom Yorke",
+            238.0,
+            &wanted
+        ));
+    }
+
+    #[test]
+    fn duration_difference_does_not_veto_match() {
+        let wanted = query("Creep", "Radiohead", 238.0);
+        assert!(matches("Creep", "Radiohead", 244.0, &wanted));
+    }
+
+    #[test]
+    fn different_song_does_not_match() {
+        let wanted = query("Creep", "Radiohead", 238.0);
+        assert!(!matches("Karma Police", "Radiohead", 238.0, &wanted));
+    }
+
+    #[test]
+    fn duration_breaks_ties_between_matching_candidates() {
+        let wanted = query("Creep", "Radiohead", 238.0);
+        let close = candidate("Creep", "Radiohead", 239.0);
+        let far = candidate("Creep", "Radiohead", 260.0);
+        assert!(
+            candidate_score(&wanted, &close, &["duration"])
+                < candidate_score(&wanted, &far, &["duration"])
+        );
+    }
+
+    #[test]
+    fn version_and_feature_text_is_stripped() {
+        for title in [
+            "Creep - 2011 Remaster",
+            "Creep (2011 Remaster)",
+            "Creep - Remastered 2011",
+            "Creep (1993)",
+            "Creep [Live at Reading]",
+            "Creep (feat. Someone)",
+            "Creep (feat. Someone) - Radio Edit",
+            "Creep feat. Someone",
+        ] {
+            assert_eq!(core_title(title), "creep", "{title}");
+        }
+    }
+
+    #[test]
+    fn names_that_look_like_suffixes_are_kept() {
+        for title in [
+            "6 ft Under",
+            "A Feat of Strength",
+            "Song - Live and Let Die",
+            "Song (Mono No Aware)",
+            "Song feat. Someone - Remix",
+            "(2012)",
+        ] {
+            assert_eq!(core_title(title), norm(title), "{title}");
+        }
+        assert_ne!(core_title("?"), core_title("!"));
+    }
+
+    #[test]
+    fn a_comma_inside_the_first_artists_name_is_kept() {
+        let mut wanted = query("Creep", "Tyler, The Creator, Frank Ocean", 238.0);
+        wanted.primary_artist = Some("Tyler, The Creator");
+        assert!(artist_matches(&wanted, "Tyler, The Creator"));
+        assert!(artist_matches(&wanted, "Tyler, The Creator, Frank Ocean"));
+        assert!(!artist_matches(&wanted, "Tyler"));
+        assert_eq!(
+            first_artist(wanted.artist, wanted.primary_artist),
+            "Tyler, The Creator"
+        );
+    }
+
+    #[test]
+    fn lrclib_skips_empty_records_and_prefers_synced_when_close() {
+        let wanted = query("Creep", "Radiohead", 238.0);
+        let record = |duration: f64, synced: Option<&str>, plain: Option<&str>| {
+            json!({
+                "trackName": "Creep",
+                "artistName": "Radiohead",
+                "duration": duration,
+                "syncedLyrics": synced,
+                "plainLyrics": plain,
+            })
+        };
+        let records = [
+            record(238.0, None, None),
+            record(238.0, None, Some("words")),
+            record(239.0, Some("[00:01.00]words"), None),
+        ];
+        assert_eq!(best_lrclib_hit(&wanted, &records), Some(&records[2]));
+    }
+
+    #[test]
+    fn only_lrclib_gets_the_longer_timeout() {
+        assert_eq!(provider_timeout("LRCLIB"), Duration::from_secs(6));
+        assert_eq!(provider_timeout("lrc.red"), Duration::from_secs(3));
+        assert_eq!(provider_timeout("Unison"), Duration::from_secs(3));
+    }
 }

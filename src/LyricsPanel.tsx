@@ -20,6 +20,7 @@ export function LyricsPanel({ track, positionMs, onSeek }: Props) {
   const trackId = track?.id;
   const trackTitle = track?.title;
   const trackArtist = track?.artist;
+  const trackPrimaryArtist = track?.primaryArtist;
   const trackAlbum = track?.album;
   const trackDurationMs = track?.durationMs;
   const trackIsrc = track?.isrc;
@@ -27,10 +28,11 @@ export function LyricsPanel({ track, positionMs, onSeek }: Props) {
     id: trackId,
     title: trackTitle,
     artist: trackArtist,
+    primaryArtist: trackPrimaryArtist,
     album: trackAlbum ?? "",
     durationMs: trackDurationMs ?? 0,
     isrc: trackIsrc,
-  } : null, [trackId, trackTitle, trackArtist, trackAlbum, trackDurationMs, trackIsrc]);
+  } : null, [trackId, trackTitle, trackArtist, trackPrimaryArtist, trackAlbum, trackDurationMs, trackIsrc]);
 
   useEffect(() => {
     setResult(null);

@@ -208,13 +208,14 @@ export type LyricsProviderResult = {
 
 export async function fetchLyricsProvider(
   provider: LyricsProvider,
-  track: { title: string; artist: string; album: string; durationMs: number; isrc?: string },
+  track: { title: string; artist: string; primaryArtist?: string; album: string; durationMs: number; isrc?: string },
 ): Promise<LyricsProviderResult | null> {
   if (!isTauri()) return null;
   return invoke<LyricsProviderResult | null>("fetch_lyrics_provider", {
     provider,
     title: track.title,
     artist: track.artist,
+    primaryArtist: track.primaryArtist ?? null,
     album: track.album,
     durationMs: track.durationMs,
     isrc: track.isrc ?? null,
