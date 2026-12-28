@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flyToDeck } from "./lib/flight";
-import { MAX_PITCH, packRows, restoreFocusIndex, tapeWidth, visibleRange } from "./lib/wall";
+import { rackLayout, restoreFocusIndex, tapeWidth, visibleRows } from "./lib/wall";
 import {
   appendShelfQuery,
   findShelfPrefix,
@@ -83,7 +83,9 @@ export function Shelf({
   const drag = useRef<{
     pointerId: number;
     startX: number;
+    startY: number;
     lastX: number;
+    lastY: number;
     lastAt: number;
     startScroll: number;
     velocity: number;
@@ -92,7 +94,7 @@ export function Shelf({
   const suppressClick = useRef(false);
   const restoredPosition = useRef(false);
   const momentumFrame = useRef<number | null>(null);
-  const [view, setView] = useState({ width: 0, scrollLeft: 0 });
+  const [view, setView] = useState({ width: 0, height: 0, scrollTop: 0 });
   const [focus, setFocus] = useState(() => {
     if (!rememberPosition) return 0;
     try {
@@ -168,27 +170,19 @@ export function Shelf({
 
   const indexById = useMemo(() => new Map(items.map((entry, index) => [entry.id, index])), [items]);
   const layoutIds = useMemo(() => Array.from({ length: slotCount }, (_, index) => `shelf-slot-${index}`), [slotCount]);
-  const placements = useMemo(() => {
-    if (!slotCount) return [];
-    // Every tape at its widest with its gap, so a row never wraps and drops tapes.
-    const width = Math.max(view.width, slotCount * MAX_PITCH + 24);
-    return packRows(layoutIds, width, (id, index) => tapeWidth(id, items[index]?.trackCount))[0] ?? [];
-  }, [items, layoutIds, slotCount, view.width]);
-  const lastPlacement = placements[placements.length - 1];
-  const contentWidth = Math.max(view.width, lastPlacement ? lastPlacement.x + lastPlacement.width + 12 : 1);
+  // The rack wraps: rows of tapes standing on planks, the rows stacked down the wall. Tape
+  // height comes from the row height, and the row count from the height the window gives.
+  const layout = useMemo(() => {
+    if (!slotCount) return { rows: [], placements: [], tapeHeight: 0, pitch: 0, contentHeight: 1 };
+    return rackLayout(layoutIds, Math.max(0, view.width), view.height, (id, index) => tapeWidth(id, items[index]?.trackCount));
+  }, [items, layoutIds, slotCount, view.width, view.height]);
+  const { placements, tapeHeight, pitch, contentHeight } = layout;
   const pulledIndex = pulled ? (indexById.get(pulled) ?? -1) : -1;
   const item = pulledIndex < 0 ? undefined : items[pulledIndex];
-  const visible = visibleRange(placements, view.scrollLeft, view.scrollLeft + view.width);
-  const renderWindow = visibleRange(
-    placements,
-    Math.max(0, view.scrollLeft - view.width * 3),
-    view.scrollLeft + view.width * 4,
-  );
-  const dataWindow = visibleRange(
-    placements,
-    Math.max(0, view.scrollLeft - view.width),
-    view.scrollLeft + view.width * 2,
-  );
+  const rowsInView = visibleRows(layout.rows, pitch, view.scrollTop, view.scrollTop + view.height);
+  const visible = rowsInView.length
+    ? { start: rowsInView[0].placed[0].index, end: rowsInView[rowsInView.length - 1].placed[rowsInView[rowsInView.length - 1].placed.length - 1].index + 1 }
+    : { start: 0, end: 0 };
 
   const showAlphabetMessage = (message: string) => {
     setAlphabetMessage(message);
@@ -275,10 +269,11 @@ export function Shelf({
       showAlphabetMessage(`Still indexing “${query}”.`);
       return false;
     }
-    const maxScroll = Math.max(0, element.scrollWidth - element.clientWidth);
-    const nextLeft = Math.max(0, Math.min(maxScroll, placement.x - 20));
+    // The rail lands on the row the letter starts in, not on a column position.
+    const maxScroll = Math.max(0, element.scrollHeight - element.clientHeight);
+    const nextTop = Math.max(0, Math.min(maxScroll, (placement.y ?? 0) - 20));
     programmaticScrollUntil.current = performance.now() + 120;
-    element.scrollLeft = nextLeft;
+    element.scrollTop = nextTop;
     measureRef.current();
     setPulled(null);
     pendingJumpFocus.current = index;
@@ -421,7 +416,8 @@ export function Shelf({
     const measure = () => {
       setView({
         width: element.clientWidth,
-        scrollLeft: element.scrollLeft,
+        height: element.clientHeight,
+        scrollTop: element.scrollTop,
       });
     };
     measureRef.current = measure;
@@ -432,45 +428,29 @@ export function Shelf({
       }
       if (rememberPosition) {
         try {
-          localStorage.setItem(scrollKey, String(element.scrollLeft));
+          localStorage.setItem(scrollKey, String(element.scrollTop));
         } catch {
           // A blocked store must not stop shelf navigation.
         }
       }
       measure();
     };
-    // The plank is longer than the window and its job is to scroll along. A plain wheel is
-    // left to the shelf's own vertical scroll; shift-wheel, a sideways wheel, or a drag moves
-    // along the plank.
-    const onWheel = (event: WheelEvent) => {
-      const sideways = event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY);
-      if (!sideways) return;
-      if (element.scrollWidth <= element.clientWidth) return;
-      event.preventDefault();
-      pendingJumpFocus.current = null;
-      closeAlphabetRef.current(false);
-      const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
-      const scale = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? element.clientWidth : 1;
-      element.scrollLeft += delta * scale;
-    };
 
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     element.addEventListener("scroll", onScroll, { passive: true });
-    element.addEventListener("wheel", onWheel, { passive: false });
     window.addEventListener("scroll", measure, { passive: true, capture: true });
     window.addEventListener("resize", measure);
     return () => {
       if (rememberPosition) {
         try {
-          localStorage.setItem(scrollKey, String(element.scrollLeft));
+          localStorage.setItem(scrollKey, String(element.scrollTop));
         } catch {
           // A blocked store must not stop shelf navigation.
         }
       }
       observer.disconnect();
       element.removeEventListener("scroll", onScroll);
-      element.removeEventListener("wheel", onWheel);
       window.removeEventListener("scroll", measure, { capture: true });
       window.removeEventListener("resize", measure);
       measureRef.current = () => {};
@@ -487,26 +467,26 @@ export function Shelf({
       } catch {
         // The shelf still starts at the first tape when browser storage is unavailable.
       }
-      element.scrollLeft = 0;
+      element.scrollTop = 0;
       focusRecord.current = null;
       setFocus(0);
       restoredPosition.current = true;
       measureRef.current();
       return;
     }
-    if (!view.width || !contentWidth || restoredPosition.current) return;
+    if (!view.width || !contentHeight || restoredPosition.current) return;
     try {
       const saved = Number(localStorage.getItem(scrollKey));
       if (Number.isFinite(saved) && saved > 0) {
         programmaticScrollUntil.current = performance.now() + 120;
-        element.scrollLeft = saved;
+        element.scrollTop = saved;
       }
     } catch {
       // Continue from the start when browser storage is unavailable.
     }
     restoredPosition.current = true;
     measureRef.current();
-  }, [contentWidth, focusKey, rememberPosition, scrollKey, view.width]);
+  }, [contentHeight, focusKey, rememberPosition, scrollKey, view.width]);
 
   useEffect(() => {
     if (!items.length || !rememberPosition) return;
@@ -554,15 +534,16 @@ export function Shelf({
     const element = wall.current;
     const placement = placements[index];
     if (!element || !placement) return;
-    const left = element.scrollLeft;
-    const right = left + element.clientWidth;
+    const top = element.scrollTop;
+    const bottom = top + element.clientHeight;
     const inset = 16;
-    if (placement.x < left + inset) {
+    const rowTop = placement.y ?? 0;
+    if (rowTop < top + inset) {
       programmaticScrollUntil.current = performance.now() + 120;
-      element.scrollLeft = Math.max(0, placement.x - inset);
-    } else if (placement.x + placement.width > right - inset) {
+      element.scrollTop = Math.max(0, rowTop - inset);
+    } else if (rowTop + tapeHeight > bottom - inset) {
       programmaticScrollUntil.current = performance.now() + 120;
-      element.scrollLeft = placement.x + placement.width - element.clientWidth + inset;
+      element.scrollTop = rowTop + tapeHeight - element.clientHeight + inset;
     }
   };
 
@@ -600,7 +581,10 @@ export function Shelf({
     }
   };
 
-  const itemPage = Math.max(1, Math.floor(view.width / ITEM_PITCH));
+  // A step up or down crosses a row, so it moves by how many tapes that row holds.
+  const rowOfFocus = placements[focus]?.row ?? 0;
+  const rowStep = Math.max(1, layout.rows[rowOfFocus]?.placed.length ?? Math.max(1, Math.floor(view.width / ITEM_PITCH)));
+  const rowsInHeight = Math.max(1, Math.floor(view.height / Math.max(1, pitch)));
   const onKeyDown = (event: React.KeyboardEvent) => {
     if (sendingRef.current || event.ctrlKey || event.altKey || event.metaKey) return;
     const spine = (event.target as Element).closest<HTMLElement>(".spine");
@@ -623,10 +607,10 @@ export function Shelf({
     const steps: Record<string, () => number> = {
       ArrowLeft: () => focus - 1,
       ArrowRight: () => focus + 1,
-      ArrowUp: () => focus - itemPage,
-      ArrowDown: () => focus + itemPage,
-      PageUp: () => focus - itemPage,
-      PageDown: () => focus + itemPage,
+      ArrowUp: () => focus - rowStep,
+      ArrowDown: () => focus + rowStep,
+      PageUp: () => focus - rowStep * rowsInHeight,
+      PageDown: () => focus + rowStep * rowsInHeight,
       Home: () => 0,
       End: () => items.length - 1,
     };
@@ -649,9 +633,9 @@ export function Shelf({
       if (!element) return;
       const elapsed = Math.min(32, now - last);
       last = now;
-      const max = element.scrollWidth - element.clientWidth;
-      const next = Math.max(0, Math.min(max, element.scrollLeft + velocity * elapsed));
-      element.scrollLeft = next;
+      const max = element.scrollHeight - element.clientHeight;
+      const next = Math.max(0, Math.min(max, element.scrollTop + velocity * elapsed));
+      element.scrollTop = next;
       velocity *= Math.exp(-elapsed / 260);
       if (Math.abs(velocity) > 0.025 && next > 0 && next < max) momentumFrame.current = requestAnimationFrame(step);
       else momentumFrame.current = null;
@@ -663,13 +647,15 @@ export function Shelf({
     if (event.button !== 0 || event.pointerType !== "mouse") return;
     if (momentumFrame.current !== null) cancelAnimationFrame(momentumFrame.current);
     const element = wall.current;
-    if (!element || element.scrollWidth <= element.clientWidth) return;
+    if (!element || element.scrollHeight <= element.clientHeight) return;
     drag.current = {
       pointerId: event.pointerId,
       startX: event.clientX,
+      startY: event.clientY,
       lastX: event.clientX,
+      lastY: event.clientY,
       lastAt: performance.now(),
-      startScroll: element.scrollLeft,
+      startScroll: element.scrollTop,
       velocity: 0,
       moved: false,
     };
@@ -678,7 +664,7 @@ export function Shelf({
     const state = drag.current;
     const element = wall.current;
     if (!state || !element || state.pointerId !== event.pointerId) return;
-    const delta = event.clientX - state.startX;
+    const delta = event.clientY - state.startY;
     if (!state.moved && Math.abs(delta) < 5) return;
     if (!state.moved) {
       state.moved = true;
@@ -687,12 +673,13 @@ export function Shelf({
     }
     const now = performance.now();
     const elapsed = Math.max(1, now - state.lastAt);
-    state.velocity = Math.max(-2.5, Math.min(2.5, -(event.clientX - state.lastX) / elapsed));
+    state.velocity = Math.max(-2.5, Math.min(2.5, -(event.clientY - state.lastY) / elapsed));
     state.lastX = event.clientX;
+    state.lastY = event.clientY;
     state.lastAt = now;
     event.preventDefault();
-    const max = element.scrollWidth - element.clientWidth;
-    element.scrollLeft = Math.max(0, Math.min(max, state.startScroll - delta));
+    const max = element.scrollHeight - element.clientHeight;
+    element.scrollTop = Math.max(0, Math.min(max, state.startScroll - delta));
   };
   const onPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
     const state = drag.current;
@@ -711,8 +698,13 @@ export function Shelf({
   const still = reducedMotion();
   const renderIndices = new Set<number>();
   const dataIndices = new Set<number>();
-  for (let index = renderWindow.start; index < renderWindow.end; index += 1) renderIndices.add(index);
-  for (let index = dataWindow.start; index < dataWindow.end; index += 1) dataIndices.add(index);
+  const mountedRows = visibleRows(layout.rows, pitch, view.scrollTop - pitch * 2, view.scrollTop + view.height + pitch * 2);
+  for (const row of mountedRows) {
+    for (const spot of row.placed) {
+      renderIndices.add(spot.index);
+      dataIndices.add(spot.index);
+    }
+  }
   for (const index of [focus, pulledIndex, jumpTarget]) {
     if (index !== null && index >= 0 && index < slotCount) renderIndices.add(index);
     if (index !== null && index >= 0 && index < items.length) dataIndices.add(index);
@@ -841,21 +833,31 @@ export function Shelf({
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
       >
-        <div className="wall-content" style={{ width: contentWidth }}>
-          <div className="rack-backdrop" style={{ width: backdropWidth }} aria-hidden="true">
+        <div className="wall-content" style={{ width: backdropWidth, height: contentHeight }}>
+          <div className="rack-backdrop" style={{ width: backdropWidth, height: contentHeight }} aria-hidden="true">
             <div className="shelf-back" />
           </div>
+          {mountedRows.map((row) => (
+            <div
+              key={`plank-${row.index}`}
+              className="plank wood rack-plank"
+              style={{ top: row.y + tapeHeight }}
+              aria-hidden="true"
+            />
+          ))}
           {[...renderIndices]
             .sort((a, b) => a - b)
             .map((index) => {
               const placement = placements[index];
               const tape = items[index];
               if (!placement) return null;
-              const center = placement.x + placement.width / 2 - view.scrollLeft;
-              const near = view.width ? Math.max(0, 1 - Math.abs(center - view.width / 2) / (view.width / 2)) : 0;
-              const far = view.width ? Math.min(1, Math.abs(center / view.width - 0.5) * 2) : 0;
+              const center = (placement.y ?? 0) + tapeHeight / 2 - (view.scrollTop + view.height / 2);
+              const near = view.height ? Math.max(0, 1 - Math.abs(center) / (view.height / 2)) : 0;
+              const far = view.height ? Math.min(1, Math.abs(center / view.height) * 2) : 0;
               const style = {
                 left: placement.x,
+                top: placement.y ?? 0,
+                height: tapeHeight,
                 width: placement.width,
                 "--near": 1 + (still ? 0 : near * 0.02),
                 "--far": far,
@@ -927,8 +929,6 @@ export function Shelf({
             })}
         </div>
       </div>
-
-      <div className="plank wood" aria-hidden="true" />
 
       <div className="jcard" aria-live="polite">
         {item && (

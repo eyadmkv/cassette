@@ -37,7 +37,7 @@ No small items remain open at the checked commit.
 - [x] Words fill in one at a time where the timing exists
 - [x] Scrolling stops at the last line
 - [x] The word-by-word lyrics Apple itself uses are now accepted
-- [x] The shelf, with tape widths based on album track count, not measured runtime
+- [x] The shelf, standing in wrapped rows of planks that fill the window, with tape widths based on album track count, not measured runtime
 - [x] Keyboard focus you can actually see
 - [x] Library opens on Albums, where the shelf is
 - [x] The volume knob's focus ring is drawn as a ring

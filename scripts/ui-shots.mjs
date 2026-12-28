@@ -35,12 +35,11 @@ const SCREENS = ["now-playing", "library", "lyrics", "lyrics-empty", "lyrics-err
  * content width is not pixel-stable.
  */
 const EXPECT = {
-  "playlists@900x640": { tapes: 10, wall: 1288 },
-  "playlists@1280x800": { tapes: 10, wall: 1288 },
-  "library@900x640": { tapes: 14, wall: 4938 },
-  "library@1280x800": { tapes: 20, wall: 4943 },
+  "playlists@900x640": { leastTapes: 8 },
+  "playlists@1280x800": { leastTapes: 8 },
+  "library@900x640": { leastTapes: 24 },
+  "library@1280x800": { leastTapes: 24 },
 };
-const WALL_TOLERANCE = 10;
 /** The header's two groups: tabs a fixed distance from the brand, right group on the margin. */
 const HEADER = { navFromBrand: 24, rightGutter: 32, tolerance: 4 };
 
@@ -189,7 +188,7 @@ async function shoot(client, screen, size) {
 function describe(numbers) {
   const parts = [];
   if (numbers.tapes !== null && numbers.tapes !== undefined) {
-    parts.push(`${numbers.tapes} tapes, wall ${numbers.wallWidth}px, ${numbers.wallHeight}px tall, tape ${numbers.slotHeight}px`);
+    parts.push(`${numbers.tapes} tapes in ${numbers.rows} rows, wall ${numbers.wallClientWidth}px wide, ${numbers.wallHeight}px tall (content ${numbers.wallScrollHeight}px), tape ${numbers.slotHeight}px`);
   }
   if (numbers.sheetTop !== null && numbers.sheetTop !== undefined) {
     parts.push(`deck ${numbers.deckHeight}px at ${numbers.deckTop}`);
@@ -254,10 +253,21 @@ function expectation(screen, size, shot) {
     return `the wall is ${n.wallHeight}px of a ${n.innerHeight}px window`;
   }
   if (!shot.numbers || shot.numbers.tapes === null) return "the screen has no shelf, but this size expects one";
-  if (shot.numbers.tapes !== want.tapes) return `${shot.numbers.tapes} tapes, expected ${want.tapes}`;
-  if (Math.abs(shot.numbers.wallWidth - want.wall) > WALL_TOLERANCE) {
-    return `wall ${shot.numbers.wallWidth}px, expected ${want.wall}px`;
+  // The rack mounts the rows in view plus a row of slack, so the count is a floor, not an
+  // exact number: what it catches is a shelf that laid out one tape instead of the rack.
+  if (shot.numbers.tapes < want.leastTapes) {
+    return `${shot.numbers.tapes} tapes mounted, expected at least ${want.leastTapes}`;
   }
+  // The rack wraps, so it no longer scrolls sideways: a row that runs past the wall is a tape
+  // nobody can reach.
+  if (shot.numbers.wallWidth > shot.numbers.wallClientWidth + 1) {
+    return `the rack runs ${shot.numbers.wallWidth - shot.numbers.wallClientWidth}px past the wall`;
+  }
+  // The wall is full of planks, not a board with one row at the foot: its content covers it.
+  if (shot.numbers.wallScrollHeight < shot.numbers.wallHeight - 1) {
+    return `the rows cover ${shot.numbers.wallScrollHeight}px of a ${shot.numbers.wallHeight}px wall`;
+  }
+  if (!shot.numbers.rows) return "the wall laid out no rows";
   return "";
 }
 

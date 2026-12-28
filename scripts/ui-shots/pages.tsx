@@ -342,6 +342,11 @@ type Shot = Record<string, number | boolean | null>;
     documentScrollTop: Math.round(window.scrollY),
     tapes: shelfWall ? shelfWall.querySelectorAll(".spine").length : null,
     wallWidth: shelfWall ? shelfWall.scrollWidth : null,
+    wallClientWidth: shelfWall ? shelfWall.clientWidth : null,
+    wallScrollHeight: shelfWall ? shelfWall.scrollHeight : null,
+    rows: shelfWall
+      ? new Set(Array.from(shelfWall.querySelectorAll(".shelf-slot")).map((slot) => Math.round(slot.getBoundingClientRect().top / 16))).size
+      : null,
     wallHeight: shelfWall ? Math.round(shelfWall.getBoundingClientRect().height) : null,
     slotHeight: shelfWall?.querySelector(".shelf-slot") ? Math.round(shelfWall.querySelector(".shelf-slot")!.getBoundingClientRect().height) : null,
     deckTop: box(document.querySelector(".deck"))?.top ?? null,

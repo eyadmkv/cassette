@@ -1,5 +1,5 @@
 /* Cassette widths vary with how long the tape plays, but the layout stays stable as pages load. */
-export type Placed = { index: number; x: number; width: number; depth: number; tilt: number };
+export type Placed = { index: number; x: number; width: number; depth: number; tilt: number; y?: number; row?: number };
 
 const PAD = 12;
 /**
@@ -111,4 +111,67 @@ export function visibleRange(placed: Placed[], left: number, right: number): { s
     else high = middle;
   }
   return { start, end: low };
+}
+
+/** A plank under each row, and the air between one plank and the next. */
+export const PLANK_HEIGHT = 16;
+export const ROW_GAP = 10;
+export const TAPE_MIN_HEIGHT = 132;
+export const TAPE_MAX_HEIGHT = 240;
+/** The shortest a row can stand and still hold a legible tape, plank included. */
+export const ROW_MIN_PITCH = TAPE_MIN_HEIGHT + PLANK_HEIGHT + ROW_GAP;
+
+export type RackRow = { index: number; y: number; placed: Placed[] };
+export type RackLayout = {
+  rows: RackRow[];
+  placements: Placed[];
+  tapeHeight: number;
+  pitch: number;
+  contentHeight: number;
+};
+
+/**
+ * How many rows the window can hold. The wall is full of planks rather than one row at the
+ * bottom of an empty board, so the row count comes from the height the window gives it.
+ */
+export function rowsThatFit(viewHeight: number, most = 6): number {
+  if (!Number.isFinite(viewHeight) || viewHeight <= 0) return 1;
+  return Math.max(1, Math.min(most, Math.floor(viewHeight / ROW_MIN_PITCH)));
+}
+
+/**
+ * Lay the rack out in wrapped rows. Tape height follows the row height, which follows the
+ * window, so a tall window shows a few taller planks and a short one fewer; past that the
+ * rows stack and the wall scrolls down. Nothing runs past the wall's width, so the rack no
+ * longer scrolls sideways.
+ */
+export function rackLayout(
+  ids: string[],
+  rowWidth: number,
+  viewHeight: number,
+  widthFor?: (id: string, index: number) => number | null,
+  pad = PAD,
+): RackLayout {
+  const fit = rowsThatFit(viewHeight);
+  const air = PLANK_HEIGHT + ROW_GAP;
+  const room = viewHeight - pad * 2;
+  const tapeFor = (rows: number) =>
+    Math.round(Math.min(TAPE_MAX_HEIGHT, Math.max(TAPE_MIN_HEIGHT, (room - rows * air) / rows)));
+  const packed = packRows(ids, rowWidth, widthFor, pad);
+  // Fewer rows than the window can hold stand taller rather than leaving the foot of the wall
+  // empty, so the wall is full of planks and not a board with one row at the bottom.
+  const count = Math.max(1, packed.length);
+  const tapeHeight = tapeFor(Math.min(fit, count));
+  const pitch = count <= fit ? Math.max(tapeHeight + air, room / count) : tapeHeight + air;
+  const rows: RackRow[] = packed.map((placed, index) => ({ index, y: Math.round(pad + index * pitch), placed }));
+  const placements: Placed[] = [];
+  for (const row of rows) {
+    for (const spot of row.placed) placements[spot.index] = { ...spot, y: row.y, row: row.index };
+  }
+  return { rows, placements, tapeHeight, pitch, contentHeight: pad * 2 + rows.length * pitch };
+}
+
+/** The rows intersecting a vertical viewport, with one row of slack on either side. */
+export function visibleRows(rows: RackRow[], pitch: number, top: number, bottom: number): RackRow[] {
+  return rows.filter((row) => row.y + pitch > top - pitch && row.y < bottom + pitch);
 }
