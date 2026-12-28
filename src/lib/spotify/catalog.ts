@@ -24,6 +24,30 @@ import type { Track } from "../playback";
 export const SEARCH_PAGE_SIZE = 10;
 export const PAGE_SIZE = 50;
 
+/**
+ * What each paged endpoint accepts, because Spotify cuts the limit one endpoint at a time:
+ * /search went to 10 in the February 2026 update, and /artists/{id}/albums now rejects 50 with
+ * "Invalid limit" too. Each entry names the limit we ask for and the smallest we would accept.
+ */
+export const PAGE_LIMITS: Record<string, { limit: number; minimum: number }> = {
+  "/albums/tracks": { limit: PAGE_SIZE, minimum: 10 },
+  "/artists/albums": { limit: 10, minimum: 10 },
+  "/playlists/items": { limit: PAGE_SIZE, minimum: 10 },
+  "/me/albums": { limit: PAGE_SIZE, minimum: 10 },
+  "/me/playlists": { limit: PAGE_SIZE, minimum: 10 },
+  "/me/tracks": { limit: PAGE_SIZE, minimum: 10 },
+};
+
+/** The smaller limit an endpoint was found to want, for the rest of the session. */
+const smallerLimits = new Map<string, number>();
+
+/** A 400 that says the limit is wrong, rather than anything the person could act on. */
+export function isInvalidLimit(error: unknown): boolean {
+  const failure = error as { status?: number; message?: string; responseBody?: string };
+  if (failure?.status !== 400) return false;
+  return /invalid limit/i.test(`${failure.message ?? ""} ${failure.responseBody ?? ""}`);
+}
+
 export type SearchKind = "tracks" | "artists" | "albums" | "playlists";
 
 const API_TYPE: Record<SearchKind, string> = {
@@ -45,6 +69,28 @@ const collection = <T>(
 ): CollectionPage<T> => offsetPage(body, pageOf(body, map).items, offset, PAGE_SIZE);
 
 export function createCatalog(api: Api) {
+  /**
+   * Ask a paged endpoint, and if it says the limit is invalid, ask once more with the smallest
+   * limit it will take and remember that for the session. Nobody should ever see Spotify's
+   * error text in the app because a page size changed under us.
+   */
+  const paged = async (
+    endpoint: keyof typeof PAGE_LIMITS,
+    build: (limit: number, offset: number) => string,
+    offset: number,
+    signal?: AbortSignal,
+  ): Promise<unknown> => {
+    const configured = PAGE_LIMITS[endpoint];
+    const limit = smallerLimits.get(endpoint) ?? configured.limit;
+    try {
+      return await api.get(build(limit, offset), signal);
+    } catch (error) {
+      if (!isInvalidLimit(error) || limit <= configured.minimum) throw error;
+      smallerLimits.set(endpoint, configured.minimum);
+      return await api.get(build(configured.minimum, offset), signal);
+    }
+  };
+
   const search = async (
     kind: SearchKind,
     term: string,
@@ -81,7 +127,7 @@ export function createCatalog(api: Api) {
       toAlbum(await api.get(`/albums/${id}`, signal)),
     albumTracks: async (id: string, offset = 0, signal?: AbortSignal) =>
       collection(
-        await api.get(`/albums/${id}/tracks${query({ limit: PAGE_SIZE, offset })}`, signal),
+        await paged("/albums/tracks", (limit, at) => `/albums/${id}/tracks${query({ limit, offset: at })}`, offset, signal),
         (entry) => toTrack(entry),
 
         offset,
@@ -91,8 +137,10 @@ export function createCatalog(api: Api) {
       toArtist(await api.get(`/artists/${id}`, signal)),
     artistAlbums: async (id: string, offset = 0, signal?: AbortSignal) =>
       collection(
-        await api.get(
-          `/artists/${id}/albums${query({ include_groups: "album,single", limit: PAGE_SIZE, offset })}`,
+        await paged(
+          "/artists/albums",
+          (limit, at) => `/artists/${id}/albums${query({ include_groups: "album,single", limit, offset: at })}`,
+          offset,
           signal,
         ),
         toAlbum,
@@ -110,7 +158,7 @@ export function createCatalog(api: Api) {
      */
     playlistTracks: async (id: string, offset = 0, signal?: AbortSignal) =>
       collection(
-        await api.get(`/playlists/${id}/items${query({ limit: PAGE_SIZE, offset })}`, signal),
+        await paged("/playlists/items", (limit, at) => `/playlists/${id}/items${query({ limit, offset: at })}`, offset, signal),
         (entry) => toTrack(unwrapEntry(entry)),
         offset,
       ),
@@ -118,14 +166,14 @@ export function createCatalog(api: Api) {
     savedAlbums: async (offset = 0, signal?: AbortSignal) =>
       collection(
 
-        await api.get(`/me/albums${query({ limit: PAGE_SIZE, offset })}`, signal),
+        await paged("/me/albums", (limit, at) => `/me/albums${query({ limit, offset: at })}`, offset, signal),
         toSavedAlbum,
         offset,
       ),
 
     playlists: async (offset = 0, signal?: AbortSignal) =>
       collection(
-        await api.get(`/me/playlists${query({ limit: PAGE_SIZE, offset })}`, signal),
+        await paged("/me/playlists", (limit, at) => `/me/playlists${query({ limit, offset: at })}`, offset, signal),
         toPlaylist,
         offset,
       ),
@@ -143,7 +191,7 @@ export function createCatalog(api: Api) {
 
     likedTracks: async (offset = 0, signal?: AbortSignal) =>
       collection(
-        await api.get(`/me/tracks${query({ limit: PAGE_SIZE, offset })}`, signal),
+        await paged("/me/tracks", (limit, at) => `/me/tracks${query({ limit, offset: at })}`, offset, signal),
         (entry) =>
           toTrack(
 
