@@ -22,6 +22,8 @@ import { formatRelease, plural } from "./lib/format";
 import { appendLetterIndex } from "./lib/shelf-index";
 import { sortShelfAlbums } from "./lib/shelf-order";
 import { mixtapeItem } from "./lib/mixtape";
+import { artworkUrl, useLocalLibrary } from "./lib/local/library";
+import { albumSpineLines, splitMerged } from "./lib/local/shelf";
 import { groupAlbumSides } from "./lib/album-sides";
 import type { ShelfSettings } from "./lib/shelf-settings";
 import {
@@ -530,6 +532,8 @@ function AlbumShelf({
   shelfSettings: ShelfSettings;
 }) {
   const index = useSavedAlbumIndex(catalog);
+  // Asked for before any early return: a hook cannot sit behind one.
+  const local = useLocalLibrary();
   const recent = useLoad<{ items: Track[] }>(
     `library:recently-played:${shelfSettings.shelfOrder}`,
     (signal) => shelfSettings.shelfOrder === "recently-played"
@@ -555,7 +559,14 @@ function AlbumShelf({
     shelfSettings.shelfOrder,
     recent.state === "ready" ? recent.data.items : [],
   );
-  const items = orderedAlbums.map((album: Album) => ({
+  // One album is one tape: a local album with the same artist and album as a Spotify one joins
+  // that tape rather than standing beside it, and the page says how many tracks are on this
+  // computer. A folder tape is its own object, because a folder is not a release anybody pressed.
+  const { own, merged } = splitMerged(
+    local.albums,
+    orderedAlbums.map((album) => ({ id: album.id, name: album.name, artists: album.artists })),
+  );
+  const items: ShelfItem[] = orderedAlbums.map((album: Album) => ({
     id: album.id,
     name: album.name,
     by: album.artists,
@@ -563,7 +574,25 @@ function AlbumShelf({
     spineImage: album.spineImage,
     uri: album.uri,
     trackCount: album.totalTracks,
+    onThisComputer: merged.get(album.id)?.tracks,
   }));
+  const localItems: ShelfItem[] = own.map((album) => {
+    const lines = albumSpineLines(album);
+    return {
+      id: album.albumKey,
+      name: lines.title,
+      by: lines.sub,
+      image: artworkUrl(album.artwork),
+      trackCount: album.tracks,
+      // A hand-cut insert and a blank card are different objects; the face says which this is.
+      face: album.artwork ? "art" : "blank",
+      source: "local",
+      // The name was written by a person, so it is set at 600 rather than printed at 800.
+      written: true,
+      // A home recording carries no factory print, so no side line until a disc number says so.
+      side: null,
+    };
+  });
 
   return (
     <>
@@ -575,9 +604,9 @@ function AlbumShelf({
       )}
       <Shelf
         label="Saved albums"
-        items={items}
-        totalItems={index.total}
-        letterIndex={appendLetterIndex({}, orderedAlbums, 0)}
+        items={[...items, ...localItems]}
+        totalItems={(index.total ?? 0) + localItems.length}
+        letterIndex={appendLetterIndex({}, [...items, ...localItems], 0)}
         letterIndexStatus={index.status}
         letterIndexMessage={index.message}
         resumeLetterIndex={index.resume}
@@ -587,7 +616,7 @@ function AlbumShelf({
         rememberPosition={shelfSettings.rememberPosition}
         onPlay={onPlayContext}
         onPlayItem={onShelfTrack}
-        onOpen={(item) => onOpen({ name: "album", id: item.id })}
+        onOpen={(item) => onOpen({ name: "album", id: item.id, local: item.source === "local" })}
         openDeck={() => onOpen({ name: "now" })}
       />
     </>

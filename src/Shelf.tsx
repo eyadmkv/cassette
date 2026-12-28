@@ -43,6 +43,8 @@ export type ShelfItem = {
   side?: string | null;
   /** True when the name was written by a person rather than printed by a plant. */
   written?: boolean;
+  /** How many of this album's tracks exist on this computer, when a local copy merged into it. */
+  onThisComputer?: number;
   /** The spine's second line when the item has no artist to name, such as a playlist's track count. */
   subtitle?: string;
 };

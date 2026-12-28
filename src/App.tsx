@@ -30,7 +30,7 @@ export type Route =
   | { name: "search" }
   | { name: "library" }
   | { name: "settings" }
-  | { name: "album"; id: string }
+  | { name: "album"; id: string; local?: boolean }
   | { name: "artist"; id: string }
   | { name: "playlist"; id: string };
 

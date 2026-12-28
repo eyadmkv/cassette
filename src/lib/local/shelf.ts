@@ -18,7 +18,16 @@ export function fold(value: string): string {
 export type SpotifyAlbumFace = { id: string; name: string; artists: string };
 
 /** A local album, as the merge rule needs to see it. */
-export type LocalAlbumFace = { albumKey: string; album: string; albumArtist: string; tracks: number };
+export type LocalAlbumFace = {
+  albumKey: string;
+  album: string;
+  albumArtist: string;
+  tracks: number;
+  /** The cached cover the scan pulled out, if the files carried one. */
+  artwork?: string;
+  /** The folder a folder tape is, which is what its name is made from. */
+  folder?: string;
+};
 
 /**
  * Which local albums are their own tape, and which join a Spotify tape.
