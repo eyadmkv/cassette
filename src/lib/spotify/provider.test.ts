@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { anchorFor, apiRepeat, mapSdkState, orderFrom } from "./provider";
+import { anchorFor, apiRepeat, fillTrackFields, mapSdkState, orderFrom } from "./provider";
 import type { SdkState } from "./player";
 
 const state = (patch: Partial<SdkState> = {}): SdkState => ({
@@ -97,6 +97,48 @@ describe("play list ordering", () => {
     const source = [...uris];
     orderFrom(source, "b");
     expect(source).toEqual(uris);
+  });
+});
+
+describe("completing a track the player cannot describe", () => {
+  const thin = {
+    id: "spotify:track:1",
+    title: "Window Seat",
+    artist: "The Paper Lanterns",
+    album: "Night Buses",
+    durationMs: 200_000,
+  };
+  const described = {
+    ...thin,
+    albumId: "spotify:album:1",
+    discNumber: 2,
+    isrc: "GBAYE0000001",
+    popularity: 55,
+    spotifyUrl: "https://open.spotify.com/track/1",
+  };
+
+  it("takes the fields the player never carries", () => {
+    expect(fillTrackFields(thin, described)).toMatchObject({
+      isrc: "GBAYE0000001",
+      discNumber: 2,
+      popularity: 55,
+      spotifyUrl: "https://open.spotify.com/track/1",
+      albumId: "spotify:album:1",
+    });
+  });
+
+  it("keeps what the player did report", () => {
+    expect(fillTrackFields(described, thin)).toEqual(described);
+  });
+
+  it("does not borrow another track's fields", () => {
+    const other = { ...described, id: "spotify:track:2" };
+    expect(fillTrackFields(thin, other)).toBe(thin);
+  });
+
+  it("leaves a track alone when the API has not described one", () => {
+    expect(fillTrackFields(thin, null)).toBe(thin);
+    expect(fillTrackFields(null, described)).toBeNull();
   });
 });
 

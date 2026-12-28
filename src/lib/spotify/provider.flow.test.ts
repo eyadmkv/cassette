@@ -21,6 +21,10 @@ const player = vi.hoisted(() => ({
   },
   handles: [] as { disconnect: () => void }[],
   startCalls: 0,
+  /** What the player reports for its own volume. */
+  sdkVolume: 0.8,
+  /** What the player answers when the engine reconciles against its own state. */
+  currentState: null as SdkState | null,
   gate: null as Promise<void> | null,
 }));
 
@@ -28,7 +32,13 @@ vi.mock("./player", () => ({
   startSdkPlayer: vi.fn(async (handlers: unknown) => {
     player.startCalls += 1;
     player.handlers = handlers as typeof player.handlers;
-    const handle = { connect: async () => {}, disconnect: vi.fn(), activate: async () => {}, currentState: async () => null };
+    const handle = {
+      connect: async () => {},
+      disconnect: vi.fn(),
+      activate: async () => {},
+      currentState: async () => player.currentState,
+      getVolume: async () => player.sdkVolume,
+    };
     player.handles.push(handle);
     if (player.gate) await player.gate;
     return handle;
@@ -96,6 +106,8 @@ beforeEach(() => {
   player.handles = [];
   player.startCalls = 0;
   player.gate = null;
+  player.sdkVolume = 0.8;
+  player.currentState = null;
   vi.stubGlobal("window", {
     setInterval: () => 0,
     clearInterval: () => undefined,
@@ -535,5 +547,94 @@ describe("the clock the sung line reads", () => {
 
     expect(anchor).toMatchObject({ positionMs: 42_000, speed: 0 });
     expect(positionAt(anchor!, anchor!.atMs + 5_000, latest.durationMs)).toBe(42_000);
+  });
+});
+
+describe("the volume on the first snapshot", () => {
+  it("reads the player's own volume as soon as it starts", async () => {
+    // The SDK state has no volume, so the snapshot starts at 100% unless the player is asked.
+    player.sdkVolume = 0.42;
+    const { built } = await ready();
+    expect((await built.engine.getSnapshot()).volume).toBeCloseTo(0.42);
+  });
+
+  it("lets Spotify's own reading of the device volume win on the next poll", async () => {
+    player.sdkVolume = 0.42;
+    const { built, plan } = await ready();
+    plan("GET /me/player", {
+      value: {
+        device: { id: "dev-1", name: "Cassette", volume_percent: 30 },
+        is_playing: false,
+        progress_ms: 0,
+        item: null,
+      },
+    });
+    await built.refreshNow();
+    expect((await built.engine.getSnapshot()).volume).toBeCloseTo(0.3);
+  });
+});
+
+describe("completing a track the player cannot describe", () => {
+  const described = {
+    device: { id: "dev-1", name: "Cassette", volume_percent: 42 },
+    is_playing: true,
+    progress_ms: 1000,
+    item: {
+      uri: "spotify:track:1",
+      name: "Window Seat",
+      duration_ms: 200_000,
+      disc_number: 2,
+      popularity: 55,
+      external_ids: { isrc: "GBAYE0000001" },
+      external_urls: { spotify: "https://open.spotify.com/track/1" },
+      artists: [{ name: "The Paper Lanterns" }],
+      album: { name: "Night Buses", uri: "spotify:album:1", images: [] },
+    },
+  };
+
+  it("completes a track the player already reported", async () => {
+    const { built, plan } = await ready();
+    player.handlers?.onState(playing("spotify:track:1", "Window Seat"));
+    expect((await built.engine.getSnapshot()).track?.isrc).toBeUndefined();
+
+    plan("GET /me/player", { value: described });
+    await built.refreshNow();
+
+    expect((await built.engine.getSnapshot()).track).toMatchObject({
+      id: "spotify:track:1",
+      title: "Window Seat",
+      isrc: "GBAYE0000001",
+      discNumber: 2,
+      popularity: 55,
+      spotifyUrl: "https://open.spotify.com/track/1",
+    });
+  });
+
+  it("keeps the API's description when the player reports the same track again", async () => {
+    const { built, plan } = await ready();
+    plan("GET /me/player", { value: described });
+    await built.refreshNow();
+    expect((await built.engine.getSnapshot()).track).toBeNull();
+
+    player.handlers?.onState(playing("spotify:track:1", "Window Seat"));
+    const track = (await built.engine.getSnapshot()).track;
+    expect(track?.title).toBe("Window Seat");
+    expect(track?.isrc).toBe("GBAYE0000001");
+    expect(track?.discNumber).toBe(2);
+  });
+
+  it("keeps it through the reconcile that follows a command", async () => {
+    const { built, plan } = await ready();
+    plan("GET /me/player", { value: described });
+    await built.refreshNow();
+    player.handlers?.onState(playing("spotify:track:1", "Window Seat"));
+    expect((await built.engine.getSnapshot()).track?.isrc).toBe("GBAYE0000001");
+
+    // A pause reconciles against the SDK's own state, which describes no isrc.
+    player.currentState = playing("spotify:track:1", "Window Seat");
+    await built.engine.pause();
+    // The reconcile runs after the coordinator's settle window, not when the command returns.
+    await new Promise((resolve) => realSetTimeout(resolve, 700));
+    expect((await built.engine.getSnapshot()).track?.isrc).toBe("GBAYE0000001");
   });
 });

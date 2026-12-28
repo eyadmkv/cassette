@@ -16,6 +16,8 @@ import type { ShelfItem } from "./Shelf";
 import { emptySnapshot } from "./lib/playback";
 import { readShelfSettings, writeShelfSettings, type ShelfSettings } from "./lib/shelf-settings";
 import { attachMediaActions, syncMediaSession } from "./lib/media-session";
+import { reportPlaying } from "./lib/tray";
+import { broadcastMiniState, onMiniAction, readThemeTokens } from "./lib/mini-bridge";
 import {
   createDiscordPresence,
   readDiscordSettings,
@@ -80,6 +82,12 @@ export default function App() {
   useEffect(() => {
     syncMediaSession(snapshot);
   }, [snapshot]);
+
+  // The native side decides what closing the window does, so it is told whether anything is
+  // playing: a close while the tape is stopped should not warn anyone about losing music.
+  useEffect(() => {
+    void reportPlaying(snapshot.playing);
+  }, [snapshot.playing]);
 
 
   // Off until someone turns it on, and out of the playback path entirely: the
@@ -317,6 +325,84 @@ export default function App() {
     if (trackAnnouncement.current === track.id) return;
     trackAnnouncement.current = track.id;
   }, [track]);
+
+  // The tray window draws what is playing, so it is told whenever that changes. The anchor goes
+  // with it: the tray runs the position forward itself, so nothing has to be sent per second.
+  useEffect(() => {
+    void broadcastMiniState({
+      track: deck.track,
+      playing: deck.playing,
+      pausable: deck.pausable,
+      positionMs: deck.position,
+      anchor: snapshot.positionAnchor ?? null,
+      durationMs: deck.duration,
+      shuffle: snapshot.shuffle,
+      repeat: snapshot.repeat,
+      ready: snapshot.connection === "ready",
+      theme: readThemeTokens(),
+    });
+  }, [deck, snapshot.positionAnchor, snapshot.shuffle, snapshot.repeat, snapshot.connection]);
+
+  // The theme is repainted from the cover, and that happens after the track changes rather than
+  // with it. Watching the root's attributes catches the repaint itself, so the tray window does
+  // not sit on the previous record's colours until something else moves.
+  useEffect(() => {
+    let pending: number | null = null;
+    const send = () => {
+      pending = null;
+      void broadcastMiniState({
+        track: deck.track,
+        playing: deck.playing,
+        pausable: deck.pausable,
+        positionMs: deck.position,
+        anchor: snapshot.positionAnchor ?? null,
+        durationMs: deck.duration,
+        shuffle: snapshot.shuffle,
+        repeat: snapshot.repeat,
+        ready: snapshot.connection === "ready",
+        theme: readThemeTokens(),
+      });
+    };
+    const observer = new MutationObserver(() => {
+      if (pending !== null) window.clearTimeout(pending);
+      pending = window.setTimeout(send, 150);
+    });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["style", "class"] });
+    return () => {
+      observer.disconnect();
+      if (pending !== null) window.clearTimeout(pending);
+    };
+  }, [deck, snapshot]);
+
+  // Presses from the tray window are answered here, because the engine is here.
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    void onMiniAction((action) => {
+      switch (action.kind) {
+        case "toggle":
+          toggle();
+          break;
+        case "next":
+          void run(engine?.next());
+          break;
+        case "previous":
+          void run(engine?.previous());
+          break;
+        case "seek":
+          void run(engine?.seek(action.positionMs));
+          break;
+        case "shuffle":
+          void run(engine?.setShuffle(action.value));
+          break;
+        case "repeat":
+          void run(engine?.setRepeat(action.value));
+          break;
+      }
+    })
+      .then((unlisten) => { stop = unlisten; })
+      .catch(() => undefined);
+    return () => stop?.();
+  }, [toggle, run, engine]);
 
   const needsSetup = auth.phase === "unconfigured";
 

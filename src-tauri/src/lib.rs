@@ -21,6 +21,7 @@ mod soloist;
 mod soloist_fetch;
 mod soloist_runtime;
 mod spines;
+mod tray;
 
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -29,7 +30,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use tauri::{Emitter, Manager};
+use tauri::Manager;
+use tauri_plugin_dialog::DialogExt;
+
+use tauri::Emitter;
 
 /// How long the loopback listener waits for Spotify before giving up.
 const CALLBACK_TIMEOUT: Duration = Duration::from_secs(300);
@@ -191,6 +195,46 @@ fn soloist_get_state(
 
 fn soloist_is_configured(app: tauri::AppHandle) -> Result<bool, String> {
     Ok(secure::soloist_key_read(&app)?.is_some())
+}
+
+/// Whether music is playing, kept where the window's close handler can read it. The page reports
+/// it from the snapshot, so the close handler never has to ask the page and wait for an answer.
+#[derive(Default)]
+struct NowPlaying(AtomicBool);
+
+/// The stored choice about closing the window, for the Settings screen to render.
+#[tauri::command]
+fn window_behaviour_get(app: tauri::AppHandle) -> serde_json::Value {
+    let behaviour = tray::read(&app);
+    // Built here rather than derived: `serde` with the derive feature is not a dependency of this
+    // crate, and one struct's shape is not worth adding it. serde_json already is one.
+    serde_json::json!({
+        "keepInTray": behaviour.keep_in_tray,
+        "noticeSeen": behaviour.notice_seen,
+    })
+}
+
+/// Store the choice and put the tray in step with it, without a restart.
+#[tauri::command]
+fn window_behaviour_set(
+    app: tauri::AppHandle,
+    keep_in_tray: bool,
+    notice_seen: bool,
+) -> Result<(), String> {
+    tray::write(
+        &app,
+        tray::Behaviour {
+            keep_in_tray,
+            notice_seen,
+        },
+    )?;
+    tray::apply(&app)
+}
+
+/// The page says whether something is playing, so a close while silent is quiet.
+#[tauri::command]
+fn playback_playing_set(playing: bool, state: tauri::State<'_, NowPlaying>) {
+    state.0.store(playing, Ordering::Relaxed);
 }
 
 /// Fetch Spotify's current Soloist build when the machine has none.
@@ -900,8 +944,12 @@ pub fn run() {
                     let _ = soloist_fetch::stage_update(&app_data_dir);
                 });
             }
+            // A person who chose to keep playing in the tray gets the icon at launch; everyone
+            // else never sees one.
+            let _ = tray::apply(app.handle());
             Ok(())
         })
+        .manage(NowPlaying::default())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_dialog::init());
 
@@ -936,7 +984,72 @@ pub fn run() {
             oauth_cancel,
             probe_target,
             probe_result,
+            window_behaviour_get,
+            window_behaviour_set,
+            playback_playing_set,
         ])
+        .on_window_event(|window, event| {
+            // The tray window is a popup: it goes when it loses focus, the way every other tray
+            // popup does, and closing it is never the same as closing the app.
+            if window.label() == tray::MINI_WINDOW {
+                match event {
+                    tauri::WindowEvent::Focused(false) => {
+                        let _ = window.hide();
+                    }
+                    tauri::WindowEvent::CloseRequested { api, .. } => {
+                        api.prevent_close();
+                        let _ = window.hide();
+                    }
+                    _ => {}
+                }
+                return;
+            }
+            let tauri::WindowEvent::CloseRequested { api, .. } = event else {
+                return;
+            };
+            let app = window.app_handle();
+            let playing = app.state::<NowPlaying>().0.load(Ordering::Relaxed);
+            match tray::close_action(tray::read(app), playing) {
+                tray::CloseAction::Hide => {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+                tray::CloseAction::Quit => {}
+                tray::CloseAction::Ask => {
+                    // The notice is shown once, on the first close while something is playing.
+                    api.prevent_close();
+                    let handle = app.clone();
+                    window
+                        .dialog()
+                        .message(
+                            "Closing the window stops the music. You can keep it playing in the tray \
+                             instead, and change that any time in Settings.",
+                        )
+                        .title("Cassette will stop playing")
+                        .buttons(tauri_plugin_dialog::MessageDialogButtons::OkCancelCustom(
+                            "Keep playing in the tray".to_string(),
+                            "Quit Cassette".to_string(),
+                        ))
+                        .show(move |keep_in_tray| {
+                            let _ = tray::write(
+                                &handle,
+                                tray::Behaviour {
+                                    keep_in_tray,
+                                    notice_seen: true,
+                                },
+                            );
+                            let _ = tray::apply(&handle);
+                            if keep_in_tray {
+                                if let Some(window) = handle.get_webview_window("main") {
+                                    let _ = window.hide();
+                                }
+                            } else {
+                                handle.exit(0);
+                            }
+                        });
+                }
+            }
+        })
         .build(tauri::generate_context!())
         .expect("error while building Cassette");
 

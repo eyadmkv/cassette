@@ -9,11 +9,16 @@ function host() {
       created.push(init);
     }
   }
+  const positions: (unknown)[] = [];
   const target: MediaSessionHost = {
-    mediaSession: { metadata: "untouched", playbackState: "none" },
+    mediaSession: {
+      metadata: "untouched",
+      playbackState: "none",
+      setPositionState: (state?: unknown) => { positions.push(state ?? "cleared"); },
+    },
     MediaMetadata: Metadata as unknown as MediaSessionHost["MediaMetadata"],
   };
-  return { target, created };
+  return { target, created, positions };
 }
 
 function snapshotWithTrack(overrides: Partial<PlaybackSnapshot> = {}): PlaybackSnapshot {
@@ -146,5 +151,60 @@ describe("the hardware media keys", () => {
 
   it("does nothing where the platform has no action handlers at all", () => {
     expect(() => attachMediaActions({ play: () => undefined }, { mediaSession: { metadata: null, playbackState: "none" } })).not.toThrow();
+  });
+
+});
+
+describe("the system scrubber", () => {
+  it("tells the system where the song is, not just what it is", () => {
+    const { target, positions } = host();
+    const at = Date.now();
+
+    syncMediaSession(
+      snapshotWithTrack({
+        positionAnchor: { positionMs: 12_000, atMs: at, speed: 1 },
+        durationMs: 180_000,
+      }),
+      target,
+    );
+
+    const state = positions.at(-1) as { duration: number; playbackRate: number; position: number };
+    expect(state.duration).toBe(180);
+    expect(state.playbackRate).toBe(1);
+    expect(state.position).toBeGreaterThanOrEqual(12);
+    expect(state.position).toBeLessThanOrEqual(13);
+  });
+
+  it("keeps up with the song rather than setting the position once", () => {
+    const { target, positions } = host();
+
+    syncMediaSession(
+      snapshotWithTrack({
+        positionAnchor: { positionMs: 5_000, atMs: Date.now() - 20_000, speed: 1 },
+        durationMs: 180_000,
+      }),
+      target,
+    );
+    const first = (positions.at(-1) as { position: number }).position;
+    syncMediaSession(
+      snapshotWithTrack({
+        positionAnchor: { positionMs: 60_000, atMs: Date.now(), speed: 1 },
+        durationMs: 180_000,
+      }),
+      target,
+    );
+    const second = (positions.at(-1) as { position: number }).position;
+
+    expect(first).toBeGreaterThanOrEqual(24);
+    expect(second).toBeGreaterThanOrEqual(60);
+    expect(second).toBeGreaterThan(first);
+  });
+
+  it("clears the scrubber when the tape comes off", () => {
+    const { target, positions } = host();
+
+    syncMediaSession({ ...emptySnapshot, connection: "ready" }, target);
+
+    expect(positions.at(-1)).toBe("cleared");
   });
 });

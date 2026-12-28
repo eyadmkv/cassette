@@ -91,6 +91,7 @@ export function NowPlaying({
             progress={duration ? Math.min(position / duration, 1) : 0}
             playing={playing}
             sungLine={sungLine?.text ?? null}
+            onOpenLyrics={() => setSheetOpen(true)}
             plainLyrics={plainLyrics}
             volume={
               <VolumeKnob

@@ -168,6 +168,35 @@ nav button[aria-current] { background: var(--color-chip); color: var(--on-chip);
 /* Words with no timing: the label says so in a quieter hand, so an empty line reads as a fact
    rather than as a sheet that failed. */
 .label-text .label-line.is-plain { font-style: italic; font-weight: 500; letter-spacing: .04em; }
+
+/* The sung line is a way into the sheet. It keeps the line's own metrics exactly - no border, no
+   padding, the same font and height - so the label does not move when it becomes a control. The
+   focus ring is drawn inside for the same reason: this line sits in a foreignObject on the label
+   and the page's outline is clipped there, so an outline would be a ring nobody ever sees. */
+.label-text button.label-line-open {
+  display: block;
+  width: 100%;
+  margin: 2px 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--color-ink);
+  text-align: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.label-text button.label-line-open:hover { text-decoration: underline; }
+.label-text button.label-line-open:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--color-accent);
+}
 @keyframes label-in { from { opacity: 0; } }
 
 .timeline { display: flex; align-items: center; gap: 14px; margin-top: 18px; font-size: 13px; font-weight: 600; }

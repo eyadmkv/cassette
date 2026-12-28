@@ -198,6 +198,16 @@ export function LyricsPanel({ track, anchor, playing, onSeek, open, onSungLine, 
     return () => cancelAnimationFrame(frame);
   }, [livePosition, playing, result, startWords, starts, sync, timed]);
 
+  // The tape's label prints the line being sung, so the panel hands it up. This is the callback
+  // that was passed in and never called: `onSungLine` was declared on Props and nothing in this
+  // file read it, so the label's line was always null and the tape printed nothing. Words
+  // without timing have no line to name, and the label says so in its own way instead.
+  useEffect(() => {
+    if (!onSungLine) return;
+    const line = timed ? result?.lines[activeIndex] : undefined;
+    onSungLine(line ? { text: line.text, startMs: line.startMs } : null);
+  }, [activeIndex, onSungLine, result, timed]);
+
   // A new line starts its words on the live clock, so a word that is already half sung
   // picks up part way through instead of starting from the beginning.
   useEffect(() => {

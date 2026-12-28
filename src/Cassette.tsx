@@ -56,6 +56,7 @@ export function Cassette({
   playing,
   volume,
   sungLine,
+  onOpenLyrics,
   plainLyrics,
 }: {
   track: Track | null;
@@ -65,6 +66,8 @@ export function Cassette({
   volume?: React.ReactNode;
   /** The line being sung, printed on the label under the artist, where a note would be written. */
   sungLine?: string | null;
+  /** Open the sheet. Given, the sung line on the label is the way in to the words. */
+  onOpenLyrics?: () => void;
   /** The sheet has words but no timing: the label says so rather than looking broken. */
   plainLyrics?: boolean;
 }) {
@@ -149,7 +152,24 @@ export function Cassette({
               >
                 <strong style={{ fontSize: titleFontSize(name) }}>{name}</strong>
                 <span>{by}</span>
-                {!leaving && sungLine ? <span className="label-line" dir="auto">{sungLine}</span> : null}
+                {!leaving && sungLine ? (
+                  onOpenLyrics ? (
+                    // The line on the label is the way into the sheet: it is already the thing a
+                    // person is looking at, and hunting for a key to read the rest of it is work
+                    // the surface can do for them.
+                    <button
+                      type="button"
+                      className="label-line label-line-open"
+                      dir="auto"
+                      title="Open the lyrics"
+                      onClick={onOpenLyrics}
+                    >
+                      {sungLine}
+                    </button>
+                  ) : (
+                    <span className="label-line" dir="auto">{sungLine}</span>
+                  )
+                ) : null}
                 {!leaving && !sungLine && plainLyrics ? <span className="label-line is-plain">words only</span> : null}
                 {/* The album stays on the label: it is what the tape is, while the sung line is
                     only what is happening now. Both fit because the album holds the bottom line

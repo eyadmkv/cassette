@@ -6,6 +6,7 @@ import "../../src/deck.css";
 import "../../src/lyrics.css";
 import App from "../../src/App";
 import { NowPlaying } from "../../src/NowPlaying";
+import { MiniPlayer } from "../../src/MiniPlayer";
 import { Shelf, type ShelfItem } from "../../src/Shelf";
 import { emptySnapshot, type Track } from "../../src/lib/playback";
 import { setLyricsMode } from "./stub-native";
@@ -617,6 +618,43 @@ screens["launch-crate"] = screens["library-artists"];
 screens["launch-album"] = screens["album-page"];
 screens["launch-deck-a"] = screens.app;
 screens["launch-deck-b"] = screens.app;
+
+// The same surface the tray window shows, framed at the two widths it has to survive: a tray
+// strip and the wider one it takes inside the window.
+const miniProps = {
+  track,
+  playing: true,
+  pausable: true,
+  position: 42_000,
+  duration: 240_000,
+  shuffle: false,
+  repeat: "off" as const,
+  ready: true,
+  draft: null,
+  setDraft: () => undefined,
+  onSeek: () => undefined,
+  onToggle: () => undefined,
+  onPrevious: () => undefined,
+  onNext: () => undefined,
+  onShuffle: () => undefined,
+  onRepeat: () => undefined,
+};
+
+screens["mini-player"] = () => (
+  <div style={{ padding: 16, width: 380, background: "var(--color-canvas)" }}>
+    <MiniPlayer {...miniProps} />
+  </div>
+);
+screens["mini-player-wide"] = () => (
+  <div style={{ padding: 16, width: 720, background: "var(--color-canvas)" }}>
+    <MiniPlayer {...miniProps} />
+  </div>
+);
+screens["mini-player-paused"] = () => (
+  <div style={{ padding: 16, width: 380, background: "var(--color-canvas)" }}>
+    <MiniPlayer {...miniProps} playing={false} pausable={false} />
+  </div>
+);
 
 const screen = new URLSearchParams(location.search).get("screen") ?? "now-playing";
 const render = screens[screen];

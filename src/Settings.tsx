@@ -19,6 +19,7 @@ import {
   type RecordedBuild,
 } from "./lib/native";
 import type { ShelfSettings } from "./lib/shelf-settings";
+import { readWindowBehaviour, writeWindowBehaviour } from "./lib/tray";
 import type { DiscordSettings } from "./lib/discord-presence";
 
 const DASHBOARD = "https://developer.spotify.com/dashboard";
@@ -61,6 +62,7 @@ export function Settings({
   onResumeChange: (on: boolean) => void;
 }) {
   const [id, setId] = useState(auth.clientId);
+  const [windowBehaviour, setWindowBehaviour] = useState(() => readWindowBehaviour());
   const [note, setNote] = useState("");
   const [confirming, setConfirming] = useState<"disconnect" | "reset" | null>(null);
   const valid = clientIdPattern.test(id.trim());
@@ -267,6 +269,45 @@ export function Settings({
             <label>
               <input type="radio" name="resume" checked={!resume} onChange={() => onResumeChange(false)} />
               Off
+            </label>
+          </div>
+        </fieldset>
+      </div>
+
+      <div className="panel">
+        <h2>When I close the window</h2>
+        <fieldset className="shelf-setting">
+          <legend>Closing Cassette</legend>
+          <p className="fine">
+            Quitting stops the music. Keeping it in the tray leaves Cassette running with its icon
+            beside the clock, and the window comes back when you click it.
+          </p>
+          <div className="setting-options">
+            <label>
+              <input
+                type="radio"
+                name="close-behaviour"
+                checked={!windowBehaviour.keepInTray}
+                onChange={() => {
+                  const next = { ...windowBehaviour, keepInTray: false };
+                  setWindowBehaviour(next);
+                  void writeWindowBehaviour(next);
+                }}
+              />
+              Quit Cassette
+            </label>
+            <label>
+              <input
+                type="radio"
+                name="close-behaviour"
+                checked={windowBehaviour.keepInTray}
+                onChange={() => {
+                  const next = { ...windowBehaviour, keepInTray: true };
+                  setWindowBehaviour(next);
+                  void writeWindowBehaviour(next);
+                }}
+              />
+              Keep playing in the tray
             </label>
           </div>
         </fieldset>

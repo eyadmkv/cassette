@@ -34,6 +34,7 @@ type SdkPlayer = {
   activateElement(): Promise<void>;
   getCurrentState(): Promise<SdkState | null>;
   setVolume?(volume: number): Promise<void>;
+  getVolume?(): Promise<number>;
 };
 
 type SdkGlobal = {
@@ -103,7 +104,15 @@ export type SdkHandle = {
   disconnect(): void;
   activate(): Promise<void>;
   currentState(): Promise<SdkState | null>;
+  /**
+   * The player's own volume, 0-1. The SDK state carries no volume field, so this is the only
+   * way to learn it without asking the web API, which costs a round trip.
+   */
+  getVolume(): Promise<number>;
 };
+
+/** The volume the player is created with, and what it reports if it cannot be asked. */
+const DEFAULT_VOLUME = 0.8;
 
 export async function startSdkPlayer(handlers: PlayerHandlers): Promise<SdkHandle> {
   await loadSdk();
@@ -112,7 +121,7 @@ export async function startSdkPlayer(handlers: PlayerHandlers): Promise<SdkHandl
 
   const player = new sdk.Player({
     name: "Cassette",
-    volume: 0.8,
+    volume: DEFAULT_VOLUME,
     getOAuthToken: (callback) => {
       handlers
         .getToken()
@@ -170,5 +179,6 @@ export async function startSdkPlayer(handlers: PlayerHandlers): Promise<SdkHandl
       await player.activateElement();
     },
     currentState: () => player.getCurrentState(),
+    getVolume: () => player.getVolume?.() ?? Promise.resolve(DEFAULT_VOLUME),
   };
 }

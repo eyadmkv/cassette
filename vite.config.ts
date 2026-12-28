@@ -13,6 +13,8 @@ export default defineConfig({
   server: { host: "127.0.0.1", port: 1420, strictPort: true },
   envPrefix: ["VITE_", "TAURI_ENV_*"],
   build: {
+    // Two pages: the main window and the tray strip. The tray window loads the second one.
+    rollupOptions: { input: { main: "index.html", tray: "tray.html" } },
     // WebView2 on Windows is Chromium 105 or newer. Everywhere else this is only
     // the browser preview, and "safari13" cannot be emitted by the current
     // bundler at all: it fails on ordinary destructuring.
