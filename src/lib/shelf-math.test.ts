@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mixColour, toLch } from "./oklch";
-import { MAX_PITCH, packRows, restoreFocusIndex, visibleRange } from "./wall";
+import { GAP, MAX_PITCH, packRows, restoreFocusIndex, tapeWidth, visibleRange } from "./wall";
 
 describe("restoreFocusIndex", () => {
   it("follows the same album when the loaded order changes", () => {
@@ -33,7 +33,7 @@ describe("packRows", () => {
     }
   });
 
-  it("varies case width from 100 to 122 with stable gap and depth variation", () => {
+  it("varies case width from 100 to 122 with depth and lean variation", () => {
     const [first] = packRows(ids, 4000);
     expect(first.length).toBeGreaterThanOrEqual(20);
     expect(first.every((tape) => tape.width >= 100 && tape.width <= 122)).toBe(true);
@@ -41,6 +41,40 @@ describe("packRows", () => {
     expect(first.some((tape) => tape.depth < 0)).toBe(true);
     expect(first.some((tape) => tape.depth > 0)).toBe(true);
     expect(packRows(ids, 4000)[0]).toEqual(first);
+  });
+
+  it("leaves exactly one gap between every pair of tapes", () => {
+    const [first] = packRows(ids, 4000);
+    const gaps = first.slice(1).map((tape, index) => tape.x - first[index].x - first[index].width);
+    expect(new Set(gaps)).toEqual(new Set([GAP]));
+  });
+
+  it("widens a tape with its runtime and stops at both ends", () => {
+    const id = "album-7";
+    const short = tapeWidth(id, 12 * 60_000);
+    const middle = tapeWidth(id, 50 * 60_000);
+    const long = tapeWidth(id, 3 * 60 * 60_000);
+    expect(short).toBe(100);
+    expect(long).toBe(122);
+    expect(middle).toBeGreaterThan(short);
+    expect(middle).toBeLessThan(long);
+    expect(tapeWidth(id, 20 * 60_000)).toBe(100);
+    expect(tapeWidth(id, 80 * 60_000)).toBe(122);
+  });
+
+  it("keeps a tape's own width until its runtime is known", () => {
+    const unknown = tapeWidth("album-7");
+    expect(unknown).toBeGreaterThanOrEqual(100);
+    expect(unknown).toBeLessThanOrEqual(122);
+    expect(tapeWidth("album-7", null)).toBe(unknown);
+    expect(tapeWidth("album-7", 0)).toBe(unknown);
+    expect(tapeWidth("album-7", Number.NaN)).toBe(unknown);
+  });
+
+  it("takes the width a caller supplies for a known runtime", () => {
+    const known = (id: string) => tapeWidth(id, 30 * 60_000);
+    const rows = packRows(["a", "b", "c"], 1000, known);
+    expect(rows[0].map((tape) => tape.width)).toEqual(["a", "b", "c"].map(known));
   });
 
   it("keeps a whole rack on one row without a fixed column to close", () => {
@@ -61,11 +95,8 @@ describe("packRows", () => {
     expect(placements[range.end - 1].x).toBeLessThanOrEqual(50800);
   });
 
-  it("leaves uneven gaps and does not reshuffle when a page is added", () => {
+  it("does not reshuffle when a page is added", () => {
     const [first] = packRows(ids, 600);
-
-    const gaps = first.slice(1).map((tape, i) => tape.x - first[i].x - first[i].width);
-    expect(new Set(gaps).size).toBeGreaterThan(2);
     expect(packRows(ids.slice(0, 50), 600)[0]).toEqual(first);
   });
 });

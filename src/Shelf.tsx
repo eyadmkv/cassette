@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flyToDeck } from "./lib/flight";
-import { MAX_PITCH, packRows, restoreFocusIndex, visibleRange } from "./lib/wall";
+import { MAX_PITCH, packRows, restoreFocusIndex, tapeWidth, visibleRange } from "./lib/wall";
 import {
   appendShelfQuery,
   findShelfPrefix,
@@ -19,7 +19,16 @@ import { SpineArt } from "./SpineArt";
 import type { LabelIntensity } from "./lib/shelf-settings";
 import "./shelf.css";
 
-export type ShelfItem = { id: string; name: string; by: string; image?: string; spineImage?: string; uri?: string };
+export type ShelfItem = {
+  id: string;
+  name: string;
+  by: string;
+  image?: string;
+  spineImage?: string;
+  uri?: string;
+  /** How long the item plays, which sets how wide its tape stands. Unknown until loaded. */
+  runtimeMs?: number;
+};
 export type Match = { uri: string; name: string };
 
 const ITEM_PITCH = 119;
@@ -154,10 +163,10 @@ export function Shelf({
   const layoutIds = useMemo(() => Array.from({ length: slotCount }, (_, index) => `shelf-slot-${index}`), [slotCount]);
   const placements = useMemo(() => {
     if (!slotCount) return [];
-    // Every tape at its widest with its widest gap, so a row never wraps and drops tapes.
+    // Every tape at its widest with its gap, so a row never wraps and drops tapes.
     const width = Math.max(view.width, slotCount * MAX_PITCH + 24);
-    return packRows(layoutIds, width)[0] ?? [];
-  }, [layoutIds, slotCount, view.width]);
+    return packRows(layoutIds, width, (id, index) => tapeWidth(id, items[index]?.runtimeMs))[0] ?? [];
+  }, [items, layoutIds, slotCount, view.width]);
   const lastPlacement = placements[placements.length - 1];
   const contentWidth = Math.max(view.width, lastPlacement ? lastPlacement.x + lastPlacement.width + 12 : 1);
   const pulledIndex = pulled ? (indexById.get(pulled) ?? -1) : -1;
@@ -423,20 +432,19 @@ export function Shelf({
       }
       measure();
     };
+    // The plank is longer than the window and its job is to scroll along. A plain wheel is
+    // left to the shelf's own vertical scroll; shift-wheel, a sideways wheel, or a drag moves
+    // along the plank.
     const onWheel = (event: WheelEvent) => {
+      const sideways = event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY);
+      if (!sideways) return;
       if (element.scrollWidth <= element.clientWidth) return;
-      // A short window leaves the shelf scrolling down too; a plain wheel belongs to that first.
-      if (!event.shiftKey && element.scrollHeight > element.clientHeight) return;
-      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) {
-        pendingJumpFocus.current = null;
-        closeAlphabetRef.current(false);
-        return;
-      }
       event.preventDefault();
       pendingJumpFocus.current = null;
       closeAlphabetRef.current(false);
+      const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
       const scale = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? element.clientWidth : 1;
-      element.scrollLeft += event.deltaY * scale;
+      element.scrollLeft += delta * scale;
     };
 
     const observer = new ResizeObserver(measure);
