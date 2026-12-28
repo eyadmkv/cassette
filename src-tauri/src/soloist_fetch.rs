@@ -37,19 +37,6 @@ pub enum DownloadConsent {
     NotAsked,
 }
 
-/// What Cassette may do about the download without asking anybody again.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum DownloadDecision {
-    /// A runnable engine is already installed.
-    Present,
-    /// A recorded yes allows the download.
-    Allowed,
-    /// A recorded no refuses it.
-    Declined,
-    /// Nobody has said yes yet, so nothing may be downloaded.
-    NotAsked,
-}
-
 /// Where the executable lives, beside Soloist's own data and cache folders.
 pub fn install_dir(app_data_dir: &Path) -> PathBuf {
     app_data_dir.join("soloist")
@@ -72,22 +59,6 @@ pub fn download_consent(app_data_dir: &Path) -> DownloadConsent {
         Ok(value) if value.trim().eq_ignore_ascii_case("accepted") => DownloadConsent::Accepted,
         Ok(value) if value.trim().eq_ignore_ascii_case("declined") => DownloadConsent::Declined,
         _ => DownloadConsent::NotAsked,
-    }
-}
-
-/// The one place that decides whether a download may happen without asking.
-///
-/// The installer records the answer; a silent install, an MSI install and a
-/// first run record nothing, and nothing means no download until the person
-/// asks for one in Settings.
-pub fn download_decision(app_data_dir: &Path) -> DownloadDecision {
-    if install_dir(app_data_dir).join(EXECUTABLE_NAME).is_file() {
-        return DownloadDecision::Present;
-    }
-    match download_consent(app_data_dir) {
-        DownloadConsent::Accepted => DownloadDecision::Allowed,
-        DownloadConsent::Declined => DownloadDecision::Declined,
-        DownloadConsent::NotAsked => DownloadDecision::NotAsked,
     }
 }
 
