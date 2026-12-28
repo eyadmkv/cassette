@@ -38,14 +38,27 @@
   transition: color 180ms ease, opacity 180ms ease;
 }
 .lyrics-line.is-active { color: var(--color-ink); }
+/* A line with no word timing still arrives rather than switching. */
+.lyrics-line.is-active:not(:has(.lyrics-word.is-current)) { animation: lyrics-line-in 200ms ease-out; }
+@keyframes lyrics-line-in { from { opacity: .55; } to { opacity: 1; } }
 .lyrics-word { white-space: pre-wrap; transition: color 140ms linear; }
 .lyrics-word + .lyrics-word { margin-left: .28em; }
 .lyrics-word.is-sung { color: var(--color-accent-text); }
+/* The word being sung fills across its own start and end. The panel sets the duration and
+   a delay counted from the word's start, negative when the song is already inside it, so the
+   browser paints the right progress at once and runs the rest without any script per frame. */
 .lyrics-word.is-current {
   color: transparent;
-  background: linear-gradient(90deg, var(--color-accent-text) var(--word-progress, 0%), var(--color-ink) var(--word-progress, 0%));
+  background-image: linear-gradient(90deg, var(--color-accent-text) 50%, var(--color-ink) 50%);
+  background-size: 200% 100%;
+  background-position: 100% 0;
   background-clip: text;
   -webkit-background-clip: text;
+  animation: lyrics-word-fill var(--word-duration, 300ms) linear var(--word-delay, 0ms) forwards;
+}
+@keyframes lyrics-word-fill {
+  from { background-position: 100% 0; }
+  to { background-position: 0 0; }
 }
 .lyrics-credit { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; color: var(--lyric-credit); font-size: 12px; }
 .lyrics-credit a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
@@ -53,7 +66,8 @@
 @media (prefers-reduced-motion: reduce) {
   .lyrics-viewport { scroll-behavior: auto; }
   .lyrics-line, .lyrics-word { transition: none; }
-  .lyrics-word.is-current { color: var(--color-accent-text); background: none; }
+  .lyrics-line.is-active:not(:has(.lyrics-word.is-current)) { animation: none; }
+  .lyrics-word.is-current { color: var(--color-accent-text); background: none; animation: none; }
 }
 @media (max-width: 640px) {
   .lyrics-panel { margin-top: 18px; padding: 14px; }

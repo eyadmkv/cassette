@@ -275,7 +275,15 @@ export function createSoloistEngine() {
       );
     }
 
-    snapshot = { ...mapped.snapshot, positionMs };
+    snapshot = {
+      ...mapped.snapshot,
+      positionMs,
+      positionAnchor: {
+        positionMs: positionAnchor.positionMs,
+        atMs: positionAnchor.anchoredAtMs,
+        speed: positionAnchor.speed,
+      },
+    };
     endpointValidated = mapped.endpointValidated;
     if (snapshot.playing) startTicker();
     else stopTicker();

@@ -195,7 +195,8 @@ export function NowPlaying({
 
         <LyricsPanel
           track={pulled ? null : track}
-          positionMs={position}
+          anchor={snapshot.positionAnchor ?? null}
+          playing={snapshot.playing}
           onSeek={(positionMs) => void run(engine?.seek(positionMs))}
         />
       </section>
