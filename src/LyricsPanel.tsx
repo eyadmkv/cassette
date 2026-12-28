@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Track } from "./lib/playback";
-import { fetchLyrics, type LyricsResult } from "./lib/lyrics/provider";
+import { formatTime } from "./lib/format";
+import { fetchLyricsOutcome, type LyricsResult } from "./lib/lyrics/provider";
 import {
   activeLineIndex,
   followIndex,
@@ -22,13 +23,22 @@ type Props = {
   anchor: LyricAnchor | null;
   playing: boolean;
   onSeek: (positionMs: number) => void;
+  /** The sheet is opened from the transport, not always present. */
+  open: boolean;
+  /** The line being sung, for the label on the tape. Null when there is none. */
+  onSungLine?: (line: { text: string; startMs: number } | null) => void;
 };
 
-export function LyricsPanel({ track, anchor, playing, onSeek }: Props) {
+/** What the sheet is showing, and the difference between nothing found and nothing asked. */
+type Status = "idle" | "loading" | "found" | "none" | "failed";
+
+export function LyricsPanel({ track, anchor, playing, onSeek, open, onSungLine }: Props) {
   const [result, setResult] = useState<LyricsResult | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [status, setStatus] = useState<Status>("idle");
+  const [attempt, setAttempt] = useState(0);
   const [following, setFollowing] = useState(true);
   const [activeIndex, setActiveIndex] = useState(-1);
+  const [focusLine, setFocusLine] = useState(-1);
   const panel = useRef<HTMLElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const lineElements = useRef(new Map<number, HTMLParagraphElement>());
@@ -65,21 +75,33 @@ export function LyricsPanel({ track, anchor, playing, onSeek }: Props) {
     activeRef.current = -1;
     scrolledTo.current = -1;
     broughtIntoView.current = false;
-    if (!requestTrack || requestTrack.durationMs <= 0) {
-      setLoading(false);
+    if (!requestTrack) {
+      setStatus("none");
       return;
     }
+    // A track with no known duration is still looked up: claiming a search that never
+    // happened is worse than a miss.
     const controller = new AbortController();
-    setLoading(true);
-    void fetchLyrics(requestTrack, controller.signal)
-      .then((lyrics) => {
-        if (!controller.signal.aborted) setResult(lyrics);
+    setStatus("loading");
+    void fetchLyricsOutcome(requestTrack, controller.signal)
+      .then((outcome) => {
+        if (controller.signal.aborted) return;
+        if (outcome.state === "found") {
+          setResult(outcome.result);
+          setStatus("found");
+          return;
+        }
+        setResult(null);
+        setStatus(outcome.state);
       })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setResult(null);
+          setStatus("failed");
+        }
       });
     return () => controller.abort();
-  }, [requestTrack]);
+  }, [requestTrack, attempt]);
 
   useEffect(() => {
     anchorRef.current = anchor;
@@ -178,9 +200,14 @@ export function LyricsPanel({ track, anchor, playing, onSeek }: Props) {
     startWords(activeIndex, livePosition());
   }, [activeIndex, livePosition, startWords]);
 
-  // The panel sits below the deck, so on a short window it opens out of sight. Bring it
-  // into view once, without taking focus from whatever the person is doing.
+  // The sheet can open out of sight on a short window. Bring it into view once, without
+  // taking focus from whatever the person is doing, and never again while it stays open:
+  // a new track's lyrics must not scroll the page out from under the tape.
   useEffect(() => {
+    if (!open) {
+      broughtIntoView.current = false;
+      return;
+    }
     if (!result?.lines.length || broughtIntoView.current) return;
     broughtIntoView.current = true;
     const element = panel.current;
@@ -191,7 +218,7 @@ export function LyricsPanel({ track, anchor, playing, onSeek }: Props) {
       if (!visible) element.scrollIntoView({ block: "nearest", behavior: "smooth" });
     });
     return () => cancelAnimationFrame(frame);
-  }, [result]);
+  }, [open, result]);
 
   const resumeFollowing = useCallback(() => {
     if (resumeTimer.current !== null) {
@@ -214,6 +241,57 @@ export function LyricsPanel({ track, anchor, playing, onSeek }: Props) {
     if (resumeTimer.current !== null) window.clearTimeout(resumeTimer.current);
   }, []);
 
+  // Paint the line as soon as the lyrics land, before the frame loop takes over, so the
+  // label carries the sung line from the first paint rather than from the first frame.
+  useEffect(() => {
+    if (!result || !timed) return;
+    sync(livePosition(), true);
+  }, [livePosition, result, sync, timed]);
+
+  // The label on the tape shows the line being sung, and nothing when there is no timing.
+  useEffect(() => {
+    if (!onSungLine) return;
+    const line = timed && activeIndex >= 0 ? result?.lines[activeIndex] : undefined;
+    onSungLine(line ? { text: line.text, startMs: line.startMs } : null);
+  }, [activeIndex, onSungLine, result, timed]);
+
+  // Opening the sheet puts the sung line back in the middle without touching the follow itself.
+  useEffect(() => {
+    if (!open) return;
+    scrolledTo.current = -1;
+    const frame = requestAnimationFrame(() => sync(livePosition(), true));
+    return () => cancelAnimationFrame(frame);
+  }, [livePosition, open, sync]);
+
+  const lineId = (index: number) => `lyrics-line-${index}`;
+  const seekToLine = (index: number) => {
+    const line = result?.lines[index];
+    if (line) onSeek(line.startMs);
+  };
+  const onSheetKeyDown = (event: React.KeyboardEvent) => {
+    if (!result?.lines.length) return;
+    const last = result.lines.length - 1;
+    const current = focusLine >= 0 ? focusLine : Math.max(activeIndex, 0);
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const next = Math.max(0, Math.min(last, current + (event.key === "ArrowDown" ? 1 : -1)));
+      setFocusLine(next);
+      lineElements.current.get(next)?.scrollIntoView({ block: "nearest" });
+      return;
+    }
+    if (event.key === "Home" || event.key === "End") {
+      event.preventDefault();
+      const next = event.key === "Home" ? 0 : last;
+      setFocusLine(next);
+      lineElements.current.get(next)?.scrollIntoView({ block: "nearest" });
+      return;
+    }
+    if ((event.key === "Enter" || event.key === " ") && focusLine >= 0) {
+      event.preventDefault();
+      seekToLine(focusLine);
+    }
+  };
+
   if (!track) return null;
 
   const followNow = () => {
@@ -225,18 +303,29 @@ export function LyricsPanel({ track, anchor, playing, onSeek }: Props) {
   };
 
   return (
-    <section className="lyrics-panel" aria-label="Lyrics" ref={panel}>
+    <section className={`lyrics-panel${open ? " is-open" : ""}`} aria-label="Lyrics" ref={panel}>
       <div className="lyrics-heading">
         <h2>Lyrics</h2>
-        {result?.lines.length && !following ? <button className="text lyrics-follow" onClick={followNow}>Follow</button> : null}
+        {result?.lines.length && timed && !following ? <button className="text lyrics-follow" onClick={followNow}>Follow</button> : null}
       </div>
-      {loading ? <p className="lyrics-status" role="status">Looking for lyrics…</p> : null}
-      {!loading && !result ? <p className="lyrics-status" role="status">No lyrics were found for this track.</p> : null}
+      {status === "loading" ? <p className="lyrics-status" role="status">Looking for lyrics…</p> : null}
+      {status === "none" ? <p className="lyrics-status" role="status">This track has no lyrics.</p> : null}
+      {status === "failed" ? (
+        <p className="lyrics-status" role="status">
+          The lyrics lookup did not answer.{" "}
+          <button className="text lyrics-retry" onClick={() => setAttempt((value) => value + 1)}>Try again</button>
+        </p>
+      ) : null}
       {result ? (
         <>
           <div
             className="lyrics-viewport"
             ref={viewport}
+            role="list"
+            tabIndex={0}
+            aria-label="Lyrics"
+            aria-activedescendant={focusLine >= 0 ? lineId(focusLine) : undefined}
+            onKeyDown={onSheetKeyDown}
             onWheel={markManualScroll}
             onTouchMove={markManualScroll}
             onPointerDown={(event) => { if (event.button === 0 && !(event.target as HTMLElement).closest(".lyrics-line")) markManualScroll(); }}
@@ -252,12 +341,16 @@ export function LyricsPanel({ track, anchor, playing, onSeek }: Props) {
               return (
                 <p
                   key={`${line.startMs}-${index}`}
+                  id={lineId(index)}
+                  role="listitem"
                   className={`lyrics-line${active ? " is-active" : ""}`}
+                  aria-current={active ? "true" : undefined}
+                  aria-label={`${line.text}, ${formatTime(line.startMs)}`}
                   ref={(element) => {
                     if (element) lineElements.current.set(index, element);
                     else lineElements.current.delete(index);
                   }}
-                  onClick={() => { if (line.startMs > 0) onSeek(line.startMs); }}
+                  onClick={() => onSeek(line.startMs)}
                 >
                   {line.words.length
                     ? line.words.map((word, wordIndex) => (

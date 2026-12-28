@@ -3,6 +3,14 @@
  * screenshot can be taken without a window, and nothing else about the app is replaced.
  */
 
+// A stored client id, so the app screen lands on Now playing instead of the setup screen: the
+// setup screen is the one state that proves nothing about the deck.
+try {
+  localStorage.setItem("cassette.spotify.clientId", "0123456789abcdef0123456789abcdef");
+} catch {
+  /* no storage: the screen falls back to setup, which is what the app would do too */
+}
+
 export type LyricsProvider = "LRCLIB" | "lrc.red" | "BiniLyrics" | "LyricsPlus" | "Unison" | "BetterLyrics" | "BetterLyrics Portato";
 
 export type LyricsProviderResult = {

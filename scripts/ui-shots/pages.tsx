@@ -125,3 +125,9 @@ const screen = new URLSearchParams(location.search).get("screen") ?? "now-playin
 const render = screens[screen];
 const root = ReactDOM.createRoot(document.getElementById("root")!);
 root.render(<React.StrictMode>{render ? render() : <p>Unknown screen {screen}</p>}</React.StrictMode>);
+
+// The sheet is opened from the transport, so the lyrics screens press that key the way a
+// person would rather than rendering a state the app cannot reach.
+if (screen.startsWith("lyrics")) {
+  window.setTimeout(() => document.querySelector<HTMLElement>(".key-lyrics")?.click(), 1200);
+}

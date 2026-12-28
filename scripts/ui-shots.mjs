@@ -30,8 +30,12 @@ async function shoot(screen, size) {
     "--disable-gpu",
     "--no-sandbox",
     "--hide-scrollbars",
-    // Let the lyrics land, the panel bring itself into view and the animations settle.
-    "--virtual-time-budget=4000",
+    // A still frame, not a frame caught mid-animation: the app already has a reduced-motion
+    // mode, so ask for it instead of racing a 700ms transition with a timer.
+    "--force-prefers-reduced-motion",
+    // Let the lyrics land, the panel bring itself into view and the animations settle: a
+    // short budget catches the deck mid-transition, which proves nothing about the layout.
+    "--virtual-time-budget=9000",
     `--window-size=${size.width},${size.height}`,
     `--screenshot=${file}`,
     url,

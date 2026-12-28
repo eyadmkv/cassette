@@ -276,26 +276,43 @@ async function within<T>(work: Promise<T>, ms: number): Promise<T | typeof OUT_O
   }
 }
 
-export async function fetchLyrics(track: Track, signal?: AbortSignal): Promise<LyricsResult | null> {
+export type LyricsOutcome =
+  | { state: "found"; result: LyricsResult }
+  | { state: "none" }
+  | { state: "failed" };
+
+/**
+ * The walk, with the difference between "nothing was found" and "nothing could be asked"
+ * kept. A failure is not an absence: the panel has to be able to say which one it is.
+ */
+export async function fetchLyricsOutcome(track: Track, signal?: AbortSignal): Promise<LyricsOutcome> {
   let plainFallback: LyricsResult | null = null;
+  let answered = false;
   const deadline = performance.now() + LYRICS_WALK_BUDGET_MS;
   for (const provider of LYRICS_PROVIDER_ORDER) {
-    if (signal?.aborted) return plainFallback;
+    if (signal?.aborted) break;
     const remaining = deadline - performance.now();
     // Keep already matched plain lyrics when the walk has no budget left.
-    if (remaining <= 0) return plainFallback;
+    if (remaining <= 0) break;
     try {
       const result = await within(fetchLyricsProvider(provider, track), remaining);
-      if (result === OUT_OF_TIME) return plainFallback;
+      if (result === OUT_OF_TIME) break;
+      answered = true;
       if (!result || !matchesTrack(result, track, provider)) continue;
       const lines = parseLyrics(result);
       if (!lines.length) continue;
       const matched = { ...result, lines };
-      if (result.format !== "plain") return matched;
+      if (result.format !== "plain") return { state: "found", result: matched };
       plainFallback ??= matched;
     } catch {
       // Errors and timeouts are expected for public fallbacks. Keep the order.
     }
   }
-  return plainFallback;
+  if (plainFallback) return { state: "found", result: plainFallback };
+  return { state: answered ? "none" : "failed" };
+}
+
+export async function fetchLyrics(track: Track, signal?: AbortSignal): Promise<LyricsResult | null> {
+  const outcome = await fetchLyricsOutcome(track, signal);
+  return outcome.state === "found" ? outcome.result : null;
 }

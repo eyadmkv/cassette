@@ -8,6 +8,7 @@ import {
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
 const css = read("../lyrics.css");
+const deck = read("../deck.css");
 const root = read("../styles.css");
 const token = (name: string) => root.match(new RegExp(`${name}: (#[0-9a-f]{6})`))![1]!;
 
@@ -75,6 +76,21 @@ describe("words in the lyrics panel", () => {
     }
     expect(css).toMatch(/\.lyrics-line \{[^}]*color: var\(--lyric-upcoming\);/);
     expect(css).toMatch(/\.lyrics-credit \{[^}]*color: var\(--lyric-credit\);/);
+  });
+
+  /** The label's paper is the deck's own: the shell gradient behind the ledge. A cover repaints
+      the spine, the wood and the accent, never this paper, so light and dark covers land on the
+      same three stops and the darkest one is where the ink is worst off. */
+  const labelPaper = [...root.matchAll(/linear-gradient\(105deg, (#[0-9a-f]{6}), (#[0-9a-f]{6}) 42%, (#[0-9a-f]{6})\)/g)][0]!.slice(1);
+
+  it("reads the line on the tape's label as full ink on the label's own paper", () => {
+    expect(labelPaper).toHaveLength(3);
+    for (const stop of labelPaper) {
+      expect(contrast(token("--color-ink"), stop)).toBeGreaterThanOrEqual(TEXT_MIN_CONTRAST);
+      // A thinned ink would not clear it, which is why the line is not one of the sheet's greys.
+      expect(contrast(inkOver("--lyric-credit", stop), stop)).toBeLessThan(TEXT_MIN_CONTRAST);
+    }
+    expect(deck).toMatch(/\.jcard-line \{[^}]*color: var\(--color-ink\);/);
   });
 
   it("colours words only with the text accent or a floored ink", () => {

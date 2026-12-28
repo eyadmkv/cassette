@@ -99,11 +99,14 @@ main:has(.ledge) { padding-inline: 0; align-items: flex-start; }
   min-width: 0;
   max-width: calc(100% - var(--now-tape-w) - var(--jcard-gap));
   overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 4px;
+  /* Title and artist on the printed half, the sung line in the blank half a label kept
+     for a note. Two fixed tracks, so a line arriving or leaving moves nothing. */
+  display: grid;
+  grid-template-columns: minmax(0, 58%) minmax(0, 1fr);
+  align-items: center;
+  column-gap: 24px;
 }
+.jcard-title { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .ledge .jcard strong, .ledge .jcard span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ledge .jcard strong { font-size: 22px; color: var(--color-ink); }
 .ledge .jcard span { font-size: 15px; color: var(--color-text-secondary); }
@@ -142,3 +145,82 @@ main:has(.ledge) { padding-inline: 0; align-items: flex-start; }
   .label-stack .label-text.is-leaving, .ledge-spine.is-leaving { display: none; }
   .ledge-spine.is-entering { opacity: 1; transform: none; }
 }
+
+/* The sheet is opened, not always present. Closed it costs nothing. */
+.lyrics-panel:not(.is-open) { display: none; }
+
+/* Wide window: the deck on the left, the sheet in its own column on the right, both visible
+   while the tape plays. The ledge stays across the top because it is the object's label. */
+.deck.has-sheet {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(300px, 0.85fr);
+  grid-template-areas:
+    "ledge ledge"
+    "well sheet"
+    "timeline sheet"
+    "keys sheet";
+  column-gap: 22px;
+  align-items: start;
+}
+.deck.has-sheet > .ledge { grid-area: ledge; }
+.deck.has-sheet > .well { grid-area: well; }
+.deck.has-sheet > .timeline { grid-area: timeline; }
+.deck.has-sheet > .keys { grid-area: keys; }
+.deck.has-sheet > .lyrics-panel { grid-area: sheet; width: 100%; margin: 0; align-self: stretch; }
+
+/* In its own column the sheet has the height the deck has, so the lyric area takes it and the
+   credit stays at the foot of the paper instead of floating under a screen of blank sheet. */
+@media (min-width: 1021px) {
+  .deck.has-sheet > .lyrics-panel { display: flex; flex-direction: column; min-height: 0; }
+  .deck.has-sheet > .lyrics-panel .lyrics-heading,
+  .deck.has-sheet > .lyrics-panel .lyrics-credit { flex: none; }
+  /* A taller lyric area scrolls its first line right up under the heading; give the two a gap. */
+  .deck.has-sheet > .lyrics-panel .lyrics-heading { margin-bottom: 10px; }
+  .deck.has-sheet > .lyrics-panel .lyrics-viewport { flex: 1 1 0; height: auto; min-height: 0; }
+}
+
+/* Narrow window: the sheet takes the tape's place, and the same key brings the tape back. */
+@media (max-width: 1020px) {
+  .deck.has-sheet {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "ledge"
+      "sheet"
+      "keys";
+  }
+  /* The tape and its timeline step aside for the sheet; the transport stays, because the
+     same key has to bring the tape back. */
+  .deck.has-sheet > .well,
+  .deck.has-sheet > .timeline { display: none; }
+  .deck.has-sheet > .lyrics-panel { margin-top: 6px; }
+}
+
+/* The label line: one line, always the same height, clipped rather than resized, so a short
+   line between two long ones cannot make the label jump. Ink is the deck's own ink on the
+   label paper, which is lighter than the sheet's. */
+.jcard-line {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 1.5em;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: start;
+  color: var(--color-ink);
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.5em;
+  cursor: pointer;
+}
+.jcard-line:empty { cursor: default; }
+.jcard-line:focus-visible { outline: 2px solid var(--color-surface); outline-offset: 2px; border-radius: 3px; }
+
+/* A sixth key has to fit the row the other five already fill: it takes what is left rather
+   than pushing the row wider than the deck. */
+.deck .keys { flex-wrap: nowrap; }
+.deck .keys .key-lyrics { width: auto; min-width: 68px; flex: 1 1 68px; padding-inline: 6px; }
