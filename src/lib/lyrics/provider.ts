@@ -233,8 +233,23 @@ function artistMatches(found: string, track: Track): boolean {
     || (lower.startsWith(lead) && lower.slice(lead.length).trimStart().startsWith(","));
 }
 
-function matchesTrack(result: LyricsProviderResult, track: Track): boolean {
-  if (!result.title || !result.artist) return false;
+/** The same tolerance the native matcher uses for a synced record's duration. */
+export const LYRICS_DURATION_TOLERANCE_S = 15;
+
+/**
+ * Providers whose documents carry no title or artist of their own. Apple's TTML is one of
+ * them, so those results are matched on the document's own duration instead: an independent
+ * measurement of the audio rather than a restatement of the request. No duration, no match.
+ */
+const METADATA_LESS_PROVIDERS: readonly LyricsProvider[] = ["BetterLyrics", "BetterLyrics Portato"];
+
+export function matchesTrack(result: LyricsProviderResult, track: Track, provider?: LyricsProvider): boolean {
+  if (!result.title || !result.artist) {
+    if (!provider || !METADATA_LESS_PROVIDERS.includes(provider)) return false;
+    if (typeof result.durationSeconds !== "number" || !Number.isFinite(result.durationSeconds)) return false;
+    if (!track.durationMs || track.durationMs <= 0) return false;
+    return Math.abs(result.durationSeconds - track.durationMs / 1000) <= LYRICS_DURATION_TOLERANCE_S;
+  }
   if (coreTitle(result.title) !== coreTitle(track.title) || !artistMatches(result.artist, track)) return false;
   if (track.isrc && result.isrc && track.isrc.toUpperCase() !== result.isrc.toUpperCase()) return false;
   return true;
@@ -272,7 +287,7 @@ export async function fetchLyrics(track: Track, signal?: AbortSignal): Promise<L
     try {
       const result = await within(fetchLyricsProvider(provider, track), remaining);
       if (result === OUT_OF_TIME) return plainFallback;
-      if (!result || !matchesTrack(result, track)) continue;
+      if (!result || !matchesTrack(result, track, provider)) continue;
       const lines = parseLyrics(result);
       if (!lines.length) continue;
       const matched = { ...result, lines };
