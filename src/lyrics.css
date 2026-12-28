@@ -1,5 +1,8 @@
 /* The deck repaints this from the cover; this is its value until then. */
 :root { --color-accent-text: #a5291a; }
+/* The accent taken up rather than down. Measured against the panel it is read on, not the
+   surface: surface 88% with white 12% is #43484c in this set, and this clears 4.5:1 there. */
+:root[data-theme="dark"] { --color-accent-text: #ffa595; }
 .lyrics-panel {
   /* Read in this order: sung words in the accent, then upcoming lines, then credits.
      Both inks hold 4.5:1; thinning either further breaks it. */
@@ -10,8 +13,8 @@
   padding: 18px 22px 14px;
   border: 1px solid color-mix(in srgb, var(--color-ink) 18%, transparent);
   border-radius: 10px;
-  background: color-mix(in srgb, var(--color-surface) 88%, #fff);
-  box-shadow: 0 8px 24px #00000012;
+  background: color-mix(in srgb, var(--color-surface) 88%, var(--sheen));
+  box-shadow: 0 8px 24px var(--shadow-ink-07);
 }
 .lyrics-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .lyrics-heading h2 { margin: 0; color: var(--color-ink); font-size: 14px; letter-spacing: .08em; text-transform: uppercase; }

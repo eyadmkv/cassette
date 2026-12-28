@@ -8,7 +8,7 @@
   max-width: min(720px, 100%, 90vh);
   margin: 4px auto 14px;
 }
-.top-tape svg { display: block; width: 100%; height: auto; filter: drop-shadow(0 6px 6px #00000059); }
+.top-tape svg { display: block; width: 100%; height: auto; filter: drop-shadow(0 6px 6px var(--shadow-ink-35)); }
 
 .top-tape-shell { stroke: #14100b; stroke-width: 2; }
 .top-tape-seam { fill: none; stroke: #00000038; stroke-width: 2; }

@@ -79,7 +79,7 @@
   height: 16px;
   margin-inline-end: 28px;
   border-radius: 2px;
-  box-shadow: inset 0 2px 0 #ffffff35, inset 0 -5px 7px #170b0780, 0 -1px 0 #00000059;
+  box-shadow: inset 0 2px 0 #ffffff35, inset 0 -5px 7px #170b0780, 0 -1px 0 var(--shadow-ink-35);
 }
 /* A plank per row, drawn at the foot of the row it carries. */
 .rack-plank {
@@ -209,7 +209,7 @@
 .shelf-placeholder:focus-visible .tape-skeleton { box-shadow: none; }
 
 .shelf .jcard { flex: none; z-index: 3; overflow-wrap: anywhere; margin-inline-end: 28px; }
-.shelf .jcard:not(:empty) { padding: 12px 24px; background: var(--color-surface); box-shadow: 0 -8px 18px #0003; }
+.shelf .jcard:not(:empty) { padding: 12px 24px; background: var(--color-surface); box-shadow: 0 -8px 18px var(--shadow-ink-20); }
 .page .jcard h2 { margin: 0; font-size: 22px; }
 .jcard .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .jcard .row .key { flex: none; width: auto; padding-inline: 16px; white-space: nowrap; }
@@ -295,7 +295,7 @@
   min-height: 0;
   /* The dock is a routed channel in the cabinet's right end, not a control panel lying on it. */
   background: linear-gradient(90deg, #0000004d, #0000001a 3px, #00000026), #6b4a33;
-  box-shadow: inset 2px 0 4px #00000080, inset -1px 0 0 #ffffff26;
+  box-shadow: inset 2px 0 4px var(--shadow-ink-50), inset -1px 0 0 #ffffff26;
 }
 .alphabet-toggle.key.small { flex: none; width: 28px; min-width: 0; height: 28px; padding: 0; font-size: 9px; }
 .alphabet-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -325,14 +325,14 @@
 .alphabet-letter.is-empty { opacity: .28; cursor: default; }
 .alphabet-letter.is-unknown { color: var(--color-text-secondary); }
 .alphabet-letter small { display: none; }
-.alphabet-feedback { position: absolute; top: 0; right: 100%; width: 260px; padding: 6px 8px; background: #e9ebecf2; box-shadow: 0 4px 10px #0002; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 9px; color: var(--color-text-secondary); font-size: 11px; line-height: 16px; }
+.alphabet-feedback { position: absolute; top: 0; right: 100%; width: 260px; padding: 6px 8px; background: var(--color-surface-veil); box-shadow: 0 4px 10px var(--shadow-ink-13); display: flex; flex-wrap: wrap; align-items: center; gap: 6px 9px; color: var(--color-text-secondary); font-size: 11px; line-height: 16px; }
 .alphabet-message.is-flash { animation: alphabet-query-flash 220ms ease-out 2; }
-.jump-range { display: inline-flex; align-items: baseline; gap: 6px; max-width: min(100%, 560px); padding: 2px 7px; border-radius: 3px; background: var(--color-ink); color: #fff; font-size: 10px; font-weight: 600; }
+.jump-range { display: inline-flex; align-items: baseline; gap: 6px; max-width: min(100%, 560px); padding: 2px 7px; border-radius: 3px; background: var(--color-chip); color: var(--on-chip); font-size: 10px; font-weight: 600; }
 .jump-range-label { flex: none; color: #ffffffb0; font-size: 8px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .jump-range-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .jump-range-separator { flex: none; color: #ffffffb0; font-size: 13px; }
 .alphabet-resume { margin-left: auto; padding: 2px 6px; font-size: 11px; }
-@keyframes alphabet-query-flash { 50% { background: #c8321f38; } }
+@keyframes alphabet-query-flash { 50% { background: var(--color-accent-flash); } }
 
 .shelf-placeholder { pointer-events: none; }
 .tape-skeleton {

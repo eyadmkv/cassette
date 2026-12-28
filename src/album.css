@@ -46,8 +46,8 @@
   background: var(--color-surface);
   transition: margin var(--motion-standard), opacity var(--motion-standard), background var(--motion-standard);
 }
-.record-side.is-current { border-left: 4px solid var(--color-accent); background: #ffffff70; box-shadow: 0 2px 0 var(--color-border); }
-.record-side.is-recessed { margin-left: 10px; opacity: .72; background: #ffffff40; }
+.record-side.is-current { border-left: 4px solid var(--color-accent); background: var(--sheen-44); box-shadow: 0 2px 0 var(--color-border); }
+.record-side.is-recessed { margin-left: 10px; opacity: .72; background: var(--sheen-25); }
 
 .record-side-head { display: flex; align-items: baseline; gap: 10px; margin: 0 0 6px; }
 .record-side-letter { font-size: 13px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }

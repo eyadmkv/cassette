@@ -82,14 +82,14 @@ describe("words in the lyrics panel", () => {
       wood and the accent, never this paper, so light and dark covers land on the same one. */
   it("reads the line on the tape's label as full ink on the label's own paper", () => {
     expect(LABEL_PAPER).toBe("#f7f8f8");
-    expect(contrast(token("--color-ink"), LABEL_PAPER)).toBeGreaterThanOrEqual(TEXT_MIN_CONTRAST);
+    expect(contrast(token("--on-object"), LABEL_PAPER)).toBeGreaterThanOrEqual(TEXT_MIN_CONTRAST);
     // Half ink would not clear it on this paper, so the test can go red: the line is written in
     // full ink rather than one of the sheet's thinned greys.
-    const ink = hexToRgb(token("--color-ink"));
+    const ink = hexToRgb(token("--on-object"));
     const paper = hexToRgb(LABEL_PAPER);
     const half = `#${ink.map((channel, i) => Math.round(channel * 0.5 + paper[i]! * 0.5).toString(16).padStart(2, "0")).join("")}`;
     expect(contrast(half, LABEL_PAPER)).toBeLessThan(TEXT_MIN_CONTRAST);
-    expect(root).toMatch(/\.label-text \.label-line \{[^}]*color: var\(--color-ink\);/);
+    expect(root).toMatch(/\.label-text \.label-line \{[^}]*color: var\(--on-object\);/);
     // One line, a fixed height: a line changing cannot resize the label.
     expect(root).toMatch(/\.label-text \.label-line \{[^}]*white-space: nowrap;/);
     expect(root).toMatch(/\.label-text \.label-line \{[^}]*height: 18px;/);
