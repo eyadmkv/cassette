@@ -269,6 +269,74 @@ pub fn albums(tracks: &[LocalTrack]) -> Vec<AlbumSummary> {
     seen
 }
 
+/// How much a file's format is worth when the same song exists twice: lossless first, then the
+/// containers that carry a lossless stream, then a lossy one, then anything this does not know.
+fn format_rank(path: &str) -> u8 {
+    match path.rsplit('.').next().unwrap_or_default().to_lowercase().as_str() {
+        "flac" => 0,
+        "wav" => 1,
+        "m4a" => 2,
+        "mp3" => 3,
+        _ => 4,
+    }
+}
+
+/// The better of two files holding the same song, as an ordering.
+///
+/// The order is the whole rule: lossless before lossy, then the longer copy, then the first by
+/// path. It matters because a folder holding the same song as a flac and an mp3 is normal rather
+/// than exceptional, and the answer has to be the same on every scan.
+fn preferred(left: &LocalTrack, right: &LocalTrack) -> std::cmp::Ordering {
+    format_rank(&left.path)
+        .cmp(&format_rank(&right.path))
+        .then_with(|| right.duration_ms.cmp(&left.duration_ms))
+        .then_with(|| left.path.cmp(&right.path))
+}
+
+/// One track per song per folder.
+///
+/// Two files are the same song when they sit in the same folder, their folded titles match, and
+/// their durations are within a second of each other. The copy that is kept is the one a person
+/// would keep; the other is not dropped silently, it comes back so the scan can report it as a
+/// duplicate and the person can see the decision.
+pub fn dedupe(tracks: &[LocalTrack]) -> (Vec<LocalTrack>, Vec<String>) {
+    let folder_of = |track: &LocalTrack| {
+        std::path::Path::new(&track.path)
+            .parent()
+            .map(|parent| parent.to_string_lossy().to_lowercase())
+            .unwrap_or_default()
+    };
+    let mut groups: Vec<((String, String), Vec<&LocalTrack>)> = Vec::new();
+    for track in tracks {
+        let key = (folder_of(track), track.title.trim().to_lowercase());
+        match groups.iter_mut().find(|(held, _)| *held == key) {
+            Some((_, held)) => held.push(track),
+            None => groups.push((key, vec![track])),
+        }
+    }
+    let mut kept: Vec<LocalTrack> = Vec::new();
+    let mut duplicates: Vec<String> = Vec::new();
+    for (_, group) in groups {
+        let mut ordered = group;
+        ordered.sort_by(|left, right| preferred(left, right));
+        let mut winners: Vec<&LocalTrack> = Vec::new();
+        for track in ordered {
+            let same = winners
+                .iter()
+                .any(|held| held.duration_ms.abs_diff(track.duration_ms) <= 1000);
+            if same {
+                duplicates.push(track.path.clone());
+            } else {
+                winners.push(track);
+            }
+        }
+        kept.extend(winners.into_iter().cloned());
+    }
+    // The library is read in path order, so the answer does not depend on the walk.
+    kept.sort_by(|left, right| left.path.cmp(&right.path));
+    (kept, duplicates)
+}
+
 /// One album's tracks, in playing order: disc, then track number, then title.
 pub fn album_tracks(tracks: &[LocalTrack], album_key: &str) -> Vec<LocalTrack> {
     let mut held: Vec<LocalTrack> = tracks
@@ -667,4 +735,54 @@ mod tests {
             .expect("the tagged album is there");
         assert_eq!(printed.folder, None);
     }
+    #[test]
+    fn a_folder_holding_one_song_twice_keeps_the_lossless_copy() {
+        let mut flac = track("", "", 1, 1, "Low Tide");
+        flac.path = "/music/Kitchen/Low Tide.flac".to_string();
+        flac.album_key = track_album_key("", "", "Kitchen");
+        let mut mp3 = track("", "", 1, 1, "Low Tide");
+        mp3.path = "/music/Kitchen/Low Tide.mp3".to_string();
+        mp3.album_key = track_album_key("", "", "Kitchen");
+        mp3.duration_ms = flac.duration_ms - 400;
+        let (kept, duplicates) = dedupe(&[mp3.clone(), flac.clone()]);
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].path, flac.path);
+        assert_eq!(duplicates, vec![mp3.path]);
+    }
+
+    #[test]
+    fn two_lossless_copies_of_one_song_resolve_by_rank_before_duration() {
+        let mut wav = track("", "", 1, 1, "Low Tide");
+        wav.path = "/music/Kitchen/Low Tide.wav".to_string();
+        wav.duration_ms = 201_000;
+        let mut flac = track("", "", 1, 1, "Low Tide");
+        flac.path = "/music/Kitchen/Low Tide.flac".to_string();
+        flac.duration_ms = 200_500;
+        let (kept, _) = dedupe(&[wav, flac.clone()]);
+        assert_eq!(kept[0].path, flac.path);
+    }
+
+    #[test]
+    fn two_recordings_more_than_a_second_apart_are_two_tracks() {
+        let mut one = track("", "", 1, 1, "Low Tide");
+        one.path = "/music/Kitchen/one.mp3".to_string();
+        let mut other = track("", "", 1, 1, "Low Tide");
+        other.path = "/music/Kitchen/two.mp3".to_string();
+        other.duration_ms = one.duration_ms + 2_000;
+        let (kept, duplicates) = dedupe(&[one, other]);
+        assert_eq!(kept.len(), 2);
+        assert!(duplicates.is_empty());
+    }
+
+    #[test]
+    fn the_same_song_in_two_folders_is_two_tracks() {
+        let mut kitchen = track("", "", 1, 1, "Low Tide");
+        kitchen.path = "/music/Kitchen/Low Tide.mp3".to_string();
+        let mut live = track("", "", 1, 1, "Low Tide");
+        live.path = "/music/Live 2004/Low Tide.mp3".to_string();
+        let (kept, duplicates) = dedupe(&[kitchen, live]);
+        assert_eq!(kept.len(), 2);
+        assert!(duplicates.is_empty());
+    }
+
 }

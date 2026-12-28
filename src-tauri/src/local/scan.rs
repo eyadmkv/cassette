@@ -250,6 +250,17 @@ pub fn scan(
         }
     }
 
+    // The same song twice in one folder is one track. The file that loses is reported rather
+    // than dropped, so the person can see which one was chosen and move it if they disagree.
+    let (deduped, duplicates) = pure::dedupe(&tracks);
+    let mut tracks = deduped;
+    for path in duplicates {
+        unreadable.push(ScanError {
+            path,
+            message: "duplicate of another file".to_string(),
+        });
+    }
+
     let changes = pure::diff(manifest, &seen);
     // A track that left the folder leaves the index with it.
     let removed: Vec<&str> = changes.removed.iter().map(String::as_str).collect();
