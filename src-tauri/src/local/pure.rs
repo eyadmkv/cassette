@@ -5,6 +5,8 @@
 //! considers changed - can be read and tested on their own.
 
 use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 /// The containers a person's own library is actually in. Anything else in the folder is ignored
@@ -147,8 +149,10 @@ pub fn resolve(fields: TagFields, path: &Path) -> Resolved {
     }
 }
 
-/// What a scan remembers about a file so the next scan can skip it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// What a scan remembers about a file so the next scan can skip it. It is written to the manifest
+/// as JSON, so it has to carry serde's derives: without them the manifest cannot be saved at all,
+/// which is what the first compile of this module found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ManifestEntry {
     pub size: u64,
     pub modified_ms: u64,
