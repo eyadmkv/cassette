@@ -24,7 +24,7 @@ const SIZES = [
   { width: 900, height: 640 },
   { width: 1280, height: 800 },
 ];
-const SCREENS = ["now-playing", "library", "liked", "lyrics", "lyrics-plain", "lyrics-empty", "lyrics-error", "app"];
+const SCREENS = ["now-playing", "library", "crate", "liked", "lyrics", "lyrics-plain", "lyrics-empty", "lyrics-error", "app"];
 
 /**
  * What each screen must hold once it has settled, per content area.

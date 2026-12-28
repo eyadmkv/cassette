@@ -10,6 +10,9 @@
 
 /* Aluminium hi-fi: cool metal, smoked shell, red and blue label bands. */
 :root {
+  /* The crate is a wooden object; nothing in the palette is a warm mid-brown. */
+  --color-wood: #5a4130;
+  --color-wood-edge: #7a5b42;
   --color-canvas: #c5c9cc; --color-surface: #e9ebec; --color-surface-inset: #959ca3;
   --color-ink: #15171a; --color-text-secondary: #3d434a; --color-border: #9aa0a6;
   --color-accent: #c8321f; --color-accent-hover: #a82716;

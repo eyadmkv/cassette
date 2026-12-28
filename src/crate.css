@@ -1,0 +1,146 @@
+/* The crate: a wooden box with records standing in it, spines out. */
+.crate {
+  position: relative;
+  display: flex;
+  /* The box closes: the sleeve, the top wall, the air above the records and the front lip. */
+  height: calc(var(--sleeve) + 52px);
+  min-height: 0;
+  padding-inline-end: 44px; /* the rail's gutter, reserved at its open width */
+}
+
+.crate-box {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 3px;
+  /* The box: top, left and right walls, and the front lip in front of the records. */
+  border-top: 12px solid var(--color-wood);
+  border-inline: 12px solid var(--color-wood);
+  background: var(--color-surface-inset);
+  box-shadow: inset 0 8px 16px #00000059;
+}
+
+.crate-box:focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
+  box-shadow: inset 0 8px 16px #00000059, 0 0 0 4px var(--color-surface);
+}
+
+/* The back of the box, behind the records. */
+.crate-back { position: absolute; inset: 0; background: var(--color-surface-inset); }
+
+.crate-slot {
+  position: absolute;
+  top: 16px; /* the air between the top wall and the sleeve tops */
+  bottom: 24px; /* the front lip hides the bottom of every record */
+  display: flex;
+  justify-content: flex-end;
+  overflow: hidden;
+  background: var(--color-surface);
+  border-inline-end: 1px solid color-mix(in oklab, var(--color-border) 60%, transparent);
+  box-shadow: 0 6px 14px #00000040;
+  transition: left 180ms ease-out;
+}
+
+/* The one record showing its art. */
+.crate-slot.is-front { border: 1px solid var(--color-border); }
+
+.crate-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* The spine, read bottom to top the way a record standing in a crate reads. */
+.crate-name {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  writing-mode: vertical-rl;
+  rotate: 180deg;
+  max-height: calc(100% - 24px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--color-ink);
+}
+
+.crate-slot.is-front .crate-name { display: none; }
+
+/* A divider tab stands proud of the record tops, flush with the top wall. */
+.crate-slot.is-divider {
+  top: 0;
+  bottom: 24px;
+  display: grid;
+  place-items: center;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+}
+
+.crate-letter { font-size: 12px; font-weight: 700; color: var(--color-ink); }
+
+/* The front lip, drawn in front of the records. */
+.crate-lip {
+  position: absolute;
+  inset: auto 0 0;
+  height: 24px;
+  z-index: 2;
+  background: var(--color-wood);
+  box-shadow: inset 0 1px 0 var(--color-wood-edge);
+}
+
+.crate-caption {
+  position: absolute;
+  left: 0;
+  bottom: 24px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 26px 16px 16px;
+  max-width: min(40ch, calc(var(--sleeve) - 8px));
+  pointer-events: none;
+  /* The caption is read over the front record's art, so it brings its own floor. */
+  background: linear-gradient(180deg, transparent, color-mix(in oklab, var(--color-canvas) 92%, transparent) 34%);
+  border-radius: 0 0 0 2px;
+}
+
+.crate-caption strong { font-size: 17px; line-height: 22px; font-weight: 600; color: var(--color-ink); }
+.crate-caption span { font-size: 12px; line-height: 16px; color: var(--color-text-secondary); }
+
+/* The rail: an absolute overlay in the reserved gutter, so opening it moves nothing. */
+.crate-rail {
+  position: absolute;
+  inset-inline-end: 4px;
+  inset-block: 12px;
+  width: 28px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  z-index: 4;
+}
+
+.crate-letter-key {
+  width: 100%;
+  height: 12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 12px;
+  color: var(--color-text-secondary);
+}
+
+.crate-letter-key.is-match { color: var(--color-ink); box-shadow: inset 2px 0 0 var(--color-accent); }
+.crate-letter-key.is-partial { color: var(--color-text-secondary); }
+.crate-letter-key.is-unknown { color: color-mix(in oklab, var(--color-text-secondary) 55%, transparent); }
+.crate-letter-key.is-empty { color: color-mix(in oklab, var(--color-text-secondary) 35%, transparent); cursor: default; }

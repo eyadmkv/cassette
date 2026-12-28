@@ -11,6 +11,9 @@ import { emptySnapshot, type Track } from "../../src/lib/playback";
 import { setLyricsMode } from "./stub-native";
 import { Browse } from "../../src/Browse";
 import { TopTape } from "../../src/TopTape";
+import { Crate } from "../../src/Crate";
+import { buildCrate } from "../../src/lib/crate";
+import type { Album } from "../../src/lib/spotify/types";
 import { TrackList } from "../../src/TrackList";
 import { DEFAULT_SHELF_SETTINGS } from "../../src/lib/shelf-settings";
 import type { Catalog } from "../../src/lib/spotify/catalog";
@@ -186,7 +189,35 @@ const likedSongs: Track[] = Array.from({ length: 12 }, (_, index) => ({
   artworkUrl: coverFor(index + 3, index % 5 === 3),
 }));
 
+/** Artists with their records, for the crate: real photographs, several records each. */
+const ARTISTS = [
+  "Autechre", "Aphex Twin", "Boards of Canada", "Burial", "Caribou", "Four Tet",
+  "Jon Hopkins", "Kelly Lee Owens", "Massive Attack", "Nils Frahm", "Portishead",
+  "Rival Consoles", "Sampha", "Thom Yorke", "Tycho", "Warpaint", "Zomby", "50 Cent",
+];
+
+const crateAlbums: Album[] = ARTISTS.flatMap((artist, artistIndex) =>
+  Array.from({ length: 1 + (artistIndex % 3) }, (_, record) => ({
+    id: `crate-${artistIndex}-${record}`,
+    uri: `spotify:album:crate-${artistIndex}-${record}`,
+    name: `${artist} record ${record + 1}`,
+    artists: artist,
+    totalTracks: 8 + record,
+    image: coverFor(artistIndex * 2 + record),
+    artistIds: [`artist-${artistIndex}`],
+  })),
+);
+
 const screens: Record<string, () => React.ReactNode> = {
+  // The crate, shot with real records in it.
+  crate: () => (
+    <Shell>
+      <section className="page">
+        <h1>Artists</h1>
+        <Crate crate={buildCrate(crateAlbums)} deckHeight={654} />
+      </section>
+    </Shell>
+  ),
   // The cassette from above, at the head of the list it belongs to.
   liked: () => (
     <Shell>
