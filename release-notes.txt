@@ -1,1 +1,1 @@
-Windows: pulling a tape from the shelf no longer looks like it is already playing. The deck shows the tape you pulled with the reels still until the player takes it, and Pause in that moment now stops the pull instead of leaving the old track running.
+Windows: keyboard focus is now visible on every surface. Shelf tapes vary in width by album length with even gaps, the shelf scrolls sideways by drag or shift-wheel, and the now-playing ledge sits at the top of Home.
