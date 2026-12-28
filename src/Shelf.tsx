@@ -550,13 +550,6 @@ export function Shelf({
     return () => controller.abort();
   }, [item?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {
-    const element = wall.current;
-    if (!element) return;
-    const focused = element.querySelector<HTMLElement>(`[data-index="${focus}"]`);
-    focused?.focus({ preventScroll: true });
-  }, [focus, visible.start, visible.end]);
-
   const ensureVisible = (index: number) => {
     const element = wall.current;
     const placement = placements[index];
@@ -577,6 +570,10 @@ export function Shelf({
     const next = Math.max(0, Math.min(items.length - 1, index));
     if (next === focus) return;
     ensureVisible(next);
+    // The shelf never takes focus by itself: an arrow move asks for the tape and the effect
+    // above hands it over once that tape is mounted. Mount, scroll and a change in what is
+    // visible leave focus where the person put it.
+    pendingJumpFocus.current = next;
     saveFocus(next);
   };
 
