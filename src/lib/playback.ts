@@ -48,6 +48,11 @@ export type PlaybackSnapshot = {
   track: Track | null;
   /** Current playback position in milliseconds. */
   positionMs: number;
+  /**
+   * Where `positionMs` was measured and how fast it is moving, so a reader can work out
+   * the position between reports instead of stepping with them.
+   */
+  positionAnchor?: { positionMs: number; atMs: number; speed: number };
   durationMs: number;
   volume: number;
   shuffle: boolean;
