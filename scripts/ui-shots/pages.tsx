@@ -226,7 +226,41 @@ const artistCatalog = {
   artistAlbums: () => Promise.resolve({ items: crateAlbums.filter((album) => album.artists === "Aphex Twin"), next: null }),
 } as unknown as Catalog;
 
+/** A catalog that answers one album page: the album and its tracks. */
+const albumCatalog = {
+  album: () => Promise.resolve({
+    id: "album-1",
+    uri: "spotify:album:album-1",
+    name: "Selected Ambient Works 85-92",
+    artists: "Aphex Twin",
+    image: coverFor(3),
+    totalTracks: 7,
+    releaseDate: "1992-02-12",
+    releasePrecision: "day",
+  }),
+  albumTracks: () => Promise.resolve({
+    items: Array.from({ length: 7 }, (_, index) => ({ ...track, id: `spotify:track:probe-${index}`, title: `Track ${index + 1}`, durationMs: 180_000 + index * 15_000 })),
+    next: null,
+  }),
+} as unknown as Catalog;
+
 const screens: Record<string, () => React.ReactNode> = {
+  // The album page: hero, then the tracks.
+  "album-page": () => (
+    <Shell>
+      <Browse
+        route={{ name: "album", id: "album-1" }}
+        catalog={albumCatalog}
+        canGoBack
+        onBack={() => undefined}
+        onOpen={() => undefined}
+        onPlayTracks={() => undefined}
+        onPlayContext={() => undefined}
+        onQueue={() => undefined}
+        shelfSettings={DEFAULT_SHELF_SETTINGS}
+      />
+    </Shell>
+  ),
   // The artist page: the hero, then the artist's records in the tray.
   "artist-page": () => (
     <Shell>
