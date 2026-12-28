@@ -61,17 +61,23 @@ describe("crate geometry", () => {
     const entries = runFor(run, clampFront(run, 0), 4, 277);
     expect(entries[0]).toMatchObject({ x: 0, width: 277, front: true });
     expect(entries[0].item.kind).toBe("artist");
-    // A divider is a 56px tab, so it uncovers the strip behind it instead of hiding it.
-    expect(entries[1]).toMatchObject({ x: 277, width: STRIP, front: false });
-    expect(entries[1].item.kind).toBe("letter");
-    expect(entries[2]).toMatchObject({ x: 277 + STRIP, width: 277, front: false });
-    expect(entries[3]).toMatchObject({ x: 277 + STRIP * 2, width: STRIP, front: false });
+    // A divider is a 56px tab standing on the first record of its letter: it shares that
+    // record's slot instead of taking one of its own, so it opens no column of bare wall.
+    expect(entries[1]).toMatchObject({ x: 277, width: 277, front: false });
+    expect(entries[1].item.kind).toBe("artist");
+    // The tab follows the record it stands on, so the record cannot paint over it.
+    expect(entries[2]).toMatchObject({ x: 277, width: STRIP, front: false });
+    expect(entries[2].item.kind).toBe("letter");
+    expect(entries[3]).toMatchObject({ x: 277 + STRIP, width: 277, front: false });
+    expect(entries[3].item.kind).toBe("artist");
   });
 
   it("stops the run at the last item instead of stretching to fill", () => {
     const crate = buildCrate([album("1", "Autechre")]);
     const run = crateRun(crate);
-    expect(runFor(run, 0, 19, 277)).toHaveLength(2);
+    // One record and its tab, and the tab belongs to the record the run opens on: a divider
+    // standing on the front record would be a tab printed across the only art on show.
+    expect(runFor(run, 0, 19, 277)).toHaveLength(1);
   });
 
   it("clamps a flip at both ends of the run", () => {

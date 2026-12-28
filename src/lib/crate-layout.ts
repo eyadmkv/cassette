@@ -61,17 +61,24 @@ export function runFor(run: CrateItem[], front: number, slots: number, sleeve: n
   const entries: RunEntry[] = [];
   const start = Math.max(0, Math.min(run.length - 1, Math.trunc(front)));
   const count = Math.max(1, Math.trunc(slots));
-  for (let offset = 0; offset < count; offset += 1) {
-    const item = run[start + offset];
-    if (!item) break;
-    entries.push({
-      item,
-      x: offset === 0 ? 0 : sleeve + (offset - 1) * STRIP,
-      // A record's box is a full sleeve so it covers the right part of the one before it; a
-      // divider is a 56px tab and covers nothing.
-      width: item.kind === "letter" ? STRIP : sleeve,
-      front: offset === 0,
-    });
+  let slot = 0;
+  let opens: CrateItem | null = null;
+  for (let index = start; index < run.length && slot < count; index += 1) {
+    const item = run[index];
+    // A divider is not a record and takes no slot of its own: it stands on the first record of
+    // its letter, in that record's slot. Given a slot it opened a full-height column of bare
+    // back wall between the previous record and the letter it opens, which read as a fault.
+    if (item.kind === "letter") {
+      opens = item;
+      continue;
+    }
+    const x = slot === 0 ? 0 : sleeve + (slot - 1) * STRIP;
+    // A record's box is a full sleeve so it covers the right part of the one before it.
+    entries.push({ item, x, width: sleeve, front: slot === 0 });
+    // The tab is painted after the record it stands on, so it is never covered by it.
+    if (opens && slot > 0) entries.push({ item: opens, x, width: STRIP, front: false });
+    opens = null;
+    slot += 1;
   }
   return entries;
 }
