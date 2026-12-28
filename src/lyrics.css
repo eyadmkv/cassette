@@ -23,6 +23,10 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   scroll-behavior: auto;
+  /* A line scrolled half into view fades at the edge of the paper instead of being sliced
+     through the middle of its glyphs. */
+  mask-image: linear-gradient(to bottom, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 16px, #000 calc(100% - 16px), transparent 100%);
   scrollbar-color: color-mix(in srgb, var(--color-ink) 35%, transparent) transparent;
 }
 /* Enough room above the first line and below the last to bring either to the middle, and no
@@ -63,7 +67,9 @@
   from { background-position: 100% 0; }
   to { background-position: 0 0; }
 }
-.lyrics-credit { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; color: var(--lyric-credit); font-size: 12px; }
+/* In the scroller with the lyrics, with room under the last line so the glyphs can never be
+   cut by it and the paper's edge is never flush against it. */
+.lyrics-credit { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px 16px; margin: 0; padding: 14px 4px 26px; color: var(--lyric-credit); font-size: 12px; }
 .lyrics-credit a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .lyrics-credit a:hover { color: var(--color-accent-text); }
 @media (prefers-reduced-motion: reduce) {

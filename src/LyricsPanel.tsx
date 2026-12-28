@@ -361,13 +361,15 @@ export function LyricsPanel({ track, anchor, playing, onSeek, open, onSungLine }
               );
             })}
             <div className="lyrics-spacer" aria-hidden="true" />
+            {/* Inside the scroller and after the last line, so it scrolls with the lyrics
+                instead of pinning to the foot of the paper and eating the line above it. */}
+            <footer className="lyrics-credit">
+              <span>Lyrics by <a href={result.sourceHref} target="_blank" rel="noreferrer">{result.source}</a></span>
+              {result.source === "Unison" && result.submitterName && result.submitterHref ? (
+                <span>Submitted by <a href={result.submitterHref} target="_blank" rel="noreferrer">{result.submitterName}</a></span>
+              ) : null}
+            </footer>
           </div>
-          <footer className="lyrics-credit">
-            <span>Lyrics by <a href={result.sourceHref} target="_blank" rel="noreferrer">{result.source}</a></span>
-            {result.source === "Unison" && result.submitterName && result.submitterHref ? (
-              <span>Submitted by <a href={result.submitterHref} target="_blank" rel="noreferrer">{result.submitterName}</a></span>
-            ) : null}
-          </footer>
         </>
       ) : null}
     </section>
