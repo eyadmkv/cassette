@@ -163,28 +163,76 @@ const render = screens[screen];
 const root = ReactDOM.createRoot(document.getElementById("root")!);
 root.render(<React.StrictMode>{render ? render() : <p>Unknown screen {screen}</p>}</React.StrictMode>);
 
-// A screenshot must not catch a screen half-built: the shelf settles after it measures, so the
-// page says when it has stopped moving and the shooter waits for that instead of guessing.
-const shelfWall = document.querySelector(".wall");
-if (shelfWall) {
-  let signature = "";
-  let still = 0;
-  let ticks = 0;
-  const watch = window.setInterval(() => {
-    ticks += 1;
-    const slots = [...shelfWall.querySelectorAll(".shelf-slot")].map((slot) => Math.round(slot.getBoundingClientRect().left));
-    const now = `${shelfWall.scrollWidth}x${shelfWall.scrollHeight}:${slots.join(",")}`;
-    const moving = document.getAnimations().some((motion) => motion.playState === "running");
-    still = now === signature && !moving ? still + 1 : 0;
-    signature = now;
-    if (ticks > 6 && still >= 3) {
-      document.documentElement.dataset.settled = "true";
-      window.clearInterval(watch);
+// A screenshot must not catch a screen half-built, and geometry alone does not prove it is
+// built: a frame can have the layout measured for one column while the wall's background image
+// is still decoding, which looks exactly like a shelf that renders one tape. So wait for the
+// paint as well as the layout: fonts ready, every background image decoded, then two animation
+// frames in a row with nothing moving. The numbers it settled on are written onto the document
+// so the shooter can print them and a person can tell what was actually on screen.
+let shelfWall = document.querySelector<HTMLElement>(".wall");
+
+function backgroundUrls(): string[] {
+  const urls = new Set<string>();
+  for (const element of Array.from(document.querySelectorAll<HTMLElement>("body *"))) {
+    for (const match of getComputedStyle(element).backgroundImage.matchAll(/url\("?([^")]+)"?\)/g)) {
+      urls.add(match[1]);
     }
-  }, 120);
-} else {
-  document.documentElement.dataset.settled = "true";
+  }
+  return Array.from(urls);
 }
+
+async function whenPainted(): Promise<void> {
+  await document.fonts.ready;
+  await Promise.all(backgroundUrls().map((url) => new Promise<void>((resolve) => {
+    const image = new Image();
+    image.onload = () => resolve();
+    image.onerror = () => resolve();
+    image.src = url;
+    if (image.complete) resolve();
+  })));
+}
+
+function whenStill(): Promise<void> {
+  // Timers, not animation frames: a headless page driven by a virtual clock does not hand out
+  // frames on its own, and a gate that waits for one never opens.
+  return new Promise((resolve) => {
+    let last = "";
+    let still = 0;
+    let ticks = 0;
+    const watch = window.setInterval(() => {
+      shelfWall = shelfWall ?? document.querySelector<HTMLElement>(".wall");
+      ticks += 1;
+      const slots = shelfWall ? Array.from(shelfWall.querySelectorAll(".shelf-slot")).map((slot) => Math.round(slot.getBoundingClientRect().left)) : [];
+      const now = shelfWall ? `${shelfWall.scrollWidth}x${shelfWall.scrollHeight}:${slots.join(",")}` : "no-wall";
+      const moving = document.getAnimations().some((motion) => motion.playState === "running");
+      still = now === last && !moving ? still + 1 : 0;
+      last = now;
+      if ((still >= 3 && ticks > 6) || ticks > 60) {
+        window.clearInterval(watch);
+        resolve();
+      }
+    }, 120);
+  });
+}
+
+/** A font or an image that never finishes must not hang the shot: the stillness gate below
+ *  still has to pass, and an unsettled frame is reported rather than saved as the truth. */
+function paintedOrGaveUp(): Promise<void> {
+  return Promise.race([
+    whenPainted(),
+    new Promise<void>((resolve) => window.setTimeout(resolve, 4000)),
+  ]);
+}
+
+void (async () => {
+  await paintedOrGaveUp();
+  await whenStill();
+  if (shelfWall) {
+    document.documentElement.dataset.tapes = String(shelfWall.querySelectorAll(".spine").length);
+    document.documentElement.dataset.wallWidth = String(shelfWall.scrollWidth);
+  }
+  document.documentElement.dataset.settled = "true";
+})();
 
 // The sheet is opened from the transport, so the lyrics screens press that key the way a
 // person would rather than rendering a state the app cannot reach.

@@ -56,6 +56,7 @@ async function shoot(screen, size) {
   const file = path.join(OUT, `${screen}-${size.width}x${size.height}.png`);
   const window_ = `--window-size=${size.width},${size.height}`;
   let settled = false;
+  let state = "";
   let budget = 60000;
   // Virtual time is spent fast, and 20s of it was not enough: the wall painted and the shelf
   // filled only after the budget ran out, so the shot held one tape on a bare wall and the
@@ -63,10 +64,16 @@ async function shoot(screen, size) {
   for (const attempt of [60000, 120000]) {
     budget = attempt;
     const dom = await run([...BASE, `--virtual-time-budget=${budget}`, window_, "--dump-dom", url]);
-    if (dom.out.includes('data-settled="true"')) { settled = true; break; }
+    if (dom.out.includes('data-settled="true"')) {
+      settled = true;
+      const tapes = dom.out.match(/data-tapes="(\d+)"/)?.[1];
+      const wall = dom.out.match(/data-wall-width="(\d+)"/)?.[1];
+      state = tapes ? `  [${tapes} tapes, wall ${wall}px]` : "";
+      break;
+    }
   }
   const shot = await run([...BASE, `--virtual-time-budget=${budget}`, window_, `--screenshot=${file}`, url]);
-  return { file, ok: shot.code === 0, settled };
+  return { file, ok: shot.code === 0, settled, state };
 }
 
 /** Is something already answering on our port? */
@@ -113,7 +120,7 @@ async function main() {
         const shot = await shoot(screen, size);
         results.push({ screen, ...size, ...shot });
         const note = shot.settled ? "" : "  [UNSETTLED: the page never reported that it stopped moving]";
-        console.log(`${shot.ok ? "wrote" : "FAILED"} ${shot.file}${note}`);
+        console.log(`${shot.ok ? "wrote" : "FAILED"} ${shot.file}${shot.state}${note}`);
       }
     }
     const failed = results.filter((entry) => !entry.ok || !entry.settled);
