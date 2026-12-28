@@ -118,6 +118,8 @@ main:has(.shelf-page) { padding-inline: 0; }
   pointer-events: none;
 }
 .shelf-slot.is-pulled { z-index: 10; }
+/* Tapes stand a few pixels apart and stack from 8 to 12 by depth, so the focused one goes above them all. */
+.shelf-slot:has(:focus-visible) { z-index: 13 !important; }
 
 /* Release runs the pull curve backwards. */
 .spine {
@@ -142,7 +144,8 @@ main:has(.shelf-page) { padding-inline: 0; }
   border-radius: 3px 3px 2px 2px;
   background: linear-gradient(90deg, #171d22, #434b50 8%, #30373b 48%, #171c20 100%);
   filter: brightness(calc(1 - var(--far, 0) * .08)) saturate(calc(1 - var(--far, 0) * .12));
-  box-shadow: -2px 0 4px #0009, 3px 2px 6px #0008, 0 8px 12px #0009, inset 0 1px 0 #ffffff80;
+  --rest-shadow: -2px 0 4px #0009, 3px 2px 6px #0008, 0 8px 12px #0009, inset 0 1px 0 #ffffff80;
+  box-shadow: var(--rest-shadow);
   transition: transform 140ms ease-out, box-shadow 220ms cubic-bezier(.7, 0, .8, .3);
 }
 /* Clear plastic rim around the inset J-card, with a caught-light edge. */
@@ -178,9 +181,16 @@ main:has(.shelf-page) { padding-inline: 0; }
   object-fit: fill;
   box-shadow: 0 1px 4px #0005;
 }
-.spine:hover .tape-face { transform: translateY(-4px); box-shadow: 0 7px 12px #000a, inset 0 1px 0 #ffffff80; filter: none; }
+.spine:hover .tape-face { transform: translateY(-4px); --rest-shadow: 0 7px 12px #000a, inset 0 1px 0 #ffffff80; box-shadow: var(--rest-shadow); filter: none; }
 .is-pulled .spine { transform: perspective(700px) translateZ(42px) rotateX(-6deg); transition: transform 200ms cubic-bezier(.2, .7, .3, 1); }
-.is-pulled .spine .tape-face { transform: none; filter: none; box-shadow: 0 0 0 2px var(--color-accent), 0 18px 24px #000b; transition: box-shadow 200ms cubic-bezier(.2, .7, .3, 1); }
+.is-pulled .spine .tape-face { transform: none; filter: none; --rest-shadow: 0 0 0 2px var(--color-accent), 0 18px 24px #000b; box-shadow: var(--rest-shadow); transition: box-shadow 200ms cubic-bezier(.2, .7, .3, 1); }
+
+/* The face is a child with its own shadows, which would paint over a ring on the
+   button, so a tape wears the ring on its face. A pulled tape keeps its accent edge inside the ring. */
+.spine:focus-visible { outline-color: transparent !important; box-shadow: none !important; }
+.spine:focus-visible .tape-face { outline: 2px solid var(--color-surface); outline-offset: 2px; box-shadow: 0 0 0 2px var(--color-ink), var(--rest-shadow); filter: none; }
+.is-pulled .spine:focus-visible .tape-face { outline-offset: 4px; box-shadow: 0 0 0 2px var(--color-accent), 0 0 0 4px var(--color-ink), 0 18px 24px #000b; }
+.shelf-placeholder:focus-visible .tape-skeleton { box-shadow: none; }
 
 .jcard { position: sticky; bottom: 0; z-index: 3; overflow-wrap: anywhere; }
 .jcard:not(:empty) { padding: 16px 24px 20px; background: var(--color-surface); box-shadow: 0 -8px 18px #0003; }
@@ -307,7 +317,6 @@ main:has(.shelf-page) { padding-inline: 0; }
   cursor: pointer;
 }
 .alphabet-letter:hover:not(:disabled) { color: var(--color-accent-hover); }
-.alphabet-letter:focus-visible { outline: 0; }
 .alphabet-letter.is-current { border-bottom-color: var(--color-ink); color: var(--color-ink); font-weight: 800; }
 .alphabet-letter.is-held { transform: translateY(-1px); font-weight: 900; }
 .alphabet-letter.is-empty { opacity: .28; cursor: default; }
@@ -323,7 +332,6 @@ main:has(.shelf-page) { padding-inline: 0; }
 @keyframes alphabet-query-flash { 50% { background: #c8321f38; } }
 
 .shelf-placeholder { pointer-events: none; }
-.shelf-placeholder.is-focus-target:focus-visible { box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 5px var(--color-ink); }
 .tape-skeleton {
   position: absolute;
   inset: 5px;
@@ -361,7 +369,6 @@ main:has(.shelf-page) { padding-inline: 0; }
 .skeleton-reels i { width: 26%; aspect-ratio: 1; border: 2px dotted #e5e8ea66; border-radius: 50%; }
 @keyframes tape-skeleton-fade { from { opacity: 0; } to { opacity: 1; } }
 .shelf-slot.is-jump-target { outline: 3px solid var(--color-accent); outline-offset: 3px; animation: jump-outline 400ms ease-out both; }
-.shelf-slot.is-jump-target .spine:focus-visible { outline-color: transparent; }
 @keyframes jump-outline {
   0% { outline-color: var(--color-accent); }
   100% { outline-color: transparent; }

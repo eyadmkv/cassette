@@ -24,27 +24,29 @@
   border-radius: 2px 2px 5px 5px;
   background: linear-gradient(180deg, #f5f6f7, #c8cdd1 65%, #adb4ba);
   color: var(--color-ink);
-  box-shadow: 0 4px 0 #646c73, 0 6px 8px #0005, inset 0 1px 0 #ffffffb3;
+  --rest-shadow: 0 4px 0 #646c73, 0 6px 8px #0005, inset 0 1px 0 #ffffffb3;
+  box-shadow: var(--rest-shadow);
   transition: transform var(--motion-fast) ease-out, box-shadow var(--motion-fast) ease-out, filter var(--motion-fast) ease-out;
 }
 .deck .keys .key:hover:not(:disabled) { transform: translateY(-1px); filter: brightness(1.04); }
-.deck .keys .key:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 #646c73, 0 2px 4px #0005, inset 0 1px 0 #ffffff80; }
-.deck .keys .key:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+.deck .keys .key:active:not(:disabled) { transform: translateY(3px); --rest-shadow: 0 1px 0 #646c73, 0 2px 4px #0005, inset 0 1px 0 #ffffff80; box-shadow: var(--rest-shadow); }
 .deck .keys .key:disabled { opacity: 1; filter: saturate(.42) brightness(.92); cursor: default; }
 .deck .keys .key.primary {
   width: 120px;
   border-color: var(--color-accent-hover);
   background: linear-gradient(180deg, color-mix(in srgb, var(--color-accent) 82%, #fff 18%), var(--color-accent-hover) 74%, var(--color-accent));
   color: var(--on-accent, #fff);
-  box-shadow: 0 4px 0 var(--color-accent-hover), 0 6px 8px #0005, inset 0 1px 0 #ffffff66;
+  --rest-shadow: 0 4px 0 var(--color-accent-hover), 0 6px 8px #0005, inset 0 1px 0 #ffffff66;
+  box-shadow: var(--rest-shadow);
 }
 .deck .keys .key.primary:hover:not(:disabled) { filter: brightness(1.08); }
-.deck .keys .key.primary:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 var(--color-accent-hover), 0 2px 4px #0005; }
+.deck .keys .key.primary:active:not(:disabled) { transform: translateY(3px); --rest-shadow: 0 1px 0 var(--color-accent-hover), 0 2px 4px #0005; box-shadow: var(--rest-shadow); }
 .deck .keys .key.primary:disabled { filter: saturate(.58) brightness(.9); }
 .deck .keys .key[aria-pressed="true"]:not(.primary) {
   background: linear-gradient(180deg, #535b62, #252a2f 80%);
   color: #fff;
-  box-shadow: 0 4px 0 #1b1e22, 0 6px 8px #0005, inset 0 1px 0 #ffffff35;
+  --rest-shadow: 0 4px 0 #1b1e22, 0 6px 8px #0005, inset 0 1px 0 #ffffff35;
+  box-shadow: var(--rest-shadow);
 }
 
 /* A small tape spine settles onto the deck's tinted wooden ledge. */

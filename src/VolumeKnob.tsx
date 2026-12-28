@@ -172,6 +172,8 @@ export function VolumeKnob({
         x2={point(angle, 12)[0]}
         y2={point(angle, 12)[1]}
       />
+      <rect className="knob-focus-inner" x="-1.25" y="-1.25" width={SIZE + 2.5} height={SIZE - 2.5} rx="3" />
+      <rect className="knob-focus-outer" x="-3.75" y="-3.75" width={SIZE + 7.5} height={SIZE + 2.5} rx="5" />
       {reading && (
         <g className="knob-readout-group">
           <rect x={CENTER - 10} y={CENTER - 6} width="20" height="12" rx="2" />
