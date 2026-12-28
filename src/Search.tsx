@@ -5,6 +5,8 @@ import type { Album, Artist, Playlist } from "./lib/spotify/types";
 import type { Track } from "./lib/playback";
 import type { Route } from "./App";
 import { formatRelease, formatTime, plural } from "./lib/format";
+import { isConnectionProblem } from "./lib/connection-notice";
+import { ConnectionNotice } from "./ConnectionNotice";
 import {
   createPageRequestGate,
   isStale,
@@ -128,6 +130,8 @@ export function Search({
   const [loading, setLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
+  // A lapsed token is not "something went wrong": the screen has one thing to offer.
+  const [connectionFailed, setConnectionFailed] = useState(false);
   const [done, setDone] = useState<Record<SearchKind, boolean>>(noDone);
   const requestId = useRef(0);
   // Mirrors the rendered results so a page that arrives later can be merged
@@ -178,6 +182,7 @@ export function Search({
     setLoading(true);
 
     setError("");
+    setConnectionFailed(false);
     const run = async () => {
       try {
         if (filter === "all") {
@@ -225,6 +230,7 @@ export function Search({
       } catch (cause) {
         if (id !== requestId.current || controller.signal.aborted) return;
         setError(cause instanceof Error ? cause.message : "Search did not work.");
+        setConnectionFailed(isConnectionProblem(cause));
         commitResults(emptyResults());
 
       } finally {
@@ -284,6 +290,7 @@ export function Search({
     } catch (cause) {
       if (isStale(id, requestId.current) || controller.signal.aborted) return;
       setError(cause instanceof Error ? cause.message : "Search did not work.");
+        setConnectionFailed(isConnectionProblem(cause));
     } finally {
       pageRequests.current.release(requestKey);
       if (!isStale(id, requestId.current)) setLoadingMore(false);
@@ -471,7 +478,10 @@ export function Search({
         </div>
 
         <div className="s-label">
-          {error && (
+          {error && connectionFailed && (
+            <ConnectionNotice message={error} onOpenSettings={() => onOpen({ name: "settings" })} />
+          )}
+          {error && !connectionFailed && (
             <p className="s-note" role="alert">
               {error}
             </p>
