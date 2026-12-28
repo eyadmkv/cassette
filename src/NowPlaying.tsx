@@ -12,10 +12,14 @@ import { shouldOfferPlayHere, type PlaybackEngine, type PlaybackSnapshot, type T
 
 /** The deck. It reads its own palette from the cover on the label. */
 export function NowPlaying({
-  track, playing, position, duration, snapshot, engine, draft, setDraft, run, toggle,
+  pulled, track, playing, pausable, position, duration, snapshot, engine, draft, setDraft, run, toggle,
 }: {
+  /** A shelf tape on show that the engine has not taken. */
+  pulled: boolean;
   track: Track | null;
   playing: boolean;
+  /** Whether the play key offers Pause. Differs from `playing` under a pulled tape. */
+  pausable: boolean;
   position: number;
 
   duration: number;
@@ -64,7 +68,11 @@ export function NowPlaying({
 
 
         <p className="sr-only" role="status" aria-live="polite">
-          {track ? `Now playing ${track.title} by ${track.artist}` : "Nothing is playing."}
+          {!track
+            ? "Nothing is playing."
+            : pulled
+              ? `${track.title} by ${track.artist} is off the shelf. Not playing.`
+              : `Now playing ${track.title} by ${track.artist}`}
         </p>
 
         {shouldOfferPlayHere(snapshot.activeDevice) && (
@@ -77,7 +85,7 @@ export function NowPlaying({
         )}
 
         <div className="timeline">
-          <span className="counter">{formatTime(position)}</span>
+          {duration > 0 && <span className="counter">{formatTime(position)}</span>}
           <input
 
             type="range"
@@ -85,9 +93,9 @@ export function NowPlaying({
             max={Math.max(duration, 1)}
             step={1000}
             value={Math.min(position, Math.max(duration, 1))}
-            disabled={!track || !ready}
+            disabled={!track || !ready || !duration}
             aria-label="Seek"
-            aria-valuetext={`${formatTime(position)} of ${formatTime(duration)}`}
+            aria-valuetext={duration ? `${formatTime(position)} of ${formatTime(duration)}` : undefined}
             style={{ "--fill": `${duration ? (position / duration) * 100 : 0}%` } as React.CSSProperties}
             onChange={(event) => setDraft(Number(event.target.value))}
             onPointerUp={() => {
@@ -104,7 +112,7 @@ export function NowPlaying({
               setDraft(null);
             }}
           />
-          <span className="counter">{formatTime(duration)}</span>
+          {duration > 0 && <span className="counter">{formatTime(duration)}</span>}
         </div>
 
         <div className="keys">
@@ -128,11 +136,11 @@ export function NowPlaying({
           </button>
           <button
             className="key primary"
-            aria-label={playing ? "Pause playback" : "Play playback"}
+            aria-label={pausable ? "Pause playback" : "Play playback"}
             disabled={!ready}
             onClick={toggle}
           >
-            {playing ? "Pause" : "Play"}
+            {pausable ? "Pause" : "Play"}
           </button>
           <button
             className="key"
@@ -177,7 +185,7 @@ export function NowPlaying({
           <div className="ledge-plank wood" />
         </div>
         <LyricsPanel
-          track={track}
+          track={pulled ? null : track}
           positionMs={position}
           onSeek={(positionMs) => void run(engine?.seek(positionMs))}
         />

@@ -5,11 +5,12 @@ import { Search } from "./Search";
 import { Settings } from "./Settings";
 import { Setup } from "./Setup";
 import { createSession } from "./lib/session";
+import { deckView, isTaken, toggleDeck, type ShelfPreview } from "./lib/deck-view";
 import { NowPlaying } from "./NowPlaying";
 import { isTauri, openExternal } from "./lib/native";
 import { createUpdater, tauriBackend, type UpdateState } from "./lib/update";
 import type { AuthState } from "./lib/session";
-import type { PlaybackSnapshot, Track } from "./lib/playback";
+import type { PlaybackSnapshot } from "./lib/playback";
 import type { ShelfItem } from "./Shelf";
 import { emptySnapshot } from "./lib/playback";
 import { readShelfSettings, writeShelfSettings, type ShelfSettings } from "./lib/shelf-settings";
@@ -48,7 +49,7 @@ export default function App() {
   const session = useMemo(() => createSession(), []);
   const [auth, setAuth] = useState<AuthState>({ phase: "unconfigured", clientId: "" });
   const [snapshot, setSnapshot] = useState<PlaybackSnapshot>(emptySnapshot);
-  const [shelfPreview, setShelfPreview] = useState<{ track: Track; previousId: string | null } | null>(null);
+  const [shelfPreview, setShelfPreview] = useState<ShelfPreview | null>(null);
   const [route, setRoute] = useState<Route>({ name: "now" });
   const [history, setHistory] = useState<Route[]>([]);
   const [notice, setNotice] = useState<string>("");
@@ -169,24 +170,23 @@ export default function App() {
     });
   }, []);
 
-  const playing = snapshot.playing;
   const track = snapshot.track;
+  const taken = shelfPreview !== null && isTaken(shelfPreview, snapshot);
   useEffect(() => {
     if (!shelfPreview) return;
-    if (track && track.id !== shelfPreview.previousId) {
+    if (taken) {
       setShelfPreview(null);
       return;
     }
     const timer = window.setTimeout(() => setShelfPreview(null), 12000);
     return () => window.clearTimeout(timer);
-  }, [shelfPreview, track]);
-  const duration = snapshot.durationMs || track?.durationMs || 0;
-  const position = draft ?? snapshot.positionMs;
+  }, [shelfPreview, taken, track]);
+  const deck = useMemo(() => deckView(shelfPreview, snapshot, draft), [shelfPreview, snapshot, draft]);
 
   const toggle = useCallback(() => {
     if (!engine) return;
-    void run(playing ? engine.pause() : engine.play());
-  }, [engine, playing, run]);
+    void run(toggleDeck(engine, deck));
+  }, [engine, deck, run]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -322,10 +322,7 @@ export default function App() {
     screen = (
       <NowPlaying
 
-        track={shelfPreview?.track ?? track}
-        playing={shelfPreview ? true : playing}
-        position={shelfPreview ? 0 : position}
-        duration={shelfPreview?.track.durationMs ?? duration}
+        {...deck}
         snapshot={snapshot}
         engine={engine}
         draft={draft}
