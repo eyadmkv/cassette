@@ -30,6 +30,8 @@ async function shoot(screen, size) {
     "--disable-gpu",
     "--no-sandbox",
     "--hide-scrollbars",
+    // Let the lyrics land, the panel bring itself into view and the animations settle.
+    "--virtual-time-budget=4000",
     `--window-size=${size.width},${size.height}`,
     `--screenshot=${file}`,
     url,
