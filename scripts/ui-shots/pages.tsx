@@ -223,7 +223,14 @@ const artistCatalog = {
     genres: ["idm"],
     popularity: 70,
   }),
-  artistAlbums: () => Promise.resolve({ items: crateAlbums.filter((album) => album.artists === "Aphex Twin"), next: null }),
+  artistAlbums: () => Promise.resolve({
+    items: [
+      ...crateAlbums.filter((album) => album.artists === "Aphex Twin"),
+      // An Arabic title, because the shelf and the tray must place an RTL title by its own edge.
+      { id: "crate-ar", uri: "spotify:album:crate-ar", name: "أغاني الصباح", artists: "Aphex Twin", totalTracks: 9, image: coverFor(11) },
+    ],
+    next: null,
+  }),
 } as unknown as Catalog;
 
 /** A catalog that answers one album page: the record and its tracks, nothing else. */
