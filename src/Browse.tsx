@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Catalog } from "./lib/spotify/catalog";
 import type { Album, Artist, Playlist } from "./lib/spotify/types";
 import type { Track } from "./lib/playback";
@@ -661,12 +661,12 @@ function AlbumView({
   }, [id, playingSide?.label]);
 
   if (album.state === "loading" || tracks.state === "loading") {
-    return <section className="page"><p role="status">Loading the album…</p></section>;
+    return <Stranded canGoBack={canGoBack} onBack={onBack}><p role="status">Loading the album…</p></Stranded>;
   }
-  if (album.state === "error") return <section className="page"><p role="alert">{album.message}</p></section>;
-  if (tracks.state === "error") return <section className="page"><PageError loaded={tracks} /></section>;
+  if (album.state === "error") return <Stranded canGoBack={canGoBack} onBack={onBack}><p role="alert">{album.message}</p></Stranded>;
+  if (tracks.state === "error") return <Stranded canGoBack={canGoBack} onBack={onBack}><PageError loaded={tracks} /></Stranded>;
   const data = album.data;
-  if (!data) return <section className="page"><p>That album is not available.</p></section>;
+  if (!data) return <Stranded canGoBack={canGoBack} onBack={onBack}><p>That album is not available.</p></Stranded>;
 
   const trackListIncomplete = tracks.data.next !== null;
   const indexingSides = trackListIncomplete && !tracks.message;
@@ -760,13 +760,13 @@ function ArtistView({ id, catalog, currentUri, canGoBack, onBack, onOpen, onPlay
   const artist = useLoad(`artist:${id}`, (signal) => catalog.artist(id, signal));
   const albums = usePagedLoad(`artist-albums:${id}`, (offset, signal) => catalog.artistAlbums(id, offset, signal));
   if (artist.state === "loading" || albums.state === "loading") {
-    return <section className="page"><p role="status">Loading the artist…</p></section>;
+    return <Stranded canGoBack={canGoBack} onBack={onBack}><p role="status">Loading the artist…</p></Stranded>;
   }
-  if (artist.state === "error") return <section className="page"><p role="alert">{artist.message}</p></section>;
-  if (albums.state === "error") return <section className="page"><PageError loaded={albums} /></section>;
+  if (artist.state === "error") return <Stranded canGoBack={canGoBack} onBack={onBack}><p role="alert">{artist.message}</p></Stranded>;
+  if (albums.state === "error") return <Stranded canGoBack={canGoBack} onBack={onBack}><PageError loaded={albums} /></Stranded>;
 
   const data = artist.data;
-  if (!data) return <section className="page"><p>That artist is not available.</p></section>;
+  if (!data) return <Stranded canGoBack={canGoBack} onBack={onBack}><p>That artist is not available.</p></Stranded>;
   return (
     <section className="page detail">
       <Header canGoBack={canGoBack} onBack={onBack} />
@@ -818,12 +818,12 @@ function PlaylistView({ id, catalog, currentUri, canGoBack, onBack, onPlayTracks
 
   );
   if (playlist.state === "loading" || tracks.state === "loading") {
-    return <section className="page"><p role="status">Loading the playlist…</p></section>;
+    return <Stranded canGoBack={canGoBack} onBack={onBack}><p role="status">Loading the playlist…</p></Stranded>;
   }
-  if (playlist.state === "error") return <section className="page"><p role="alert">{playlist.message}</p></section>;
-  if (tracks.state === "error") return <section className="page"><PageError loaded={tracks} /></section>;
+  if (playlist.state === "error") return <Stranded canGoBack={canGoBack} onBack={onBack}><p role="alert">{playlist.message}</p></Stranded>;
+  if (tracks.state === "error") return <Stranded canGoBack={canGoBack} onBack={onBack}><PageError loaded={tracks} /></Stranded>;
   const data = playlist.data;
-  if (!data) return <section className="page"><p>That playlist is not available.</p></section>;
+  if (!data) return <Stranded canGoBack={canGoBack} onBack={onBack}><p>That playlist is not available.</p></Stranded>;
   const shuffle = () => {
     const uris = tracks.data.items.map((track) => track.id);
     for (let i = uris.length - 1; i > 0; i -= 1) {
@@ -868,6 +868,15 @@ function PlaylistView({ id, catalog, currentUri, canGoBack, onBack, onPlayTracks
         </div>
 
       </div>
+    </section>
+  );
+}
+
+function Stranded({ canGoBack, onBack, children }: { canGoBack: boolean; onBack: () => void; children: ReactNode }) {
+  return (
+    <section className="page">
+      <Header canGoBack={canGoBack} onBack={onBack} />
+      {children}
     </section>
   );
 }
