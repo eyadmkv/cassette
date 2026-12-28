@@ -13,7 +13,7 @@ No small items remain open at the checked commit.
 ## Medium
 
 - [ ] Choose which source the lyrics come from
-- [ ] Artists as a crate behind the A to Z rail, with their records inside. **Partly implemented:** `src/lib/crate.ts` can group saved albums and build an A-to-Z index, and saved albums retain artist IDs. The Artists tab still shows a paged grid of followed artists; no crate UI uses that data. Digit- and symbol-leading names remain unfiled after Z, with no `#` entry yet.
+- [ ] Artists as a crate behind the A to Z rail, with their records inside. **Partly implemented:** `src/lib/crate.ts` can group saved albums and build an A-to-Z index, and saved albums retain artist IDs. The Artists tab still shows a paged grid of followed artists; no crate UI uses that data. The rail now has a `#` bucket in front of A for names that open with a digit or a symbol.
 - [ ] A way back out of an album or artist page. **Partly implemented:** Back works after normal in-app navigation and appears in loading/error/unavailable states, but a detail route restored on launch has no history entry, so its Back button is disabled.
 - [ ] Media keys and keyboard shortcuts. **Partly implemented:** Space toggles playback and Ctrl+Left/Right selects the previous/next track. The app publishes system media metadata and playback state, but does not register media-key action handlers.
 - [ ] A tray player

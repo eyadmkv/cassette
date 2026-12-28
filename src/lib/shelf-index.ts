@@ -1,4 +1,5 @@
-export const SHELF_LETTERS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"] as const;
+/** The rail: a hash bucket for titles that start with a digit or a symbol, then A–Z. */
+export const SHELF_LETTERS = ["#", ..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"] as const;
 export const SHELF_QUERY_IDLE_MS = 1200;
 export const SHELF_HOLD_DELAY_MS = 400;
 export const SHELF_HOLD_REPEAT_MS = 120;
@@ -19,6 +20,11 @@ export function normalizeShelfLetters(value: string): string {
 }
 
 export function firstShelfLetter(value: string): ShelfLetter | undefined {
+  // A title that opens with a digit or a symbol belongs to the hash bucket rather than being
+  // dropped or pushed at whichever letter happens to follow it once the symbol is stripped.
+  const opening = Array.from(value.trimStart())[0];
+  if (!opening) return undefined;
+  if (!/\p{L}/u.test(opening)) return "#";
   const first = normalizeShelfLetters(value)[0];
   if (!first) return undefined;
   return SHELF_LETTERS.includes(first as ShelfLetter) ? (first as ShelfLetter) : undefined;
@@ -57,11 +63,25 @@ export function nextShelfLetter(
   return current;
 }
 
-/** The query is constrained to letters; a missing prefix never falls through. */
+/** A query that opens with a digit or a symbol searches the hash bucket by the raw prefix. */
+function hashPrefix(query: string): string | null {
+  const trimmed = query.trimStart();
+  if (!trimmed) return null;
+  const opening = Array.from(trimmed)[0];
+  return /\p{L}/u.test(opening) ? null : trimmed;
+}
+
+/** The query is constrained to letters and the hash bucket; a missing prefix never falls through. */
 export function findShelfPrefix<T extends { name: string }>(
   items: readonly T[],
   query: string,
 ): number {
+  const hash = hashPrefix(query);
+  if (hash !== null) {
+    if (hash === "#") return items.findIndex((item) => firstShelfLetter(item.name) === "#");
+    const needle = hash.toLowerCase();
+    return items.findIndex((item) => item.name.trimStart().toLowerCase().startsWith(needle));
+  }
   const prefix = normalizeShelfLetters(query);
   if (!prefix) return -1;
   return items.findIndex((item) => normalizeShelfLetters(item.name).startsWith(prefix));

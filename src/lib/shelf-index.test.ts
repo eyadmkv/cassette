@@ -13,8 +13,8 @@ import {
 } from "./shelf-index";
 
 describe("shelf letter index", () => {
-  it("keeps all A–Z controls in order", () => {
-    expect(SHELF_LETTERS.join("")).toBe("ABCDEFGHIJKLMNOPQRSTUVWXYZ");
+  it("keeps the hash bucket and all A–Z controls in order", () => {
+    expect(SHELF_LETTERS.join("")).toBe("#ABCDEFGHIJKLMNOPQRSTUVWXYZ");
   });
 
   it("counts normalized title initials and keeps the first collection position", () => {
@@ -27,11 +27,13 @@ describe("shelf letter index", () => {
     ];
     const firstPage = appendLetterIndex({}, albums.slice(0, 2), 0);
     const complete = appendLetterIndex(firstPage, albums.slice(2), 2);
-    expect(complete.A).toEqual({ count: 3, firstIndex: 0 });
+    expect(complete["#"]).toEqual({ count: 2, firstIndex: 0 });
+    expect(complete.A).toEqual({ count: 2, firstIndex: 1 });
     expect(complete.B).toEqual({ count: 1, firstIndex: 2 });
     expect(complete.C).toBeUndefined();
-    expect(firstShelfLetter("… 4 Études")).toBe("E");
-    expect(firstShelfLetter("123")).toBeUndefined();
+    // A title that opens with a digit or a symbol is filed in the hash bucket, not dropped.
+    expect(firstShelfLetter("… 4 Études")).toBe("#");
+    expect(firstShelfLetter("123")).toBe("#");
   });
 
   it("distinguishes an empty letter from one not yet scanned", () => {
