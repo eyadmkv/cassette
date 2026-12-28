@@ -87,6 +87,11 @@ const namesOf = (value: unknown): string =>
     .filter((name): name is string => Boolean(name))
     .join(", ");
 
+const firstNameOf = (value: unknown): string | undefined => {
+  const first = arr(value)[0];
+  return isRecord(first) ? text(first.name) : undefined;
+};
+
 const spotifyContentUrl = (value: unknown): string | undefined => {
   const candidate = text(value);
   if (!candidate || candidate !== candidate.trim()) return undefined;
@@ -117,6 +122,7 @@ export function toTrack(raw: unknown, fallbackAlbum?: unknown): Track | null {
     id,
     title,
     artist: namesOf(raw.artists) || "Unknown artist",
+    primaryArtist: firstNameOf(raw.artists),
     album: isRecord(album) ? (text(album.name) ?? "") : "",
     albumId: isRecord(album) && text(album.uri) ? text(album.uri) : undefined,
     discNumber: Number.isInteger(discNumber) && (discNumber ?? 0) >= 1 ? discNumber : undefined,

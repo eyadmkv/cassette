@@ -3,6 +3,8 @@ export type Track = {
   id: string;
   title: string;
   artist: string;
+  /** The first name in Spotify's artist list; `artist` joins them all with commas. */
+  primaryArtist?: string;
   album: string;
   albumId?: string;
   /** The source album's disc number, when supplied. */

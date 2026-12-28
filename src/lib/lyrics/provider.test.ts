@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
-import { LYRICS_PROVIDER_ORDER, parseLyrics } from "./provider";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fetchLyricsProvider } from "../native";
+import { fetchLyrics, LYRICS_PROVIDER_ORDER, LYRICS_WALK_BUDGET_MS, parseLyrics } from "./provider";
+
+vi.mock("../native", () => ({ fetchLyricsProvider: vi.fn() }));
 
 const result = (format: string, lyrics: string) => ({
   source: "test",
@@ -56,5 +59,71 @@ describe("lyrics fallback contract", () => {
     ])));
     expect(lines[0].startMs).toBe(800);
     expect(lines[0].words.map((word) => word.text)).toEqual(["hello", "world"]);
+  });
+});
+
+const track = { id: "spotify:track:1", title: "Creep", artist: "Radiohead", album: "", durationMs: 238000 };
+const answer = (title: string, artist: string, format = "lrc") => ({
+  ...result(format, format === "lrc" ? "[00:01.00]words" : "words"),
+  title,
+  artist,
+});
+
+describe("lyrics matching", () => {
+  beforeEach(() => vi.mocked(fetchLyricsProvider).mockReset().mockResolvedValue(null));
+
+  it.each([
+    ["Creep", "Creep - 2011 Remaster", true],
+    ["Creep", "Creep (feat. Someone) - Live at Reading", true],
+    ["Creep", "Creep [1993]", true],
+    ["6 ft Under", "6 ft Deep", false],
+    ["Song", "Song - Live and Let Die", false],
+    ["Song", "Song (Mono No Aware)", false],
+    ["Song", "Song feat. Someone - Remix", false],
+    ["?", "!", false],
+  ])("compares %s with %s", async (title, found, matches) => {
+    vi.mocked(fetchLyricsProvider).mockResolvedValueOnce(answer(found, "Radiohead"));
+    expect((await fetchLyrics({ ...track, title })) !== null).toBe(matches);
+  });
+
+  it.each([
+    ["Tyler, The Creator", true],
+    ["Tyler, The Creator, Frank Ocean", true],
+    ["Tyler", false],
+  ])("keeps a comma inside the first artist's name: %s", async (found, matches) => {
+    vi.mocked(fetchLyricsProvider).mockResolvedValueOnce(answer("Creep", found));
+    const wanted = { ...track, artist: "Tyler, The Creator, Frank Ocean", primaryArtist: "Tyler, The Creator" };
+    expect((await fetchLyrics(wanted)) !== null).toBe(matches);
+  });
+});
+
+describe("lyrics walk budget", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    vi.mocked(fetchLyricsProvider).mockReset();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const slow = <T>(value: T, ms: number) => new Promise<T>((resolve) => setTimeout(() => resolve(value), ms));
+
+  it("stops at the budget, in the middle of a provider, and starts no other", async () => {
+    vi.mocked(fetchLyricsProvider).mockImplementation(() => slow(null, 4000));
+    const done = vi.fn();
+    void fetchLyrics(track).then(done);
+    await vi.advanceTimersByTimeAsync(LYRICS_WALK_BUDGET_MS - 1);
+    expect(done).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(done).toHaveBeenCalledWith(null);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(fetchLyricsProvider).toHaveBeenCalledTimes(4);
+  });
+
+  it("reports a miss when the budget runs out with only plain lyrics held", async () => {
+    vi.mocked(fetchLyricsProvider)
+      .mockImplementation(() => slow(null, 4000))
+      .mockImplementationOnce(() => slow(answer("Creep", "Radiohead", "plain"), 1000));
+    const found = fetchLyrics(track);
+    await vi.advanceTimersByTimeAsync(LYRICS_WALK_BUDGET_MS);
+    await expect(found).resolves.toBeNull();
   });
 });

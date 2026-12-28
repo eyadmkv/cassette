@@ -127,6 +127,7 @@ const trackOf = (state: SdkState | null): Track | null => {
     id: current.uri,
     title: current.name,
     artist: (current.artists ?? []).map((a) => a.name).filter(Boolean).join(", ") || "Unknown artist",
+    primaryArtist: current.artists?.[0]?.name,
     album: current.album?.name ?? "",
     albumId: current.album?.uri,
     artworkUrl: artwork,

@@ -22,7 +22,9 @@ const normalize = (value: string): string => value
   .toLocaleLowerCase()
   .replace(/[^\p{L}\p{N}]+/gu, " ")
   .trim()
-  .replace(/\s+/g, " ");
+  .replace(/\s+/g, " ")
+  // "?" and "!!!" are real names, so they must not all reduce to nothing.
+  || value.trim().toLocaleLowerCase();
 
 const parseTime = (value: string | null | undefined): number | undefined => {
   if (!value) return undefined;
@@ -175,35 +177,101 @@ export function parseLyrics(result: LyricsProviderResult): LyricLine[] {
   return toLines(result.lyrics.split(/\r?\n/).map((text) => ({ text, startMs: 0, endMs: 0, words: [] })));
 }
 
+// These rules mirror strip_title and artist_matches in src-tauri/src/lyrics.rs.
 function stripFeatureSegment(value: string): string {
-  return value.split(/\s+(?:feat\.?|ft\.?|featuring)\s+/i, 1)[0].trim();
+  return value.split(/\s+(?:feat\.|feat\s|ft\.|ft\s|featuring\s)/i, 1)[0].trim();
+}
+
+const isYear = (word: string): boolean => /^(?:19|20)\d{2}$/.test(word);
+const isFeatureCredit = (value: string): boolean => /^\s*(?:feat\.|feat |ft\.|ft |featuring )/i.test(value);
+
+function isVersionSuffix(value: string): boolean {
+  const words = normalize(value).split(" ");
+  if (isYear(words[0])) words.shift();
+  if (words[0] === "digital" || words[0] === "digitally") words.shift();
+  const tail = (rest: string[]) => rest.length === 0
+    || (rest.length === 1 && (isYear(rest[0]) || rest[0] === "version" || rest[0] === "mix"));
+  const [first, second] = words;
+  if (first === "remaster" || first === "remastered") return true;
+  if (first === "live" && ["at", "from", "in"].includes(second)) return true;
+  if (["live", "mono", "stereo", "edit"].includes(first)) return tail(words.slice(1));
+  if (first === "radio" && second === "edit") return tail(words.slice(2));
+  return words.length === 2 && (first === "single" || first === "album") && second === "version";
 }
 
 function coreTitle(value: string): string {
-  let title = stripFeatureSegment(value).trim();
-  title = title.replace(/\s*\((?:19|20)\d{2}\)\s*$/, "");
-  title = title.replace(/\s*\((?:remaster(?:ed)?|live|radio edit|mono|stereo|edit)(?:\s+[^)]*)?\)\s*$/i, "");
-  title = title.replace(/\s+-\s+(?:remaster(?:ed)?|live|radio edit|mono|stereo|edit|single version|album version)(?:\s+\d{4})?\s*$/i, "");
+  let title = value.trim()
+    .replace(/(?<=.)(?:\((?:feat\.|feat |ft\.|ft |featuring )[^)]*\)|\[(?:feat\.|feat |ft\.|ft |featuring )[^\]]*\])/i, "")
+    .trim()
+    .replace(/ {2}/g, " ");
+  for (;;) {
+    const bracket = title.match(/(?:\(([^(]*)\)|\[([^[]*)\])$/);
+    const dash = bracket ? -1 : title.lastIndexOf(" - ");
+    const inside = bracket ? (bracket[1] ?? bracket[2]).trim() : title.slice(dash + 3);
+    const start = bracket?.index ?? dash;
+    const removable = start > 0
+      && (isVersionSuffix(inside) || isFeatureCredit(inside) || (Boolean(bracket) && isYear(inside)));
+    if (!removable) break;
+    title = title.slice(0, start).trimEnd();
+  }
+  const credit = title.search(/ (?:feat\.|featuring) /i);
+  if (credit >= 0 && !/\(|\[| - /.test(title.slice(credit))) title = title.slice(0, credit);
   return normalize(title);
 }
 
-function firstArtist(value: string): string {
-  return normalize(stripFeatureSegment(value).split(",", 1)[0]);
+function artistMatches(found: string, track: Track): boolean {
+  const credits = stripFeatureSegment(found);
+  const primary = track.primaryArtist?.trim();
+  if (!primary) {
+    const first = (value: string) => normalize(stripFeatureSegment(value).split(",", 1)[0]);
+    return first(found) === first(track.artist);
+  }
+  const lower = credits.toLocaleLowerCase();
+  const lead = primary.toLocaleLowerCase();
+  return normalize(credits) === normalize(primary)
+    || normalize(credits) === normalize(track.artist)
+    || (lower.startsWith(lead) && lower.slice(lead.length).trimStart().startsWith(","));
 }
 
 function matchesTrack(result: LyricsProviderResult, track: Track): boolean {
   if (!result.title || !result.artist) return false;
-  if (coreTitle(result.title) !== coreTitle(track.title) || firstArtist(result.artist) !== firstArtist(track.artist)) return false;
+  if (coreTitle(result.title) !== coreTitle(track.title) || !artistMatches(result.artist, track)) return false;
   if (track.isrc && result.isrc && track.isrc.toUpperCase() !== result.isrc.toUpperCase()) return false;
   return true;
 }
 
+/** The longest the whole walk may take, however many providers are slow. */
+export const LYRICS_WALK_BUDGET_MS = 15_000;
+
+const OUT_OF_TIME = Symbol("out of time");
+
+/**
+ * The native side cancels a request at its own per-provider timeout. This only
+ * stops the walk waiting once the budget for all of them is spent.
+ */
+async function within<T>(work: Promise<T>, ms: number): Promise<T | typeof OUT_OF_TIME> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expiry = new Promise<typeof OUT_OF_TIME>((resolve) => {
+    timer = setTimeout(() => resolve(OUT_OF_TIME), ms);
+  });
+  try {
+    return await Promise.race([work, expiry]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function fetchLyrics(track: Track, signal?: AbortSignal): Promise<LyricsResult | null> {
   let plainFallback: LyricsResult | null = null;
+  const deadline = performance.now() + LYRICS_WALK_BUDGET_MS;
   for (const provider of LYRICS_PROVIDER_ORDER) {
     if (signal?.aborted) return plainFallback;
+    const remaining = deadline - performance.now();
+    // A spent budget is a miss, even with plain lyrics held from an earlier provider.
+    if (remaining <= 0) return null;
     try {
-      const result = await fetchLyricsProvider(provider, track);
+      const result = await within(fetchLyricsProvider(provider, track), remaining);
+      if (result === OUT_OF_TIME) return null;
       if (!result || !matchesTrack(result, track)) continue;
       const lines = parseLyrics(result);
       if (!lines.length) continue;
