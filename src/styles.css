@@ -78,9 +78,17 @@ nav button[aria-current] { background: var(--color-ink); color: #fff; }
 .label-text { text-align: left; animation: label-in var(--motion-standard) ease-out; }
 /* Nothing on the label is clipped: the title is set smaller instead. */
 .label-text strong, .label-text span { display: block; overflow-wrap: anywhere; }
+/* With a lyric line on the label the artist keeps one line, so the album and the lyric both fit
+   on a label that cannot grow. */
+.label-text:has(.label-line) > span:not(.label-line) {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
 .label-text { display: flex; flex-direction: column; height: 100%; }
 .label-text:not(:has(em)) { justify-content: center; }
-.label-text em { margin-top: auto; padding-top: 4px; border-top: 1px solid var(--color-border); font-size: 12px; line-height: 15px; font-style: normal; color: var(--color-text-secondary); overflow-wrap: anywhere; }
+.label-text em { margin-top: auto; padding-top: 4px; border-top: 1px solid var(--color-border); font-size: 12px; line-height: 15px; font-style: normal; color: var(--color-text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .label-text strong { line-height: 1.15; font-weight: 800; font-stretch: 110%; color: var(--color-ink); }
 .label-text span { margin-top: 4px; font-size: 15px; line-height: 18px; font-weight: 500; color: var(--color-text-secondary); }
 /* The line being sung, written on the label under the artist where a note would go: one line,

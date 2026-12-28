@@ -147,10 +147,10 @@ export function Cassette({
                 <span>{by}</span>
                 {!leaving && sungLine ? <span className="label-line" dir="auto">{sungLine}</span> : null}
                 {!leaving && !sungLine && plainLyrics ? <span className="label-line is-plain">words only</span> : null}
-                {/* The album line gives way to the sung line: the label is a fixed height, and the
-                    line being sung is the one thing on it that cannot be the thing that gets
-                    clipped. */}
-                {!sungLine && !plainLyrics && side?.album && side.album !== name && <em>{side.album}</em>}
+                {/* The album stays on the label: it is what the tape is, while the sung line is
+                    only what is happening now. Both fit because the album holds the bottom line
+                    and the sung line takes the one above it. */}
+                {side?.album && side.album !== name && <em>{side.album}</em>}
               </div>
             );
           })}
