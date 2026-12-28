@@ -86,7 +86,15 @@ async function shoot(screen, size) {
       settled = true;
       const tapes = dom.out.match(/data-tapes="(\d+)"/)?.[1];
       const wall = dom.out.match(/data-wall-width="(\d+)"/)?.[1];
+      const sheetTop = dom.out.match(/data-sheet-top="(-?\d+)"/)?.[1];
+      const sheetBottom = dom.out.match(/data-sheet-bottom="(-?\d+)"/)?.[1];
+      const sheetHeight = dom.out.match(/data-sheet-height="(\d+)"/)?.[1];
+      const deckHeight = dom.out.match(/data-deck-height="(\d+)"/)?.[1];
+      const viewportHeight = dom.out.match(/data-viewport-height="(\d+)"/)?.[1];
       state = tapes ? `  [${tapes} tapes, wall ${wall}px]` : "";
+      if (sheetTop) {
+        state += `  [deck ${deckHeight}px, sheet ${sheetTop}..${sheetBottom} (${sheetHeight}px), viewport ${viewportHeight}px]`;
+      }
       numbers = tapes ? { tapes: Number(tapes), wall: Number(wall) } : null;
       break;
     }

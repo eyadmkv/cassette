@@ -299,6 +299,17 @@ void (async () => {
     document.documentElement.dataset.tapes = String(shelfWall.querySelectorAll(".spine").length);
     document.documentElement.dataset.wallWidth = String(shelfWall.scrollWidth);
   }
+  // Where the lyric sheet actually lands, so "below the fold" is a number and not an opinion.
+  const sheet = document.querySelector<HTMLElement>(".lyrics-panel");
+  if (sheet) {
+    const rect = sheet.getBoundingClientRect();
+    const deck = document.querySelector<HTMLElement>(".deck")?.getBoundingClientRect();
+    document.documentElement.dataset.sheetTop = String(Math.round(rect.top));
+    document.documentElement.dataset.sheetBottom = String(Math.round(rect.bottom));
+    document.documentElement.dataset.sheetHeight = String(Math.round(rect.height));
+    document.documentElement.dataset.deckHeight = String(deck ? Math.round(deck.height) : 0);
+    document.documentElement.dataset.viewportHeight = String(window.innerHeight);
+  }
   document.documentElement.dataset.settled = "true";
 })();
 
