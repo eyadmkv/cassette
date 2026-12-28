@@ -1,0 +1,75 @@
+/**
+ * A session that is already connected and already playing, so the app screen can show the deck
+ * in its playing state. Only the session is replaced: the App, the deck, the label, the lyrics
+ * panel and every stylesheet are the real ones.
+ */
+import { emptySnapshot, type PlaybackEngine, type PlaybackSnapshot, type Track } from "../../src/lib/playback";
+import type { AuthState } from "../../src/lib/session";
+import type { Catalog } from "../../src/lib/spotify/catalog";
+
+const ARTWORK = "./fixtures/cover-2.jpg";
+
+const track: Track = {
+  id: "spotify:track:probe",
+  title: "Kicking around on a piece of ground in your hometown",
+  artist: "Probe artist with a name long enough to reach the edge of the label",
+  album: "Probe album",
+  albumId: "spotify:album:probe",
+  artworkUrl: ARTWORK,
+  durationMs: 240_000,
+};
+
+const snapshot: PlaybackSnapshot = {
+  ...emptySnapshot,
+  connection: "ready",
+  playing: true,
+  track,
+  positionMs: 9_000,
+  positionAnchor: { positionMs: 9_000, atMs: Date.now(), speed: 1 },
+  durationMs: 240_000,
+  volume: 0.7,
+};
+
+const noop = async () => undefined;
+
+const engine: PlaybackEngine = {
+  start: noop,
+  stop: noop,
+  getSnapshot: async () => snapshot,
+  subscribe: (listener) => {
+    listener(snapshot);
+    return () => undefined;
+  },
+  play: noop,
+  playHere: noop,
+  pause: noop,
+  next: noop,
+  previous: noop,
+  seek: noop,
+  setVolume: noop,
+  playTracks: noop,
+  playContext: noop,
+  enqueue: noop,
+  setShuffle: noop,
+  setRepeat: noop,
+};
+
+const auth: AuthState = { phase: "ready", clientId: "0123456789abcdef0123456789abcdef", engine: "sdk" };
+
+export function createSession() {
+  return {
+    subscribe(listener: (state: AuthState) => void) {
+      listener(auth);
+      return () => undefined;
+    },
+    state: () => auth,
+    getPlaybackEngine: () => engine,
+    getCatalog: (): Catalog | null => null,
+    start: noop,
+    connect: noop,
+    cancel: noop,
+    disconnect: noop,
+    reset: noop,
+    saveClientId: async () => true,
+  };
+}

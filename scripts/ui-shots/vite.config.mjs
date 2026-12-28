@@ -16,6 +16,8 @@ export default defineConfig({
     // Every importer of the Tauri bridge, whichever relative path it uses.
     alias: [
       { find: /^\.\.\/native$/, replacement: path.resolve(import.meta.dirname, "stub-native.ts") },
+      // The app screen needs a session that is already playing; nothing else about it is replaced.
+      { find: /^\.\/lib\/session$/, replacement: path.resolve(import.meta.dirname, "stub-session.ts") },
       { find: /^\.\.\/\.\.\/src\/lib\/native$/, replacement: path.resolve(import.meta.dirname, "stub-native.ts") },
     ],
   },
