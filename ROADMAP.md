@@ -31,6 +31,10 @@
 - [ ] Controls on the Windows taskbar thumbnail
 - [ ] Uses less memory while minimised
 
+### App
+
+- [ ] An update check at the top right that says when a newer version exists and offers to download it
+
 ### Your own music
 
 - [ ] A folder you choose in settings
