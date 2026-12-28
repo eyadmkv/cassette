@@ -6,7 +6,7 @@ import { useSavedAlbumIndex } from "./lib/saved-album-index";
 import type { Route } from "./App";
 import { Shelf, type ShelfItem } from "./Shelf";
 import { Crate } from "./Crate";
-import { buildCrate } from "./lib/crate";
+import { buildCrate, type CrateOrder } from "./lib/crate";
 import { crateRun } from "./lib/crate-layout";
 import { TopTape } from "./TopTape";
 import { SpineArt } from "./SpineArt";
@@ -578,6 +578,7 @@ function AlbumShelf({
  */
 function ArtistCrate({ catalog, onOpen }: { catalog: Catalog; onOpen: (route: Route) => void }) {
   const loaded = usePagedLoad("library:artist-crate", (offset, signal) => catalog.savedAlbums(offset, signal));
+  const [order, setOrder] = useState<CrateOrder>("artist");
   // The crate keeps its box, its caption block and its band in all four states, so the page
   // never jumps between them; only what stands inside the box changes.
   if (loaded.state === "error") {
@@ -586,10 +587,21 @@ function ArtistCrate({ catalog, onOpen }: { catalog: Catalog; onOpen: (route: Ro
   if (loaded.state === "loading") {
     return <Crate crate={{ items: [], letters: {}, unfiled: 0 }} loading />;
   }
-  const crate = buildCrate(loaded.data.items);
+  const crate = buildCrate(loaded.data.items, order);
   const run = crateRun(crate);
   return (
     <>
+      {/* Two orders, because the data supports two. Nothing records a last-played time, so
+          "recently played" would be a control over data that does not exist. */}
+      <div className="crate-toolbar">
+        <label className="crate-sort">
+          <span className="sr-only">Sort artists</span>
+          <select value={order} onChange={(event) => setOrder(event.target.value as CrateOrder)}>
+            <option value="artist">Artist (A-Z, # last)</option>
+            <option value="records">Most records</option>
+          </select>
+        </label>
+      </div>
       <Crate
         crate={crate}
         onPull={(album, index) => {

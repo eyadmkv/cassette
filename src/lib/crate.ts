@@ -86,7 +86,10 @@ export function crateArtist(album: Album): string {
 /** After Z, so records the rail cannot reach sit at the end and never split a letter. */
 const UNFILED_RANK = "ZZZ";
 
-export function buildCrate(albums: readonly Album[]): Crate {
+/** The two orders the data supports. There is no "recently played": nothing records it. */
+export type CrateOrder = "artist" | "records";
+
+export function buildCrate(albums: readonly Album[], order: CrateOrder = "artist"): Crate {
   const groups = new Map<string, { artist: string; artistId?: string; albums: Album[]; credited: boolean }>();
   for (const album of albums) {
     const artist = crateArtist(album);
@@ -103,8 +106,14 @@ export function buildCrate(albums: readonly Album[]): Crate {
     return { key, group, letter, rank: letter ?? UNFILED_RANK, name: sortKey(group.artist) };
   });
   // The letter first, then the name. Sorting by name alone would let an Arabic name
-  // filed under A fall between two B names and open a second A divider.
-  filing.sort((a, b) => a.rank.localeCompare(b.rank) || a.name.localeCompare(b.name));
+  // filed under A fall between two B names and open a second A divider. Most records is a
+  // different filing entirely: the count decides, the name breaks a tie, and there are no
+  // letters, because the run is no longer in letter order.
+  if (order === "records") {
+    filing.sort((a, b) => b.group.albums.length - a.group.albums.length || a.name.localeCompare(b.name));
+  } else {
+    filing.sort((a, b) => a.rank.localeCompare(b.rank) || a.name.localeCompare(b.name));
+  }
 
   const items: CrateItem[] = [];
   const letters: LetterIndex = {};
@@ -124,7 +133,8 @@ export function buildCrate(albums: readonly Album[]): Crate {
   };
 
   for (const entry of filing) {
-    const { letter, group } = entry;
+    const { group } = entry;
+    const letter = order === "records" ? undefined : entry.letter;
     if (!letter) {
       // After every lettered record, and never under a letter it does not start with.
       unfiled += group.albums.length;

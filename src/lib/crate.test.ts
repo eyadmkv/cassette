@@ -168,3 +168,29 @@ describe("the album mapper", () => {
     expect(mapped?.artistIds).toBeUndefined();
   });
 });
+
+describe("crate order", () => {
+  it("files by letter and name by default", () => {
+    const crate = buildCrate([album("1", "Record one", "Beta"), album("2", "Record two", "Alpha")]);
+    const artists = crate.items.filter((item) => item.kind === "artist").map((item) => item.artist);
+    expect(artists).toEqual(["Alpha", "Beta"]);
+  });
+
+  it("files by record count when asked, with the name breaking a tie", () => {
+    const crate = buildCrate(
+      [
+        album("1", "A one", "Alpha"),
+        album("2", "B one", "Beta"),
+        album("3", "A two", "Alpha"),
+        album("4", "C one", "Cee"),
+      ],
+      "records",
+    );
+    const artists = crate.items.filter((item) => item.kind === "artist").map((item) => item.artist);
+    // Alpha holds two records, so it leads; Beta and Cee tie at one each and go by name.
+    expect(artists).toEqual(["Alpha", "Beta", "Cee"]);
+    // No letters: the run is no longer in letter order, so a divider would lie.
+    expect(crate.items.some((item) => item.kind === "letter")).toBe(false);
+    expect(Object.keys(crate.letters)).toHaveLength(0);
+  });
+});
