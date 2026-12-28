@@ -667,17 +667,15 @@ fn strip_lrc_timestamps(lyrics: &str) -> String {
                 let Some((timestamp, rest)) = after_open.split_once(']') else {
                     break;
                 };
-                let valid = timestamp
-                    .split_once(':')
-                    .is_some_and(|(minutes, seconds)| {
-                        !minutes.is_empty()
-                            && minutes.bytes().all(|byte| byte.is_ascii_digit())
-                            && seconds
-                                .split_once('.')
-                                .map_or(seconds, |(whole, _)| whole)
-                                .bytes()
-                                .all(|byte| byte.is_ascii_digit())
-                    });
+                let valid = timestamp.split_once(':').is_some_and(|(minutes, seconds)| {
+                    !minutes.is_empty()
+                        && minutes.bytes().all(|byte| byte.is_ascii_digit())
+                        && seconds
+                            .split_once('.')
+                            .map_or(seconds, |(whole, _)| whole)
+                            .bytes()
+                            .all(|byte| byte.is_ascii_digit())
+                });
                 if !valid {
                     break;
                 }
@@ -693,8 +691,8 @@ fn strip_lrc_timestamps(lyrics: &str) -> String {
 fn lrclib_lyrics(q: &TrackQuery<'_>, hit: &Value) -> Option<(&'static str, String)> {
     let synced = text(hit, &["syncedLyrics"]);
     let plain = text(hit, &["plainLyrics"]);
-    let duration_delta = number(hit, &["duration"])
-        .map(|duration| (duration - q.duration_seconds).abs());
+    let duration_delta =
+        number(hit, &["duration"]).map(|duration| (duration - q.duration_seconds).abs());
     if let Some(synced) = synced {
         if duration_delta.is_some_and(|delta| delta > SYNCED_DURATION_TOLERANCE_SECONDS) {
             let lyrics = plain
@@ -730,9 +728,8 @@ async fn lrclib(client: &Client, q: &TrackQuery<'_>) -> Result<Option<Value>, St
         return Ok(None);
     };
 
-    let (format, lyrics) = lrclib_lyrics(q, hit).ok_or_else(|| {
-        "LRCLIB returned lyrics without usable text".to_string()
-    })?;
+    let (format, lyrics) = lrclib_lyrics(q, hit)
+        .ok_or_else(|| "LRCLIB returned lyrics without usable text".to_string())?;
     Ok(Some(result(
         "LRCLIB",
         "https://lrclib.net/",
@@ -988,5 +985,4 @@ mod tests {
             "First line\nSecond line"
         );
     }
-
 }
