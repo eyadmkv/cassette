@@ -9,6 +9,7 @@ import { Crate } from "./Crate";
 import { buildCrate } from "./lib/crate";
 import { crateRun } from "./lib/crate-layout";
 import { TopTape } from "./TopTape";
+import { SpineArt } from "./SpineArt";
 
 /** The four sections of the library, in the order the tabs are read. */
 export type LibraryTab = "Playlists" | "Albums" | "Artists" | "Liked";
@@ -968,17 +969,21 @@ function ArtistView({ id, catalog, canGoBack, onBack, onOpen, onPlayContext, onU
       <p className="tray-label">Records</p>
       <div className="artist-tray">
         {isEmpty(albums.data) ? <p className="muted">Nothing filed under this artist yet.</p> : null}
+        {/* The artist's records are the same tapes as the Library's shelf, not a third pattern:
+            one language for a record wherever the app shows one. */}
         {records.map((album) => (
-          <button
-            key={album.id}
-            type="button"
-            className="tray-record"
-            onClick={() => onOpen({ name: "album", id: album.id })}
-          >
-            {album.image ? <img src={album.image} alt="" draggable={false} /> : <span className="tray-record-art is-empty" />}
-            <span className="tray-title" dir="auto">{album.name}</span>
-            <span className="tray-year">{formatRelease(album.releaseDate, album.releasePrecision) ?? ""}</span>
-          </button>
+          <div className="tray-tape" key={album.id}>
+            <button
+              type="button"
+              className="spine"
+              aria-label={`${album.name} by ${album.artists}`}
+              onClick={() => onOpen({ name: "album", id: album.id })}
+            >
+              <span className="tape-face">
+                <SpineArt url={album.image} title={album.name} artist={album.artists} />
+              </span>
+            </button>
+          </div>
         ))}
       </div>
       {albums.data.next ? (
