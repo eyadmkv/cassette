@@ -250,6 +250,16 @@ function expectation(screen, size, shot) {
       return `the tape is ${n.topTapeHeight}px of a ${n.innerHeight}px window`;
     }
   }
+  if (screen === "app") {
+    // The playing state is the whole point of this screen: a record on the tape and the line
+    // being sung printed under the artist. A blank tape or a label with no line is the fault.
+    if (!n || !n.labelLine) return "the tape's label carries no sung line";
+  }
+  if (screen === "app") {
+    // The playing state is the whole point of this screen: a record on the tape and the line
+    // being sung printed under the artist. A blank tape or a label with no line is the fault.
+    if (!n || !n.labelLine) return "the tape's label carries no sung line";
+  }
   if (screen.startsWith("lyrics")) {
     const fault = foldFault(shot);
     if (fault) return fault;

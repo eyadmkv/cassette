@@ -537,6 +537,8 @@ type Shot = Record<string, number | boolean | null>;
     documentScrollHeight: document.documentElement.scrollHeight,
     documentScrollTop: Math.round(window.scrollY),
     tapes: shelfWall ? shelfWall.querySelectorAll(".spine").length : null,
+    // The line being sung, printed on the tape's label under the artist.
+    labelLine: document.querySelectorAll(".label-line").length,
     wallWidth: shelfWall ? shelfWall.scrollWidth : null,
     wallClientWidth: shelfWall ? shelfWall.clientWidth : null,
     wallScrollHeight: shelfWall ? shelfWall.scrollHeight : null,

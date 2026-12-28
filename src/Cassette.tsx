@@ -147,9 +147,10 @@ export function Cassette({
                 <span>{by}</span>
                 {!leaving && sungLine ? <span className="label-line" dir="auto">{sungLine}</span> : null}
                 {!leaving && !sungLine && plainLyrics ? <span className="label-line is-plain">words only</span> : null}
-                {/* The album line gives way to the marker: the label is a fixed height, and a
-                    marker that got clipped would be the same empty slot in a different coat. */}
-                {side?.album && side.album !== name && (sungLine || !plainLyrics) && <em>{side.album}</em>}
+                {/* The album line gives way to the sung line: the label is a fixed height, and the
+                    line being sung is the one thing on it that cannot be the thing that gets
+                    clipped. */}
+                {!sungLine && !plainLyrics && side?.album && side.album !== name && <em>{side.album}</em>}
               </div>
             );
           })}
