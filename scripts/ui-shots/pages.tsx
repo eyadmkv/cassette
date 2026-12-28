@@ -10,6 +10,7 @@ import { Shelf, type ShelfItem } from "../../src/Shelf";
 import { emptySnapshot, type Track } from "../../src/lib/playback";
 import { setLyricsMode } from "./stub-native";
 import { Browse } from "../../src/Browse";
+import { Search } from "../../src/Search";
 import { TopTape } from "../../src/TopTape";
 import { Crate } from "../../src/Crate";
 import { buildCrate } from "../../src/lib/crate";
@@ -68,12 +69,46 @@ const PALE_COVER = "./fixtures/cover-pale.jpg";
 const coverFor = (index: number, pale = false) =>
   pale ? PALE_COVER : COVERS[index % COVERS.length];
 
-const albums: ShelfItem[] = Array.from({ length: 40 }, (_, index) => ({
+/**
+ * The library these screens are shot with. The names are invented, and they are invented to read
+ * like a real library rather than like a test: a stress-test string in a screenshot looks like a
+ * bug to anyone who does not know it is deliberate. One record is Arabic, because his own library
+ * is full of them and the shelf and the tray have to place an RTL title by its own edge.
+ */
+const LIBRARY: ReadonlyArray<{ artist: string; albums: readonly string[] }> = [
+  { artist: "Marina Fell", albums: ["Low Tide", "Harbour Lights", "مواسم"] },
+  { artist: "The Quiet Hours", albums: ["Nightbus"] },
+  { artist: "Cedar & Ash", albums: ["Long Way", "Ledger"] },
+  { artist: "نور الشام", albums: ["ضوء خفيف"] },
+  { artist: "Ivo Petrov", albums: ["Winter Palace", "Glass Ferry"] },
+  { artist: "Sable Court", albums: ["Small Hours", "Paper Rooms"] },
+  { artist: "Hana Sato", albums: ["Blue Hour", "Low Ceiling"] },
+  { artist: "The Lantern Club", albums: ["After the Fair", "Slow Parade"] },
+  { artist: "Elias Rook", albums: ["Fieldwork", "The Orchard"] },
+  { artist: "Mira Vance", albums: ["Glasshouse", "Northlight"] },
+  { artist: "Rua Sound", albums: ["Terrace", "Nightshift"] },
+  { artist: "Cormac Doyle", albums: ["Long Room"] },
+  { artist: "Ada Winters", albums: ["Kite", "Rooftops"] },
+  { artist: "Little Fires", albums: ["Harvest"] },
+  { artist: "Sons of the Vale", albums: ["Nightjar"] },
+  { artist: "Ola Brandt", albums: ["Lamplight"] },
+  { artist: "Kestrel", albums: ["Hollow Pines", "Paper Sky"] },
+  { artist: "Tomas Reiner", albums: ["Field Notes"] },
+  { artist: "June Alvar", albums: ["Daylight"] },
+  { artist: "The Ferrymen", albums: ["Saltmarsh"] },
+  { artist: "Pale Harbour", albums: ["Salt"] },
+  { artist: "Neve Okafor", albums: ["Half Light"] },
+];
+
+/** Every record in the library, in the order a shelf files them. */
+const libraryRecords = LIBRARY.flatMap(({ artist, albums: records }) => records.map((name) => ({ artist, name })));
+
+const albums: ShelfItem[] = libraryRecords.map((record, index) => ({
   id: `album-${index}`,
-  name: `Album ${String(index).padStart(2, "0")}`,
-  by: "Artist",
-  trackCount: 1 + ((index * 7) % 25),
-  image: coverFor(index, index % 8 === 7),
+  name: record.name,
+  by: record.artist,
+  trackCount: 8 + ((index * 5) % 6),
+  image: coverFor(index, index % 9 === 7),
 }));
 
 function Shell({ children }: { children: React.ReactNode }) {
@@ -181,28 +216,23 @@ function detail(answer: "pending" | "failed" | "missing", route: { name: "album"
 }
 
 /** Twelve liked songs, so the top-down tape has a list under it and a count on its label. */
-const likedSongs: Track[] = Array.from({ length: 12 }, (_, index) => ({
+const likedSongs: Track[] = libraryRecords.slice(0, 12).map((record, index) => ({
   ...track,
   id: `spotify:track:liked-${index}`,
-  title: `Liked song ${index + 1}`,
-  artist: "Artist",
-  album: "Liked songs",
-  albumId: "spotify:album:liked",
+  title: `${record.name} (single)`,
+  artist: record.artist,
+  album: record.name,
+  albumId: `spotify:album:liked-${index}`,
   artworkUrl: coverFor(index + 3, index % 5 === 3),
 }));
 
-/** Artists with their records, for the crate: real photographs, several records each. */
-const ARTISTS = [
-  "Autechre", "Aphex Twin", "Boards of Canada", "Burial", "Caribou", "Four Tet",
-  "Jon Hopkins", "Kelly Lee Owens", "Massive Attack", "Nils Frahm", "Portishead",
-  "Rival Consoles", "Sampha", "Thom Yorke", "Tycho", "Warpaint", "Zomby", "50 Cent",
-];
-
-const crateAlbums: Album[] = ARTISTS.flatMap((artist, artistIndex) =>
-  Array.from({ length: 1 + (artistIndex % 3) }, (_, record) => ({
+/** The same library as records, for the crate and the artist page: real photographs, several
+ *  records each, filed by artist. */
+const crateAlbums: Album[] = LIBRARY.flatMap(({ artist, albums: records }, artistIndex) =>
+  records.map((name, record) => ({
     id: `crate-${artistIndex}-${record}`,
     uri: `spotify:album:crate-${artistIndex}-${record}`,
-    name: `${artist} record ${record + 1}`,
+    name,
     artists: artist,
     totalTracks: 8 + record,
     image: coverFor(artistIndex * 2 + record),
@@ -220,17 +250,15 @@ const artistCatalog = {
   artist: () => Promise.resolve({
     id: "artist-0",
     uri: "spotify:artist:artist-0",
-    name: "Aphex Twin",
+    name: "Marina Fell",
     image: coverFor(0),
-    genres: ["idm"],
-    popularity: 70,
+    genres: ["ambient"],
+    popularity: 52,
   }),
+  // Her three records include the Arabic one, because the tray must place an RTL title by its
+  // own edge rather than by the shelf's.
   artistAlbums: () => Promise.resolve({
-    items: [
-      ...crateAlbums.filter((album) => album.artists === "Aphex Twin"),
-      // An Arabic title, because the shelf and the tray must place an RTL title by its own edge.
-      { id: "crate-ar", uri: "spotify:album:crate-ar", name: "أغاني الصباح", artists: "Aphex Twin", totalTracks: 9, image: coverFor(11) },
-    ],
+    items: crateAlbums.filter((album) => album.artists === "Marina Fell"),
     next: null,
   }),
 } as unknown as Catalog;
@@ -239,32 +267,69 @@ const artistCatalog = {
 const albumFixture: Album = {
   id: "album-0",
   uri: "spotify:album:album-0",
-  name: "Selected Ambient Works 85-92",
-  artists: "Aphex Twin",
+  name: "Low Tide",
+  artists: "Marina Fell",
   albumType: "album",
-  releaseDate: "1992-11-09",
+  releaseDate: "2021-03-12",
   releasePrecision: "day",
-  totalTracks: 13,
-  image: coverFor(0),
+  totalTracks: 12,
+  image: coverFor(1),
   artistIds: ["artist-0"],
 };
 
-const albumFixtureTracks: Track[] = Array.from({ length: 13 }, (_, index) => ({
+/** Two discs, six tracks each, so the album page prints both sides and numbers the tracks A1, B1. */
+const LOW_TIDE = [
+  "Tidewater", "Salt Air", "The Long Pier", "Nobody on the Beach", "Grey Water", "Kettle",
+  "Sand in the Car", "Winter Rates", "The Arcade Closed", "Home Before Dark", "Last Ferry", "Low Tide",
+];
+
+const albumFixtureTracks: Track[] = LOW_TIDE.map((title, index) => ({
   ...track,
   id: `spotify:track:album-0-${index}`,
-  title: `Album track ${index + 1} with a title long enough to reach the edge`,
+  title,
   artist: albumFixture.artists,
   album: albumFixture.name,
   albumId: albumFixture.id,
   artworkUrl: albumFixture.image,
-  durationMs: 300_000 + index * 7_000,
-  discNumber: index < 7 ? 1 : 2,
-  trackNumber: (index % 7) + 1,
+  durationMs: 214_000 + index * 9_000,
+  discNumber: index < 6 ? 1 : 2,
+  trackNumber: (index % 6) + 1,
 }));
 
 const albumCatalog = {
   album: () => Promise.resolve(albumFixture),
   albumTracks: () => Promise.resolve({ items: albumFixtureTracks, next: null }),
+} as unknown as Catalog;
+
+/**
+ * A catalog that answers one search. The query is typed into the real search box by the shooter,
+ * so the still shows the page a person gets, not a page handed its results as a prop.
+ */
+const searchAlbum = { ...albumFixture, id: "search-album-0" };
+const searchCatalog = {
+  searchTracks: () => Promise.resolve({
+    items: [
+      { ...track, id: "spotify:track:s1", title: "Low Tide", artist: "Marina Fell", album: "Low Tide", albumId: searchAlbum.id, artworkUrl: albumFixture.image, durationMs: 214_000 },
+      { ...track, id: "spotify:track:s2", title: "Tidewater", artist: "Marina Fell", album: "Low Tide", albumId: searchAlbum.id, artworkUrl: albumFixture.image, durationMs: 216_000 },
+      { ...track, id: "spotify:track:s3", title: "Salt Air", artist: "Marina Fell", album: "Low Tide", albumId: searchAlbum.id, artworkUrl: albumFixture.image, durationMs: 223_000 },
+      { ...track, id: "spotify:track:s4", title: "Low Tide (Reprise)", artist: "The Ferrymen", album: "Saltmarsh", albumId: "search-album-1", artworkUrl: coverFor(30), durationMs: 189_000 },
+    ],
+    next: null,
+  }),
+  searchAlbums: () => Promise.resolve({
+    items: [searchAlbum, { ...searchAlbum, id: "search-album-1", name: "Saltmarsh", artists: "The Ferrymen", image: coverFor(30) }],
+    next: null,
+  }),
+  searchArtists: () => Promise.resolve({
+    items: [{ id: "artist-0", uri: "spotify:artist:artist-0", name: "Marina Fell", image: coverFor(0), genres: ["ambient"], popularity: 52 }],
+    next: null,
+  }),
+  // The page asks all four kinds at once when the filter is All: a kind left unanswered is a
+  // thrown promise, and a search page that failed to answer would be shot as an error.
+  searchPlaylists: () => Promise.resolve({
+    items: [{ id: "playlist-0", name: "Low tide, late night", trackCount: 24, image: coverFor(4) }],
+    next: null,
+  }),
 } as unknown as Catalog;
 
 const screens: Record<string, () => React.ReactNode> = {
@@ -304,6 +369,24 @@ const screens: Record<string, () => React.ReactNode> = {
   ),
   // The Artists tab of the real Library page, with the real crate in it.
   "library-artists": () => (
+    <Shell>
+      <Browse
+        route={{ name: "library" }}
+        catalog={crateCatalog}
+        canGoBack={false}
+        onBack={() => undefined}
+        onOpen={() => undefined}
+        onPlayTracks={() => undefined}
+        onPlayContext={() => undefined}
+        onQueue={() => undefined}
+        shelfSettings={DEFAULT_SHELF_SETTINGS}
+        initialTab="Artists"
+      />
+    </Shell>
+  ),
+  // The same Artists tab filed by record count, reached the way a person reaches it: the shooter
+  // presses the sort control and picks the second option.
+  "library-artists-count": () => (
     <Shell>
       <Browse
         route={{ name: "library" }}
@@ -440,6 +523,18 @@ const screens: Record<string, () => React.ReactNode> = {
     setLyricsMode("error");
     return deck();
   },
+  // The search page with nothing typed yet: the shooter types the query, because the still has to
+  // show what a person gets, not what a prop says.
+  "launch-search": () => (
+    <Shell>
+      <Search
+        catalog={searchCatalog}
+        onPlayTracks={() => undefined}
+        onPlayContext={() => undefined}
+        onOpen={() => undefined}
+      />
+    </Shell>
+  ),
   app: () => <App />,
   "now-playing-plain": () => deck(undefined, true),
   "album-loading": () => detail("pending", { name: "album", id: "probe" }),
@@ -468,6 +563,16 @@ const screens: Record<string, () => React.ReactNode> = {
     </Shell>
   ),
 };
+
+// The launch-page set: the same screens, shot for a picture rather than for a gate, and named
+// apart so a crop for the page cannot change the framing of the screen that is checked. The deck
+// pair differs only in the record that is playing, which is chosen by `?track=` and read by the
+// session stub: same frame, same crop, only the cover and the shell it colours.
+screens["launch-shelf"] = screens.library;
+screens["launch-crate"] = screens["library-artists"];
+screens["launch-album"] = screens["album-page"];
+screens["launch-deck-a"] = screens.app;
+screens["launch-deck-b"] = screens.app;
 
 const screen = new URLSearchParams(location.search).get("screen") ?? "now-playing";
 const render = screens[screen];
@@ -591,6 +696,39 @@ type Shot = Record<string, number | boolean | null>;
     creditTop: box(credit)?.top ?? null,
     scrollerBottom: box(scroller)?.bottom ?? null,
     creditInsideScroller: scroller && credit ? scroller.contains(credit) : null,
+    // The sort control and the rail, so a still can be judged on the filing it claims.
+    crateSortLabel: document.querySelector(".crate-sort-label")?.textContent ?? null,
+    crateRailWidth: document.querySelector(".crate-rail") ? Math.round(document.querySelector(".crate-rail")!.getBoundingClientRect().width) : null,
+    crateRailOff: document.querySelector(".crate-rail")?.classList.contains("is-off") ?? null,
+    crateFrontName: document.querySelector(".crate-caption strong")?.textContent ?? null,
+    crateFrontRecords: (() => {
+      const count = document.querySelector(".crate-caption span")?.textContent ?? "";
+      const read = Number.parseInt(count, 10);
+      return Number.isNaN(read) ? null : read;
+    })(),
+    crateDividers: document.querySelectorAll(".crate-slot.is-divider").length,
+    // Where the lowest shelf plank in frame ends, so a shot can be cut on the plank instead of
+    // through the middle of the tapes standing on it.
+    plankBottom: (() => {
+      const bottoms = Array.from(document.querySelectorAll<HTMLElement>(".rack-plank"))
+        .map((plank) => Math.round(plank.getBoundingClientRect().bottom))
+        .filter((bottom) => bottom > 0 && bottom <= window.innerHeight);
+      return bottoms.length ? Math.max(...bottoms) : null;
+    })(),
+    // The cassette itself, so the two shell frames are cut to the same box.
+    cassetteLeft: box(document.querySelector(".cassette"))?.left ?? null,
+    cassetteTop: box(document.querySelector(".cassette"))?.top ?? null,
+    cassetteWidth: (() => { const rect = box(document.querySelector(".cassette")); return rect ? rect.right - rect.left : null; })(),
+    cassetteHeight: box(document.querySelector(".cassette"))?.height ?? null,
+    albumSides: document.querySelectorAll(".record-side").length,
+    searchQuery: (document.querySelector(".s-input") as HTMLInputElement | null)?.value ?? null,
+    searchResults: document.querySelectorAll(".s-row, .s-result").length,
+    // The last row of the answer, so the still can end under a whole row instead of slicing the
+    // next section's heading in half.
+    searchSectionBottom: (() => {
+      const section = document.querySelector<HTMLElement>(".s-section");
+      return section ? Math.round(section.getBoundingClientRect().bottom) : null;
+    })(),
   };
 };
 

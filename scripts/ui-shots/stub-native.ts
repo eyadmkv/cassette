@@ -33,16 +33,37 @@ export function setLyricsMode(mode: "synced" | "plain" | "none" | "error") {
   lyricsMode = mode;
 }
 
-const SYNCED = [
-  "[00:00.00]I woke up in a house that was not mine",
-  "[00:04.00]Counting all the doors along the hallway",
-  "[00:08.00]Every window open to the rain",
-  "[00:12.00]And nobody here to tell me it is fine",
-  "[00:16.00]So I keep the engine running in the drive",
-  "[00:20.00]Listening to the radio go quiet",
-  "[00:24.00]There is a version of me that never left",
-  "[00:28.00]Standing in the kitchen with the lights on",
-].join("\n");
+import { SHOT_LYRICS, shotTrack } from "./shot-tracks";
+
+const PROBE_LINES = [
+  "I woke up in a house that was not mine",
+  "Counting all the doors along the hallway",
+  "Every window open to the rain",
+  "And nobody here to tell me it is fine",
+  "So I keep the engine running in the drive",
+  "Listening to the radio go quiet",
+  "There is a version of me that never left",
+  "Standing in the kitchen with the lights on",
+];
+
+/** The sheet the record that is playing would have: the probe's, or the shot track's own. */
+const SYNCED = (() => {
+  const wanted = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("track");
+  const lines = (wanted && SHOT_LYRICS[wanted]) || PROBE_LINES;
+  return lines.map((line, index) => `[00:${String(index * 4).padStart(2, "0")}.00]${line}`).join("\n");
+})();
+
+/**
+ * The metadata the provider claims. It has to be the record that is actually playing: the app
+ * throws away a sheet whose title, artist and length do not match the track, and a shot whose
+ * lyrics were discarded prints a label with no sung line on it.
+ */
+const metadata = (() => {
+  const shot = shotTrack();
+  return shot
+    ? { title: shot.title, artist: shot.artist, durationSeconds: Math.round(shot.durationMs / 1000) }
+    : { title: "Kicking around on a piece of ground in your hometown", artist: "Probe artist with a name long enough to reach the edge of the label", durationSeconds: 240 };
+})();
 
 export async function fetchLyricsProvider(): Promise<LyricsProviderResult | null> {
   if (lyricsMode === "error") throw new Error("provider unreachable");
@@ -54,9 +75,7 @@ export async function fetchLyricsProvider(): Promise<LyricsProviderResult | null
       sourceHref: "https://lrclib.net/",
       format: "plain",
       lyrics: SYNCED.replace(/^\[[^\]]+\]/gm, ""),
-      title: "Kicking around on a piece of ground in your hometown",
-      artist: "Probe artist with a name long enough to reach the edge of the label",
-      durationSeconds: 240,
+      ...metadata,
       isrc: null,
     };
   }
@@ -65,9 +84,7 @@ export async function fetchLyricsProvider(): Promise<LyricsProviderResult | null
     sourceHref: "https://lrclib.net/",
     format: "lrc",
     lyrics: SYNCED,
-    title: "Kicking around on a piece of ground in your hometown",
-    artist: "Probe artist with a name long enough to reach the edge of the label",
-    durationSeconds: 240,
+    ...metadata,
     isrc: null,
   };
 }

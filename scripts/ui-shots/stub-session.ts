@@ -6,9 +6,12 @@
 import { emptySnapshot, type PlaybackEngine, type PlaybackSnapshot, type Track } from "../../src/lib/playback";
 import type { AuthState } from "../../src/lib/session";
 import type { Catalog } from "../../src/lib/spotify/catalog";
+import { shotTrack } from "./shot-tracks";
 
 const ARTWORK = "./fixtures/cover-2.jpg";
 
+// The probe track stays the default: its long title is what the label has to survive, and the
+// app screen is gated on that label still carrying its sung line.
 const track: Track = {
   id: "spotify:track:probe",
   title: "Kicking around on a piece of ground in your hometown",
@@ -19,14 +22,17 @@ const track: Track = {
   durationMs: 240_000,
 };
 
+// The record a shot asked for, when it asked for one; otherwise the probe track.
+const playing: Track = shotTrack() ?? track;
+
 const snapshot: PlaybackSnapshot = {
   ...emptySnapshot,
   connection: "ready",
   playing: true,
-  track,
+  track: playing,
   positionMs: 9_000,
   positionAnchor: { positionMs: 9_000, atMs: Date.now(), speed: 1 },
-  durationMs: 240_000,
+  durationMs: playing.durationMs,
   volume: 0.7,
 };
 
