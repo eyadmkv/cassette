@@ -445,19 +445,25 @@ export default function App() {
   return (
 
     <div className="shell">
+      {/* Two groups, so the bar reads as brand-and-tabs on the left and status on the right
+          however many spans are added later. space-between across four siblings spread them
+          evenly instead, which is what put dead air between the tabs. */}
       <header>
-        <span className="brand">cassette</span>
-        <nav aria-label="Main">
-          {NAV.map((item) => (
-            <button
-              key={item.label}
-              aria-current={route.name === item.route.name ? "page" : undefined}
-              onClick={() => go(item.route)}
-            >
-              {item.label}
-            </button>
-          ))}
-        </nav>
+        <div className="header-left">
+          <span className="brand">cassette</span>
+          <nav aria-label="Main">
+            {NAV.map((item) => (
+              <button
+                key={item.label}
+                aria-current={route.name === item.route.name ? "page" : undefined}
+                onClick={() => go(item.route)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </nav>
+        </div>
+        <div className="header-right">
         <p role="status">{status}</p>
         <span className="header-version">
           {update.phase === "available" && update.version ? (
@@ -468,6 +474,7 @@ export default function App() {
             `v${__APP_VERSION__}`
           )}
         </span>
+        </div>
       </header>
 
 

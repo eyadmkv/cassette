@@ -44,6 +44,10 @@ button { font: inherit; cursor: pointer; }
 .shell:has(.deck) > main { min-height: 0; }
 .shell { display: flex; flex-direction: column; min-height: 100vh; background: repeating-linear-gradient(#ffffff14 0 1px, transparent 1px 3px), linear-gradient(105deg, #bfc3c7, #d8dbdd 42%, #bcc0c4); }
 header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px 24px; padding: 20px 32px; font-size: 13px; color: var(--color-text-secondary); }
+/* Brand and tabs travel together; status and version travel together; the slack lives between
+   the two groups, not between every child. */
+.header-left { display: flex; align-items: baseline; gap: 24px; min-width: 0; }
+.header-right { display: flex; align-items: baseline; gap: 16px; }
 .brand { font-size: 22px; font-weight: 800; font-stretch: 125%; color: var(--color-ink); }
 .header-version { display: inline-flex; align-items: baseline; gap: 8px; font-size: 12px; letter-spacing: .02em; color: var(--color-text-secondary); }
 
