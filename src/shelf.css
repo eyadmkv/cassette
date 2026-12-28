@@ -9,12 +9,14 @@
 .shell:has(.shelf) .shelf-page > h1 { margin-bottom: 8px; }
 /* The cabinet hangs from the tabs and runs down to the dock's end; rows stack from its top, so
    a short collection sits at the top of a full cabinet instead of floating in the middle of it. */
-.shelf { position: relative; flex: 1 1 auto; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+/* The cabinet hangs from the top of the frame and takes the height its rows need: a shelf with
+   one row is a short shelf, not a wall with a row somewhere on it. */
+.shelf { position: relative; flex: 0 1 auto; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
 
 .wall {
   position: relative;
   isolation: isolate;
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-height: 0;
   margin-inline-end: 28px;
   overflow-x: auto;
@@ -27,7 +29,7 @@
 }
 .wall::-webkit-scrollbar { display: none; }
 .wall.is-dragging, .wall.is-dragging * { cursor: grabbing; user-select: none; }
-.wall-content { position: relative; min-width: 100%; min-height: 100%; isolation: isolate; }
+.wall-content { position: relative; min-width: 100%; min-height: 186px; isolation: isolate; }
 .rack-backdrop { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
 
 /* A warm dark backboard, with vertical grain and a deep seam behind the cases. */
