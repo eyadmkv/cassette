@@ -326,17 +326,25 @@ jobs:
           }
           if (-not (Test-Path $engine)) { throw "No engine to leave behind; the orphan case cannot be tested." }
 
-          $leftover = Start-Process -FilePath $engine -ArgumentList '--version' -PassThru
-          Start-Sleep -Seconds 2
-          $leftover.Refresh()
-          if ($leftover.HasExited) {
-            # A pass here would mean nothing: the engine left on its own.
-            "ORPHAN: not proved — the engine exited by itself before Cassette started, so this run says nothing about the cleanup." | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
-            throw "The leftover engine exited on its own, so the orphan case proved nothing."
-          }
-          New-Item -ItemType Directory -Force -Path (Split-Path $pidFile) | Out-Null
-          Set-Content -Path $pidFile -Value $leftover.Id
-          Write-Host "leftover engine recorded as pid $($leftover.Id), still running"
+          # The real engine exits on its own on a runner with no key, so every
+          # pass this case ever recorded was hollow. Stand one in instead: a
+          # long-running program copied to the engine's own path, which is what
+          # the cleanup checks before it ends anything. The path check and the
+          # kill are the same code either way.
+          $real = Join-Path $env:TEMP "soloist-real-$([guid]::NewGuid()).exe"
+          Copy-Item $engine $real -Force
+          Copy-Item "$env:SystemRoot\System32\notepad.exe" $engine -Force
+          try {
+            $leftover = Start-Process -FilePath $engine -PassThru
+            Start-Sleep -Seconds 2
+            $leftover.Refresh()
+            if ($leftover.HasExited) {
+              "ORPHAN: not proved — the stand-in engine exited by itself before Cassette started." | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+              throw "The stand-in engine exited on its own, so the orphan case proved nothing."
+            }
+            New-Item -ItemType Directory -Force -Path (Split-Path $pidFile) | Out-Null
+            Set-Content -Path $pidFile -Value $leftover.Id
+            Write-Host "stand-in engine recorded as pid $($leftover.Id), still running, at $engine"
 
           $app = Start-Process -FilePath $appExe.FullName -PassThru
           $deadline = (Get-Date).AddSeconds(30)
@@ -350,10 +358,14 @@ jobs:
           if (Test-Path $pidFile) { Remove-Item $pidFile -Force -ErrorAction SilentlyContinue }
 
           if ($ended) {
-            "ORPHAN: proved — an engine recorded in engine.pid is ended when Cassette starts." | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+            "ORPHAN: proved — a process recorded in engine.pid whose path is the engine's own is ended when Cassette starts. It was a stand-in at that path, because the real engine does not stay up on a runner with no key." | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
           } else {
-            "ORPHAN: not proved — the leftover engine was still running after 30 seconds, so the cleanup did not happen." | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
-            throw "A leftover engine survived the next start."
+            "ORPHAN: not proved — the stand-in was still running after 30 seconds, so the cleanup did not happen." | Tee-Object -FilePath $env:GITHUB_STEP_SUMMARY -Append
+            throw "A leftover process at the engine's path survived the next start."
+          }
+          } finally {
+            Copy-Item $real $engine -Force
+            Remove-Item $real -Force -ErrorAction SilentlyContinue
           }
 
       # P0: a pid file left behind must never kill a process that is not ours.
