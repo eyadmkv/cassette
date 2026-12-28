@@ -3,7 +3,7 @@ import { mixtapeItem } from "./mixtape";
 import { tapeWidth } from "./wall";
 
 describe("mixtapeItem", () => {
-  it("prints the name and the track count on a paper label and carries no cover", () => {
+  it("prints the playlist's own cover with the name and the track count", () => {
     const item = mixtapeItem({
       id: "pl-1",
       uri: "spotify:playlist:pl-1",
@@ -11,9 +11,9 @@ describe("mixtapeItem", () => {
       trackCount: 12,
       image: "https://i.scdn.co/image/cover.jpg",
     });
-    expect(item.face).toBe("paper");
-    expect(item.image).toBeUndefined();
-    expect(item.spineImage).toBeUndefined();
+    // The playlist's own cover prints on the tape; only a coverless one falls back to paper.
+    expect(item.face).toBe("art");
+    expect(item.image).toBe("https://i.scdn.co/image/cover.jpg");
     expect(item.subtitle).toBe("12 tracks");
     expect(item.trackCount).toBe(12);
   });
