@@ -5,7 +5,7 @@ import path from "node:path";
 
 // The app reads its version from this define; without it here the harness page throws on mount
 // and every screen renders blank, which is what a screenshot of nothing looks like.
-const { version } = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
+const { version } = JSON.parse(readFileSync(path.resolve(import.meta.dirname, "../../package.json"), "utf8"));
 
 // The screenshots render the real app with only the Tauri bridge replaced.
 export default defineConfig({
