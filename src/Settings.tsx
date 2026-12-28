@@ -99,7 +99,7 @@ export function Settings({
       setSoloistKey("");
       setKeyConfigured(true);
       setManualKey(null);
-      setKeyNote("Saved. Cassette starts Soloist with this key.");
+      setKeyNote("Saved. Soloist is not in use, so this key is not used to play your music.");
       await refreshSoloist();
     } catch (error) {
       // A save that cannot complete is not a dead end: the person can set the
@@ -120,7 +120,7 @@ export function Settings({
   const adoptExistingKey = async () => {
     try {
       await soloistUseExistingKey(true);
-      setKeyNote("Cassette will use the key already in Soloist's data folder.");
+      setKeyNote("Cassette will not write over the key in Soloist's data folder. Soloist is not in use.");
       await refreshSoloist();
       await showManualKeyPath();
     } catch (error) {
@@ -142,7 +142,7 @@ export function Settings({
     try {
       await soloistKeyClear();
       setKeyConfigured(false);
-      setKeyNote("Key removed. Cassette is back on Spotify's SDK player.");
+      setKeyNote("Key removed.");
       await refreshSoloist();
     } catch (error) {
       setKeyNote(describe(error));
@@ -154,7 +154,7 @@ export function Settings({
       await soloistExecutablePathSet(value);
       setSoloistNote(
         value
-          ? "Saved. Cassette will use this copy of Soloist."
+          ? "Saved this copy of Soloist. It is not in use."
           : "Back to the build Cassette downloaded.",
       );
       await refreshSoloist();
@@ -167,7 +167,7 @@ export function Settings({
     setSoloistNote("Downloading Spotify Soloist…");
     try {
       await soloistInstall();
-      setSoloistNote("Soloist is installed. Cassette will use it the next time it starts.");
+      setSoloistNote("Soloist is installed. It is not in use.");
       await refreshSoloist();
     } catch (error) {
       setSoloistNote(describe(error));
@@ -540,96 +540,104 @@ export function Settings({
       </div>
 
       <div className="panel">
-        <h2>Playback engine</h2>
-        <p role="status">{engineLine}</p>
-
-        <label htmlFor="soloist-key">Soloist API key</label>
-        <div className="row">
-          <input
-            id="soloist-key"
-            type="password"
-            value={soloistKey}
-            spellCheck={false}
-            autoComplete="off"
-            placeholder={keyConfigured ? "A key is saved" : "Paste your Soloist API key"}
-            onChange={(event) => {
-              setSoloistKey(event.target.value);
-              setKeyNote("");
-            }}
-          />
-          <button className="key" disabled={!soloistKey.trim()} onClick={() => void saveKey()}>
-            Save
-          </button>
-        </div>
-        {keyConfigured && (
-          <>
-            <button className="text" onClick={() => void clearKey()}>
-              Remove the saved key
-            </button>
-            <p className="hint">
-              Removing the key also signs Soloist out on this machine and clears its
-              downloaded data folder, so nothing of the credential is left behind.
-            </p>
-          </>
-        )}
-        <p role="status">
-          {keyNote ||
-            (keyConfigured === false
-              ? "Soloist needs a key of your own before it can play. Without one Cassette uses Spotify's SDK player."
-              : "")}
+        <h2>Soloist</h2>
+        <p>
+          Not in use. Cassette plays through Spotify's SDK player, and you do not need Soloist or a
+          Soloist key.
+          {keyConfigured && " A Soloist key is still saved on this computer. You can remove it below."}
         </p>
 
-        {manualKey && (
-          <div className="panel manual-key">
-            <h2>Set the key by hand</h2>
-            <p>
-              Cassette could not write the key itself. Spotify's own command does the same job, and
-              Cassette will use the key it leaves behind. Run this in Command Prompt or PowerShell,
-              paste your key when it asks, and press Enter:
-            </p>
-            <div className="row soloist-actions">
-              <button className="key soloist-download" onClick={() => void copyCommand()}>
-                Copy the command
-              </button>
-              <code className="text">{manualKey.command}</code>
-            </div>
-            <p>
-              The key is stored in <code>{manualKey.dataDir}</code>, so you can check that it
-              arrived.
-            </p>
-            <button className="key" onClick={() => void adoptExistingKey()}>
-              Use the key I set up myself
-            </button>
-            <p>
-              {manualKey.manual
-                ? "Cassette is already set to use that key and will not write one over it."
-                : "Until you press that, Cassette keeps trying to write the key itself."}
-            </p>
-          </div>
-        )}
+        <details>
+          <summary>Soloist key and program</summary>
 
-        <label htmlFor="soloist-path">Soloist executable</label>
-        <div className="row">
-          <input
-            id="soloist-path"
-            value={soloistPath}
-            readOnly
-            spellCheck={false}
-            placeholder="No Soloist installed yet"
-          />
-          <button className="key" onClick={() => void chooseSoloist()}>
-            Choose
-          </button>
-        </div>
-        <div className="row soloist-actions">
-          <button className="key soloist-download" onClick={() => void downloadSoloist()}>
-            Download Soloist
-          </button>
-          <button className="text" onClick={() => void applySoloistPath(null)}>
-            Use the build Cassette downloaded
-          </button>
-        </div>
-        <p role="status">{soloistNote || buildLine}</p>
+          <label htmlFor="soloist-key">Soloist API key</label>
+          <div className="row">
+            <input
+              id="soloist-key"
+              type="password"
+              value={soloistKey}
+              spellCheck={false}
+              autoComplete="off"
+              placeholder={keyConfigured ? "A key is saved" : "Paste your Soloist API key"}
+              onChange={(event) => {
+                setSoloistKey(event.target.value);
+                setKeyNote("");
+              }}
+            />
+            <button className="key" disabled={!soloistKey.trim()} onClick={() => void saveKey()}>
+              Save
+            </button>
+          </div>
+          {keyConfigured && (
+            <>
+              <button className="text" onClick={() => void clearKey()}>
+                Remove the saved key
+              </button>
+              <p className="hint">
+                Removing the key also signs Soloist out on this machine and clears its
+                downloaded data folder, so nothing of the credential is left behind.
+              </p>
+            </>
+          )}
+          <p role="status">
+            {keyNote ||
+              (keyConfigured === false
+                ? "No Soloist key is saved."
+                : "")}
+          </p>
+
+          {manualKey && (
+            <div className="panel manual-key">
+              <h2>Set the key by hand</h2>
+              <p>
+                Cassette could not write the key itself. Spotify's own command does the same job, though
+                Soloist is not in use either way. To set the key, run this in Command Prompt or
+                PowerShell, paste your key when it asks, and press Enter:
+              </p>
+              <div className="row soloist-actions">
+                <button className="key soloist-download" onClick={() => void copyCommand()}>
+                  Copy the command
+                </button>
+                <code className="text">{manualKey.command}</code>
+              </div>
+              <p>
+                The key is stored in <code>{manualKey.dataDir}</code>, so you can check that it
+                arrived.
+              </p>
+              <button className="key" onClick={() => void adoptExistingKey()}>
+                Keep the key I set up myself
+              </button>
+              <p>
+                {manualKey.manual
+                  ? "Cassette is already set to keep that key and will not write one over it."
+                  : "Until you press that, Cassette keeps trying to write the key itself."}
+              </p>
+            </div>
+          )}
+
+          <label htmlFor="soloist-path">Soloist executable</label>
+          <div className="row">
+            <input
+              id="soloist-path"
+              value={soloistPath}
+              readOnly
+              spellCheck={false}
+              placeholder="No Soloist installed yet"
+            />
+            <button className="key" onClick={() => void chooseSoloist()}>
+              Choose
+            </button>
+          </div>
+          <div className="row soloist-actions">
+            <button className="key soloist-download" onClick={() => void downloadSoloist()}>
+              Download Soloist
+            </button>
+            <button className="text" onClick={() => void applySoloistPath(null)}>
+              Use the build Cassette downloaded
+            </button>
+          </div>
+          <p role="status">{soloistNote || buildLine}</p>
+        </details>
       </div>
 
       <div className="panel">
