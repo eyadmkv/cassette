@@ -50,7 +50,10 @@ export function NowPlaying({
         aria-label="Cassette deck"
         ref={deck}
       >
-        {/* The playing tape and its J-card, on a ledge of the same wood as the shelf. */}
+        {/* The playing tape and its J-card, on a ledge of the same wood as the shelf. With
+            nothing to stand on it the ledge takes no height at all: an empty band with a
+            hairline under it reads as a layout that failed, not as nothing playing. */}
+        {(current || previous) && (
         <div className="ledge" aria-hidden="true">
           <div className="ledge-case">
             {[previous, current].map((side, index) =>
@@ -77,6 +80,7 @@ export function NowPlaying({
           </div>
           <div className="ledge-plank wood" />
         </div>
+        )}
 
         <div className="well">
 

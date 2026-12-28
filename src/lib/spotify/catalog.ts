@@ -28,6 +28,10 @@ export const PAGE_SIZE = 50;
  * What each paged endpoint accepts, because Spotify cuts the limit one endpoint at a time:
  * /search went to 10 in the February 2026 update, and /artists/{id}/albums now rejects 50 with
  * "Invalid limit" too. Each entry names the limit we ask for and the smallest we would accept.
+ *
+ * Only /artists/albums has been observed. 50 is unverified for the other four, so they ask 50
+ * and lean on the retry below: a wrong guess costs one extra request, not a page that will not
+ * open.
  */
 export const PAGE_LIMITS: Record<string, { limit: number; minimum: number }> = {
   "/albums/tracks": { limit: PAGE_SIZE, minimum: 10 },
