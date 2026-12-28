@@ -41,6 +41,8 @@ const NAV: { label: string; route: Route }[] = [
   { label: "Settings", route: { name: "settings" } },
 ];
 
+const RELEASES_URL = "https://github.com/eyadmkv/cassette/releases/latest";
+
 const routeKey = (route: Route): string =>
 
   "id" in route ? `${route.name}:${route.id}` : route.name;
@@ -146,13 +148,17 @@ export default function App() {
     }
   }, []);
 
-  const openSpotify = useCallback(async (url: string) => {
+  const openInBrowser = useCallback(async (url: string) => {
     if (isTauri()) {
       await run(openExternal(url));
       return;
     }
     window.open(url, "_blank", "noopener,noreferrer");
   }, [run]);
+
+  const openReleases = useCallback(async () => {
+    await openInBrowser(RELEASES_URL);
+  }, [openInBrowser]);
 
   const go = useCallback((next: Route) => {
     setRoute((current) => {
@@ -280,7 +286,7 @@ export default function App() {
         onPlay={(uris, startUri) => run(engine?.playTracks(uris, startUri))}
         onQueue={(uri) => run(engine?.enqueue(uri))}
         onOpenSettings={() => go({ name: "settings" })}
-        onOpenSpotify={openSpotify}
+        onOpenSpotify={openInBrowser}
       />
     );
   } else if (route.name === "explore" || route.name === "library" || route.name === "album" || route.name === "artist" || route.name === "playlist") {
@@ -368,6 +374,15 @@ export default function App() {
           ))}
         </nav>
         <p role="status">{status}</p>
+        <span className="header-version">
+          {update.phase === "available" && update.version ? (
+            <button type="button" className="text" onClick={() => void openReleases()}>
+              {update.version} is available
+            </button>
+          ) : (
+            `v${__APP_VERSION__}`
+          )}
+        </span>
       </header>
 
 

@@ -1,7 +1,13 @@
+import { readFileSync } from "node:fs";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
+// The version the app reports is package.json's, read here rather than imported into
+// the bundle: the whole file, dependencies and all, would otherwise be inlined.
+const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version: string };
+
 export default defineConfig({
+  define: { __APP_VERSION__: JSON.stringify(version) },
   plugins: [react()],
   clearScreen: false,
   server: { host: "127.0.0.1", port: 1420, strictPort: true },
