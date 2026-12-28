@@ -33,11 +33,10 @@ describe("packRows", () => {
     }
   });
 
-  it("uses broad cases with stable, small width and depth variation", () => {
+  it("uses one case width with stable gap and depth variation", () => {
     const [first] = packRows(ids, 1286);
     expect(first.length).toBeGreaterThanOrEqual(9);
-    expect(first.map((tape) => tape.width).every((width) => width >= 100 && width <= 122)).toBe(true);
-    expect(new Set(first.map((tape) => tape.width)).size).toBeGreaterThan(1);
+    expect(first.every((tape) => tape.width === 113)).toBe(true);
     expect(first.some((tape) => tape.depth < 0)).toBe(true);
     expect(first.some((tape) => tape.depth > 0)).toBe(true);
     expect(packRows(ids, 1286)[0]).toEqual(first);
