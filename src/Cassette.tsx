@@ -54,12 +54,15 @@ export function Cassette({
   progress,
   playing,
   volume,
+  sungLine,
 }: {
   track: Track | null;
   previous?: Track | null;
   progress: number;
   playing: boolean;
   volume?: React.ReactNode;
+  /** The line being sung, printed on the label under the artist, where a note would be written. */
+  sungLine?: string | null;
 }) {
   const title = track?.title ?? "Nothing playing";
   const artist = track?.artist ?? "Blank tape";
@@ -135,6 +138,7 @@ export function Cassette({
               >
                 <strong style={{ fontSize: titleFontSize(name) }}>{name}</strong>
                 <span>{by}</span>
+                {!leaving && sungLine ? <span className="label-line" dir="auto">{sungLine}</span> : null}
                 {side?.album && side.album !== name && <em>{side.album}</em>}
               </div>
             );

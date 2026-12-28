@@ -71,6 +71,21 @@ nav button[aria-current] { background: var(--color-ink); color: #fff; }
 .label-text em { margin-top: auto; padding-top: 4px; border-top: 1px solid var(--color-border); font-size: 12px; line-height: 15px; font-style: normal; color: var(--color-text-secondary); overflow-wrap: anywhere; }
 .label-text strong { line-height: 1.15; font-weight: 800; font-stretch: 110%; color: var(--color-ink); }
 .label-text span { margin-top: 4px; font-size: 15px; line-height: 18px; font-weight: 500; color: var(--color-text-secondary); }
+/* The line being sung, written on the label under the artist where a note would go: one line,
+   a fixed height, clipped rather than resized, so a short line between two long ones cannot
+   make the label jump. Full ink on the label's own paper (#f7f8f8), which is lighter than the
+   strip above the deck. */
+.label-text .label-line {
+  margin-top: 2px;
+  height: 18px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--color-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 @keyframes label-in { from { opacity: 0; } }
 
 .timeline { display: flex; align-items: center; gap: 14px; margin-top: 18px; font-size: 13px; font-weight: 600; }

@@ -50,11 +50,9 @@ export function NowPlaying({
         aria-label="Cassette deck"
         ref={deck}
       >
-        {/* The playing tape and its J-card, on a ledge of the same wood as the shelf.
-            Only the artwork is hidden from a screen reader: the note on the label is a button,
-            and a focusable control inside aria-hidden is one nobody can hear. */}
-        <div className="ledge">
-          <div className="ledge-case" aria-hidden="true">
+        {/* The playing tape and its J-card, on a ledge of the same wood as the shelf. */}
+        <div className="ledge" aria-hidden="true">
+          <div className="ledge-case">
             {[previous, current].map((side, index) =>
               side?.artworkUrl && (index === 1 || side.artworkUrl !== current?.artworkUrl) ? (
                 <span
@@ -68,25 +66,13 @@ export function NowPlaying({
           </div>
           <div className="jcard">
             {current && (
-              <div className="jcard-title" aria-hidden="true">
+              <>
                 <strong dir="auto">{current.title}</strong>
                 <span dir="auto">{current.artist}</span>
-              </div>
+              </>
             )}
-            {/* The space a tape label kept for a note, carrying the line being sung. */}
-            <button
-              type="button"
-              className="jcard-line"
-              tabIndex={sungLine ? 0 : -1}
-              aria-hidden={sungLine ? undefined : true}
-              aria-expanded={sheetOpen}
-              aria-label={sungLine ? `Open the lyrics at ${sungLine.text}` : undefined}
-              onClick={() => setSheetOpen(true)}
-            >
-              {sungLine?.text ?? ""}
-            </button>
           </div>
-          <div className="ledge-plank wood" aria-hidden="true" />
+          <div className="ledge-plank wood" />
         </div>
 
         <div className="well">
@@ -96,6 +82,7 @@ export function NowPlaying({
             previous={previous}
             progress={duration ? Math.min(position / duration, 1) : 0}
             playing={playing}
+            sungLine={sungLine?.text ?? null}
             volume={
               <VolumeKnob
                 value={snapshot.volume}
