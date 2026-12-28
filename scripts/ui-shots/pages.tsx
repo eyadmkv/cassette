@@ -58,12 +58,17 @@ function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="shell">
       <header>
-        <span className="brand">cassette</span>
-        <nav aria-label="Main">
-          <button>Library</button>
-          <button aria-current="page">Home</button>
-        </nav>
-        <p role="status">Connected to Spotify</p>
+        <div className="header-left">
+          <span className="brand">cassette</span>
+          <nav aria-label="Main">
+            <button>Library</button>
+            <button aria-current="page">Home</button>
+          </nav>
+        </div>
+        <div className="header-right">
+          <p role="status">Connected to Spotify</p>
+          <span className="header-version">v0.4.0</span>
+        </div>
       </header>
       <main>
         <div className="view">{children}</div>
@@ -104,7 +109,9 @@ const mixtapes: ShelfItem[] = [
   name: String(name),
   by: "",
   trackCount: Number(count),
-  face: "paper" as const,
+  // One playlist with no cover, because that is the case that has to look deliberate.
+  image: index === 4 ? undefined : ARTWORK,
+  face: (index === 4 ? "paper" : "art") as "paper" | "art",
   subtitle: `${count} tracks`,
 }));
 
@@ -322,7 +329,12 @@ type Shot = Record<string, number | boolean | null>;
   const sheet = document.querySelector(".lyrics-panel");
   const scroller = document.querySelector(".lyrics-viewport");
   const credit = document.querySelector(".lyrics-credit");
+  const brand = document.querySelector(".brand");
+  const nav = document.querySelector("header nav");
+  const right = document.querySelector(".header-right");
   return {
+    navFromBrand: brand && nav ? Math.round(nav.getBoundingClientRect().left - brand.getBoundingClientRect().right) : null,
+    rightGutter: right ? Math.round(window.innerWidth - right.getBoundingClientRect().right) : null,
     innerWidth: window.innerWidth,
     innerHeight: window.innerHeight,
     devicePixelRatio: window.devicePixelRatio,

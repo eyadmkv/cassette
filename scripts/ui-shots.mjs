@@ -41,6 +41,8 @@ const EXPECT = {
   "library@1280x800": { tapes: 20, wall: 4943 },
 };
 const WALL_TOLERANCE = 10;
+/** The header's two groups: tabs a fixed distance from the brand, right group on the margin. */
+const HEADER = { navFromBrand: 24, rightGutter: 32, tolerance: 4 };
 
 const PORT = 5199;
 const DEBUG_PORT = 9333;
@@ -194,6 +196,9 @@ function describe(numbers) {
     parts.push(`credit at ${numbers.creditTop}`);
     parts.push(`deck ${numbers.deckLeft}..${numbers.deckRight}, sheet ${numbers.sheetLeft}..${numbers.sheetRight}, main ${numbers.mainLeft}..${numbers.mainRight}`);
   }
+  if (numbers.navFromBrand !== null && numbers.navFromBrand !== undefined) {
+    parts.push(`tabs ${numbers.navFromBrand}px from the brand, right group ${numbers.rightGutter}px from the edge`);
+  }
   parts.push(`page ${numbers.documentScrollHeight} tall, scrolled ${numbers.documentScrollTop}`);
   return `  [${parts.join(", ")}]`;
 }
@@ -225,6 +230,17 @@ function foldFault(shot) {
 
 /** Does this settled frame hold what this screen is supposed to hold? */
 function expectation(screen, size, shot) {
+  // The header reads as two groups with the slack between them: the tabs a fixed distance from
+  // the brand, and the right-hand group on the same margin as the rest of the page.
+  const n = shot.numbers;
+  if (n && n.navFromBrand !== null && n.navFromBrand !== undefined) {
+    if (Math.abs(n.navFromBrand - HEADER.navFromBrand) > HEADER.tolerance) {
+      return `the tabs sit ${n.navFromBrand}px from the brand, expected ${HEADER.navFromBrand}`;
+    }
+    if (Math.abs(n.rightGutter - HEADER.rightGutter) > HEADER.tolerance) {
+      return `the right group ends ${n.rightGutter}px from the window edge, expected ${HEADER.rightGutter}`;
+    }
+  }
   if (screen.startsWith("lyrics")) {
     const fault = foldFault(shot);
     if (fault) return fault;
