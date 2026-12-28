@@ -49,7 +49,7 @@
   box-shadow: var(--rest-shadow);
 }
 
-/* The playing tape and its J-card: a band under the controls that drive it. */
+/* The playing tape and its J-card: a band under the top bar, with the deck beneath it. */
 .shell .view .deck { width: 100%; max-width: none; }
 .shell .deck > .well, .shell .deck > .timeline, .shell .deck > .keys, .shell .deck > .notice {
   width: min(100% - 64px, max(480px, calc((100vh - 350px) * 1.57)));
@@ -72,7 +72,6 @@ main:has(.ledge) { padding-inline: 0; align-items: flex-start; }
   align-items: stretch;
   gap: var(--jcard-gap);
   padding: var(--ledge-pad-y) var(--ledge-pad-x);
-  margin-top: 14px;
   margin-bottom: 4px;
   overflow: hidden;
 }
