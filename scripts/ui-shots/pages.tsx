@@ -20,8 +20,7 @@ import type { Catalog } from "../../src/lib/spotify/catalog";
 // A track with artwork and a title that wraps, because the fold test has to measure a deck
 // with its biggest element in it: a track with no artwork draws no tape on the ledge, and a
 // fold test that passes because the app drew nothing is the same lie as a stale server.
-const ARTWORK = "data:image/svg+xml;utf8,"
-  + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300"><rect width="300" height="300" fill="#8c2f1d"/><rect x="18" y="18" width="264" height="264" fill="none" stroke="#f7f8f8" stroke-width="6"/><circle cx="150" cy="150" r="54" fill="#f7f8f8"/><circle cx="150" cy="150" r="14" fill="#8c2f1d"/></svg>');
+const ARTWORK = "./fixtures/cover-2.jpg";
 
 const track: Track = {
   id: "spotify:track:probe",
@@ -54,22 +53,32 @@ const snapshot = {
  * square. One in eight is a near-white cover on purpose: that is the worst case for the label
  * printed over it, and a fixture that never draws one cannot show it going wrong.
  */
-const coverFor = (hue: number, pale = false) =>
-  "data:image/svg+xml;utf8,"
-  + encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300">`
-    + `<rect width="300" height="300" fill="hsl(${hue} 42% ${pale ? 93 : 30}%)"/>`
-    + `<circle cx="150" cy="112" r="72" fill="hsl(${(hue + 44) % 360} 54% ${pale ? 74 : 50}%)"/>`
-    + `<path d="M0 210 Q75 178 150 210 T300 210 V300 H0Z" fill="hsl(${hue} 38% ${pale ? 82 : 17}%)"/>`
-    + `</svg>`,
-  );
+const COVERS = [
+  "./fixtures/cover-1.jpg",
+  "./fixtures/cover-2.jpg",
+  "./fixtures/cover-3.jpg",
+  "./fixtures/cover-4.jpg",
+  "./fixtures/cover-5.jpg",
+  "./fixtures/cover-6.jpg",
+  "./fixtures/cover-7.jpg",
+];
+/** A washed-out photograph, for the worst case a label is ever printed over. */
+const PALE_COVER = "./fixtures/cover-pale.jpg";
+
+/**
+ * Real bundled photographs, not drawn discs. A still has to show what the app does with actual
+ * artwork: the cover sitting in the J-card window and the shell taking its colour from it. Drawn
+ * placeholders made every still a library of flat circles, which reads as broken covers.
+ */
+const coverFor = (index: number, pale = false) =>
+  pale ? PALE_COVER : COVERS[index % COVERS.length];
 
 const albums: ShelfItem[] = Array.from({ length: 40 }, (_, index) => ({
   id: `album-${index}`,
   name: `Album ${String(index).padStart(2, "0")}`,
   by: "Artist",
   trackCount: 1 + ((index * 7) % 25),
-  image: coverFor((index * 37) % 360, index % 8 === 7),
+  image: coverFor(index, index % 8 === 7),
 }));
 
 function Shell({ children }: { children: React.ReactNode }) {
@@ -129,7 +138,7 @@ const mixtapes: ShelfItem[] = [
   trackCount: Number(count),
   // One playlist with no cover, because that is the case that has to look deliberate, and one
   // near-white cover, because the label printed over it is the worst case.
-  image: index === 4 ? undefined : coverFor((index * 53 + 12) % 360, index === 2),
+  image: index === 4 ? undefined : coverFor(index, index === 2),
   face: (index === 4 ? "paper" : "art") as "paper" | "art",
   subtitle: `${count} tracks`,
 }));
@@ -182,7 +191,7 @@ const likedSongs: Track[] = Array.from({ length: 12 }, (_, index) => ({
   artist: "Artist",
   album: "Liked songs",
   albumId: "spotify:album:liked",
-  artworkUrl: coverFor((index * 41 + 200) % 360, index % 5 === 3),
+  artworkUrl: coverFor(index + 3, index % 5 === 3),
 }));
 
 const screens: Record<string, () => React.ReactNode> = {
