@@ -463,17 +463,20 @@ export default function App() {
             ))}
           </nav>
         </div>
-        <div className="header-right">
-        <p role="status">{status}</p>
-        <span className="header-version">
-          {update.phase === "available" && update.version ? (
-            <button type="button" className="text" onClick={() => void openReleases()}>
-              {update.version} is available
-            </button>
-          ) : (
-            `v${__APP_VERSION__}`
-          )}
-        </span>
+        {/* A readout plate rather than bare words: the keys are hardware, so the right side is
+            too, and the update offer lives on it instead of floating as loose text. */}
+        <div className="header-right readout">
+          <p role="status">{status}</p>
+          <span className="readout-seam" aria-hidden="true" />
+          <span className="header-version">
+            {update.phase === "available" && update.version ? (
+              <button type="button" className="text" onClick={() => void openReleases()}>
+                {update.version} is available
+              </button>
+            ) : (
+              `v${__APP_VERSION__}`
+            )}
+          </span>
         </div>
       </header>
 
