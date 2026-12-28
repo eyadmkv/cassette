@@ -1598,27 +1598,34 @@ fn track_from_entity(entity: &Value) -> Value {
     let isrc = entity["external_ids"]["isrc"]
         .as_str()
         .filter(|value| !value.trim().is_empty())
-        .or_else(|| entity["isrc"].as_str().filter(|value| !value.trim().is_empty()));
+        .or_else(|| {
+            entity["isrc"]
+                .as_str()
+                .filter(|value| !value.trim().is_empty())
+        });
     if let Some(isrc) = isrc {
         track["isrc"] = json!(isrc.trim());
     }
     if let Some(disc) = entity["disc_number"].as_u64().filter(|disc| *disc >= 1) {
         track["discNumber"] = json!(disc);
     }
-    if let Some(popularity) = entity["popularity"].as_f64().filter(|value| value.is_finite()) {
+    if let Some(popularity) = entity["popularity"]
+        .as_f64()
+        .filter(|value| value.is_finite())
+    {
         // Popularity is a whole number on the wire; keep it one.
-        track["popularity"] = if popularity.fract() == 0.0 && (0.0..=u64::MAX as f64).contains(&popularity) {
-            json!(popularity as u64)
-        } else {
-            json!(popularity)
-        };
+        track["popularity"] =
+            if popularity.fract() == 0.0 && (0.0..=u64::MAX as f64).contains(&popularity) {
+                json!(popularity as u64)
+            } else {
+                json!(popularity)
+            };
     }
     let spotify_url = entity["external_urls"]["spotify"]
         .as_str()
         .or_else(|| entity["spotifyUrl"].as_str())
         .filter(|url| {
-            url.starts_with("https://open.spotify.com/")
-                && !url.chars().any(char::is_whitespace)
+            url.starts_with("https://open.spotify.com/") && !url.chars().any(char::is_whitespace)
         });
     if let Some(url) = spotify_url {
         track["spotifyUrl"] = json!(url);
