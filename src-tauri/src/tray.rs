@@ -22,21 +22,12 @@ const TRAY_ID: &str = "cassette";
 pub const MINI_WINDOW: &str = "tray";
 
 /// What closing the window does, and whether the one-time notice has been answered.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Behaviour {
     /// Keep playing in the tray instead of quitting when the window closes.
     pub keep_in_tray: bool,
     /// The notice has been shown and answered.
     pub notice_seen: bool,
-}
-
-impl Default for Behaviour {
-    fn default() -> Self {
-        Self {
-            keep_in_tray: false,
-            notice_seen: false,
-        }
-    }
 }
 
 fn path(app: &AppHandle) -> Option<PathBuf> {

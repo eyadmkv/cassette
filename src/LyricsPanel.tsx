@@ -263,13 +263,6 @@ export function LyricsPanel({ track, anchor, playing, onSeek, open, onSungLine, 
     sync(livePosition(), true);
   }, [livePosition, result, sync, timed]);
 
-  // The label on the tape shows the line being sung, and nothing when there is no timing.
-  useEffect(() => {
-    if (!onSungLine) return;
-    const line = timed && activeIndex >= 0 ? result?.lines[activeIndex] : undefined;
-    onSungLine(line ? { text: line.text, startMs: line.startMs } : null);
-  }, [activeIndex, onSungLine, result, timed]);
-
   useEffect(() => {
     onTiming?.(result ? (timed ? "timed" : "plain") : null);
   }, [onTiming, result, timed]);
