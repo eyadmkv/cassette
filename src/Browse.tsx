@@ -1,11 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Catalog } from "./lib/spotify/catalog";
-import type { Album, Artist, Playlist } from "./lib/spotify/types";
+import type { Album, Playlist } from "./lib/spotify/types";
 import type { Track } from "./lib/playback";
 import { useSavedAlbumIndex } from "./lib/saved-album-index";
 import type { Route } from "./App";
 import { Shelf, type ShelfItem } from "./Shelf";
+import { Crate } from "./Crate";
+import { buildCrate } from "./lib/crate";
 import { TopTape } from "./TopTape";
+
+/** The four sections of the library, in the order the tabs are read. */
+export type LibraryTab = "Playlists" | "Albums" | "Artists" | "Liked";
 import { TrackList } from "./TrackList";
 import { formatRelease, plural } from "./lib/format";
 import { appendLetterIndex } from "./lib/shelf-index";
@@ -329,6 +334,7 @@ export function Browse({
   onShelfTrack,
   shelfSettings,
   onUnavailable,
+  initialTab,
 }: {
   route: Route;
   catalog: Catalog;
@@ -344,8 +350,10 @@ export function Browse({
   onQueue: (uri: string) => void;
   onShelfTrack?: (item: ShelfItem) => void;
   shelfSettings: ShelfSettings;
+  /** The tab the library opens on, so a route restore can bring someone back where they were. */
+  initialTab?: LibraryTab;
 }) {
-  const [tab, setTab] = useState<"Playlists" | "Albums" | "Artists" | "Liked">("Albums");
+  const [tab, setTab] = useState<LibraryTab>(initialTab ?? "Albums");
 
   if (route.name === "explore") {
     return (
@@ -393,7 +401,7 @@ export function Browse({
       {tab === "Playlists" && <PlaylistShelf catalog={catalog} onOpen={onOpen} onPlayContext={onPlayContext} shelfSettings={shelfSettings} />}
       {tab === "Albums" && <AlbumShelf catalog={catalog} onOpen={onOpen} onPlayContext={onPlayContext} onShelfTrack={onShelfTrack} shelfSettings={shelfSettings} />}
 
-      {tab === "Artists" && <ArtistShelf catalog={catalog} onOpen={onOpen} onPlayContext={onPlayContext} />}
+      {tab === "Artists" && <ArtistCrate catalog={catalog} onOpen={onOpen} />}
       {tab === "Liked" && (
         <LikedTracks catalog={catalog} currentUri={currentUri} onPlayTracks={onPlayTracks} onQueue={onQueue} />
       )}
@@ -561,41 +569,25 @@ function AlbumShelf({
   );
 }
 
-function ArtistShelf({
-  catalog,
-  onOpen,
-  onPlayContext,
-
-}: {
-  catalog: Catalog;
-  onOpen: (route: Route) => void;
-  onPlayContext: (uri: string) => void;
-}) {
-  const loaded = usePagedLoad("library:artists", (after: string | undefined, signal) =>
-    catalog.followedArtists(after, signal),
-  );
-  if (loaded.state === "loading") return <p role="status">Loading your artists…</p>;
+/**
+ * The Artists tab is a crate of records, not a grid of artist cards: the artists in someone's
+ * saved albums, filed by letter, standing spine out with the front record showing its art.
+ */
+function ArtistCrate({ catalog, onOpen }: { catalog: Catalog; onOpen: (route: Route) => void }) {
+  const loaded = usePagedLoad("library:artist-crate", (offset, signal) => catalog.savedAlbums(offset, signal));
+  if (loaded.state === "loading") return <p role="status">Loading your records…</p>;
   if (loaded.state === "error") return <PageError loaded={loaded} />;
-  if (isEmpty(loaded.data)) return <p>You are not following any artists yet.</p>;
   return (
     <>
-      <div className="cards">
-        {loaded.data.items.map((artist: Artist) => (
-          <Card
-
-            key={artist.id}
-            image={artist.image}
-            title={artist.name}
-            subtitle="Artist"
-            onOpen={() => onOpen({ name: "artist", id: artist.id })}
-            onPlay={() => onPlayContext(artist.uri)}
-          />
-        ))}
-      </div>
-      <PageControls loaded={loaded} label="artists" />
+      <Crate
+        crate={buildCrate(loaded.data.items)}
+        onPull={(album) => onOpen({ name: "album", id: album.id })}
+      />
+      {loaded.data.next ? <PageControls loaded={loaded} label="records" /> : null}
     </>
   );
 }
+
 
 function LikedTracks({
   catalog,

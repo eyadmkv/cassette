@@ -12,6 +12,7 @@ import {
   sleeveFor,
   slotsFor,
   CRATE_CLEAR_TOP,
+  CRATE_FLOOR_AIR,
   CRATE_LIP,
   CRATE_WALL,
   STRIP,
@@ -26,21 +27,23 @@ const album = (id: string, artist: string, trackCount = 10): Album => ({
 });
 
 describe("crate geometry", () => {
-  it("sizes the sleeve from the deck and closes the box at both viewports", () => {
+  it("sizes the sleeve so the crate fills the deck it stands on", () => {
     // 1440x790 with a 56px header leaves a deck of 654; 900x640 leaves 504.
     const big = sleeveFor(654);
     const small = sleeveFor(504);
-    expect(big).toBe(277);
-    expect(small).toBe(208);
-    // The box closes: sleeve + top wall + air + lip.
+    // The box takes the deck less its own walls and a little air, so it stands on the deck
+    // instead of floating in a third of it with floor underneath.
+    expect(big).toBe(560);
+    expect(small).toBe(432);
     expect(crateHeight(big)).toBe(big + CRATE_WALL + CRATE_CLEAR_TOP + CRATE_LIP);
-    expect(crateHeight(big)).toBe(329);
-    expect(crateHeight(small)).toBe(260);
+    expect(654 - crateHeight(big)).toBeGreaterThanOrEqual(CRATE_FLOOR_AIR);
+    expect(654 - crateHeight(big)).toBeLessThan(120);
+    expect(504 - crateHeight(small)).toBe(CRATE_FLOOR_AIR);
   });
 
   it("never lets the sleeve fall below the floor or rise above the ceiling", () => {
-    expect(sleeveFor(300)).toBe(200);
-    expect(sleeveFor(2000)).toBe(288);
+    expect(sleeveFor(200)).toBe(200);
+    expect(sleeveFor(2000)).toBe(560);
   });
 
   it("counts the slots the cavity holds", () => {

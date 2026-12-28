@@ -16,8 +16,8 @@ import "./crate.css";
 
 export type CrateProps = {
   crate: Crate;
-  /** The height the deck leaves for the crate, which sets the sleeve. */
-  deckHeight: number;
+  /** The height the deck leaves for the crate. Measured from the window when it is not given. */
+  deckHeight?: number;
   letterIndexStatus?: LetterIndexState;
   /** A record was pulled out of the crate: the route changes, the crate keeps its place. */
   onPull?: (album: Album, index: number) => void;
@@ -45,7 +45,29 @@ export function Crate({ crate, deckHeight, letterIndexStatus = "complete", onPul
 
   const [front, setFront] = useState(() => clampFront(run, initialFront));
   const box = useRef<HTMLDivElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
   const [cavity, setCavity] = useState(0);
+  const [measured, setMeasured] = useState(0);
+
+  // The deck is what is left under the heading and the tabs, down to the bottom of the window.
+  // Measured rather than handed down, so the crate fills whatever room the page actually has.
+  useEffect(() => {
+    const element = frame.current;
+    if (!element) return;
+    const read = () => {
+      const top = element.getBoundingClientRect().top;
+      // A little air at the bottom too, so the page never grows a scrollbar by four pixels.
+      setMeasured(Math.max(0, Math.round(window.innerHeight - top - 12)));
+    };
+    read();
+    window.addEventListener("resize", read);
+    const observer = new ResizeObserver(read);
+    observer.observe(document.documentElement);
+    return () => {
+      window.removeEventListener("resize", read);
+      observer.disconnect();
+    };
+  }, []);
 
   useEffect(() => {
     const element = box.current;
@@ -57,7 +79,7 @@ export function Crate({ crate, deckHeight, letterIndexStatus = "complete", onPul
     return () => observer.disconnect();
   }, []);
 
-  const sleeve = sleeveFor(deckHeight);
+  const sleeve = sleeveFor(deckHeight ?? measured);
   const slots = slotsFor(cavity, sleeve);
   const entries = runFor(run, front, slots, sleeve);
   const frontItem = entries[0]?.item;
@@ -99,6 +121,7 @@ export function Crate({ crate, deckHeight, letterIndexStatus = "complete", onPul
     : null;
 
   return (
+    <div className="crate-frame" ref={frame}>
     <div className="crate" style={{ "--sleeve": `${sleeve}px` } as React.CSSProperties}>
       <div
         className="crate-box"
@@ -115,7 +138,9 @@ export function Crate({ crate, deckHeight, letterIndexStatus = "complete", onPul
           const artist = entry.item.kind === "artist" ? entry.item : null;
           const isLetter = divider !== null;
           const label = divider ? divider.letter : (artist?.artist ?? "");
-          const image = entry.front && !isLetter ? art.get(entry.item.key) : undefined;
+          // Every spine carries the first cover of the artist it stands for: a crate of blank
+          // white paper reads as a box of empty sleeves.
+          const image = isLetter ? undefined : art.get(entry.item.key);
           return (
             <div
               key={entry.item.key}
@@ -165,6 +190,7 @@ export function Crate({ crate, deckHeight, letterIndexStatus = "complete", onPul
           );
         })}
       </div>
+    </div>
     </div>
   );
 }

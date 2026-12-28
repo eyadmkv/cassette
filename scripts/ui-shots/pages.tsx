@@ -208,13 +208,35 @@ const crateAlbums: Album[] = ARTISTS.flatMap((artist, artistIndex) =>
   })),
 );
 
+/** A catalog that answers the artists crate: the saved albums, one page, nothing else asked. */
+const crateCatalog = {
+  savedAlbums: () => Promise.resolve({ items: crateAlbums, next: null }),
+} as unknown as Catalog;
+
 const screens: Record<string, () => React.ReactNode> = {
+  // The Artists tab of the real Library page, with the real crate in it.
+  "library-artists": () => (
+    <Shell>
+      <Browse
+        route={{ name: "library" }}
+        catalog={crateCatalog}
+        canGoBack={false}
+        onBack={() => undefined}
+        onOpen={() => undefined}
+        onPlayTracks={() => undefined}
+        onPlayContext={() => undefined}
+        onQueue={() => undefined}
+        shelfSettings={DEFAULT_SHELF_SETTINGS}
+        initialTab="Artists"
+      />
+    </Shell>
+  ),
   // The crate, shot with real records in it.
   crate: () => (
     <Shell>
       <section className="page">
         <h1>Artists</h1>
-        <Crate crate={buildCrate(crateAlbums)} deckHeight={654} />
+        <Crate crate={buildCrate(crateAlbums)} />
       </section>
     </Shell>
   ),

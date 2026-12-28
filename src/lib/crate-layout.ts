@@ -8,18 +8,22 @@ import type { LetterIndex, LetterIndexState, ShelfLetter } from "./shelf-index";
 
 /** The sleeve, in px, from the height the deck leaves for the crate. */
 export const SLEEVE_MIN = 200;
-export const SLEEVE_MAX = 288;
-/** Air between the deck's height and the sleeve: the lip, the top wall and the caption's floor. */
-const SLEEVE_HEADROOM = 52;
+export const SLEEVE_MAX = 560;
 /** The visible width of every record standing behind the front one, and of a divider tab. */
 export const STRIP = 56;
 export const CRATE_WALL = 12;
+/** The air under the box, so the crate stands on the deck instead of filling it edge to edge. */
+export const CRATE_FLOOR_AIR = 20;
 export const CRATE_LIP = 24;
 export const CRATE_CLEAR_TOP = 16;
 
 export function sleeveFor(deckHeight: number): number {
   if (!Number.isFinite(deckHeight)) return SLEEVE_MIN;
-  return Math.round(Math.min(SLEEVE_MAX, Math.max(SLEEVE_MIN, (deckHeight - SLEEVE_HEADROOM) * 0.46)));
+  // The crate stands on the deck and fills it: a box a third of the window with floor under it
+  // reads as a stray object, not as furniture. A little air is left under the box so it is
+  // standing on something rather than wedged into the window.
+  const filled = deckHeight - (CRATE_WALL + CRATE_CLEAR_TOP + CRATE_LIP) - CRATE_FLOOR_AIR;
+  return Math.round(Math.min(SLEEVE_MAX, Math.max(SLEEVE_MIN, filled)));
 }
 
 /** The crate box's own height: the record, the top wall, the air above it and the front lip. */
