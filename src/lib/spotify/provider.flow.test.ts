@@ -3,7 +3,8 @@ import type { Api } from "./api";
 import { SpotifyApiError } from "./api";
 import type { TokenSource } from "./auth";
 import type { SdkState } from "./player";
-import { shouldOfferPlayHere } from "../playback";
+import { shouldOfferPlayHere, type PlaybackSnapshot } from "../playback";
+import { positionAt } from "../lyrics/clock";
 
 /**
  * These drive the real provider with the SDK and the network stubbed. The bugs they
@@ -504,5 +505,35 @@ describe("the SDK handle", () => {
     await started;
     expect(player.handles).toHaveLength(1);
     expect(player.handles[0].disconnect).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the clock the sung line reads", () => {
+  it("publishes an anchor that advances between reports", async () => {
+    const { built } = await ready();
+    const seen: PlaybackSnapshot[] = [];
+    built.engine.subscribe((snapshot) => seen.push(snapshot));
+
+    player.handlers?.onState(playing("spotify:track:1", "Window Seat"));
+    const latest = seen.at(-1)!;
+    const anchor = latest.positionAnchor;
+
+    expect(anchor).toMatchObject({ positionMs: 1_000, speed: 1 });
+    // Two seconds later, with no new report, the panel is where the song actually is.
+    expect(positionAt(anchor!, anchor!.atMs + 2_000, latest.durationMs)).toBe(3_000);
+  });
+
+  it("stops the clock when playback stops", async () => {
+    const { built } = await ready();
+    const seen: PlaybackSnapshot[] = [];
+    built.engine.subscribe((snapshot) => seen.push(snapshot));
+
+    player.handlers?.onState(playing("spotify:track:1", "Window Seat"));
+    player.handlers?.onState({ ...playing("spotify:track:1", "Window Seat"), paused: true, position: 42_000 });
+    const latest = seen.at(-1)!;
+    const anchor = latest.positionAnchor;
+
+    expect(anchor).toMatchObject({ positionMs: 42_000, speed: 0 });
+    expect(positionAt(anchor!, anchor!.atMs + 5_000, latest.durationMs)).toBe(42_000);
   });
 });

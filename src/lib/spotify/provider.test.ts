@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { apiRepeat, mapSdkState, orderFrom } from "./provider";
+import { anchorFor, apiRepeat, mapSdkState, orderFrom } from "./provider";
 import type { SdkState } from "./player";
 
 const state = (patch: Partial<SdkState> = {}): SdkState => ({
@@ -107,5 +107,12 @@ describe("repeat mode names", () => {
     expect(apiRepeat("all")).toBe("context");
     expect(apiRepeat("one")).toBe("track");
     expect(apiRepeat("off")).toBe("off");
+  });
+});
+
+describe("the clock a snapshot is published with", () => {
+  it("moves at real time while playing and stands still when paused", () => {
+    expect(anchorFor(30_000, true, 1_000)).toEqual({ positionMs: 30_000, atMs: 1_000, speed: 1 });
+    expect(anchorFor(30_000, false, 1_000)).toEqual({ positionMs: 30_000, atMs: 1_000, speed: 0 });
   });
 });

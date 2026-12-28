@@ -140,6 +140,22 @@ const trackOf = (state: SdkState | null): Track | null => {
 };
 
 
+/**
+ * The clock a snapshot is published with: where the position was, and how fast it moves.
+ *
+ * The snapshot's `positionMs` is a sample, not a live value. A reader that needs the position
+ * between reports, which is what the sung line on the label does sixty times a second, works
+ * it out from this anchor. Publish a position without an anchor and that reader stands still
+ * while the progress bar, which only reads the sample, keeps moving.
+ */
+export function anchorFor(
+  positionMs: number,
+  playing: boolean,
+  atMs: number,
+): NonNullable<PlaybackSnapshot["positionAnchor"]> {
+  return { positionMs, atMs, speed: playing ? 1 : 0 };
+}
+
 /** Pure mapping from an SDK state to the interface's snapshot fields. */
 export function mapSdkState(state: SdkState | null): Partial<PlaybackSnapshot> {
   if (!state) return { playing: false };
@@ -228,7 +244,14 @@ export function createSpotifyEngine(options: SpotifyProviderOptions) {
 
 
   const update = (patch: Partial<PlaybackSnapshot>) => {
-    snapshot = { ...snapshot, ...patch };
+    const next = { ...snapshot, ...patch };
+    // Every patch that moves the position, or changes whether it is moving, re-anchors the
+    // clock. Without this the snapshot says where playback is but not since when, and a
+    // reader that runs its own clock has nothing to advance from.
+    if (patch.positionMs !== undefined || patch.playing !== undefined) {
+      next.positionAnchor = anchorFor(next.positionMs, next.playing, Date.now());
+    }
+    snapshot = next;
     emit();
   };
 
