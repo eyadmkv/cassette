@@ -242,6 +242,29 @@ mod tests {
     }
 
     #[test]
+    fn an_unreadable_file_is_reported_every_scan_and_never_remembered() {
+        let root = std::env::temp_dir().join(format!("cassette-bad-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        // Not an audio container at all: the walk finds it by its extension and the tag reader
+        // refuses it, which is the unreadable case.
+        std::fs::write(root.join("broken.mp3"), b"not a frame").unwrap();
+        let artwork = root.join("artwork");
+
+        let first = scan(&root, &artwork, &Index::default(), &BTreeMap::new());
+        assert_eq!(first.unreadable.len(), 1);
+        assert!(first.tracks.is_empty());
+        // Nothing about it went into the manifest, so the next scan has to try it again.
+        assert!(first.seen.is_empty());
+
+        let second = scan(&root, &artwork, &Index::default(), &first.seen);
+        assert_eq!(second.unreadable.len(), 1, "the second scan reports it again");
+        assert!(second.seen.is_empty(), "and still remembers nothing about it");
+        assert_eq!(second.read, 1, "it was read again rather than skipped");
+
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
     fn a_scan_of_a_missing_folder_is_empty_rather_than_a_failure() {
         let missing = std::env::temp_dir().join("cassette-does-not-exist-anywhere");
         let artwork = std::env::temp_dir().join("cassette-artwork-none");

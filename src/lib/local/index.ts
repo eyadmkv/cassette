@@ -5,7 +5,7 @@
  * single audio file. The Rust side answers with the complete index for the folder it scanned;
  * this file decides how that meets an index it already had, and how the result is read.
  */
-import type { LocalTrack, ScanReport } from "./types";
+import type { AlbumSummary, LocalTrack, ScanReport } from "./types";
 
 /** Is this path inside that folder? Compared as a path, not as a string: `/music` does not own
  *  `/musicology`. */
@@ -89,4 +89,21 @@ export function albums(tracks: LocalTrack[]): { albumKey: string; album: string;
     });
   }
   return [...seen.values()];
+}
+
+/**
+ * The A-Z rail, indexing albums rather than tracks: the crate pages over albums, so pressing a
+ * letter has to land on the first album filed under it. An artist whose name opens with a digit
+ * or a symbol has no letter and files under #, exactly as the crate's own rail does.
+ */
+export function albumRail(albums: readonly AlbumSummary[]): Record<string, { firstIndex: number; count: number }> {
+  const rail: Record<string, { firstIndex: number; count: number }> = {};
+  albums.forEach((album, index) => {
+    const first = album.albumArtist.trim().charAt(0).toUpperCase();
+    const letter = /^[A-Z]$/.test(first) ? first : "#";
+    const held = rail[letter];
+    if (held) held.count += 1;
+    else rail[letter] = { firstIndex: index, count: 1 };
+  });
+  return rail;
 }

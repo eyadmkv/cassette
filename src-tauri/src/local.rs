@@ -18,7 +18,7 @@ pub mod pure;
 pub mod scan;
 pub mod tags;
 
-use pure::ManifestEntry;
+use pure::{AlbumSummary, ManifestEntry};
 use scan::{Index, LocalTrack, ScanReport};
 
 /// What the person chose, remembered so a scan never asks twice.
@@ -27,13 +27,14 @@ struct Settings {
     folder: Option<String>,
 }
 
-/// One page of the index, for an interface that asks a screen at a time.
+/// One page of albums, for an interface that asks a screen at a time.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct TrackPage {
-    pub tracks: Vec<LocalTrack>,
+pub struct AlbumPage {
+    pub albums: Vec<AlbumSummary>,
     pub total: usize,
     pub offset: usize,
+    pub next: Option<usize>,
 }
 
 /// Everything this module keeps, in one place under the app's data folder.
@@ -144,28 +145,34 @@ pub async fn local_scan(app: tauri::AppHandle) -> Result<ScanReport, String> {
     Ok(report)
 }
 
-/// A page of the index. The order is the interface's to decide, so this answers in index order.
+/// One page of albums. The album view and the crate ask for albums, never for tracks: paging by
+/// track splits an album across a page boundary, so half of it lands in one place and half in
+/// another. The unit of a page is the album.
 #[tauri::command]
-pub fn local_tracks(
+pub fn local_albums(
     app: tauri::AppHandle,
     offset: Option<usize>,
     limit: Option<usize>,
-) -> Result<TrackPage, String> {
+) -> Result<AlbumPage, String> {
     let store = Store::new(&app)?;
     let index = store.read_index();
-    let offset = offset.unwrap_or(0).min(index.tracks.len());
-    let limit = limit.unwrap_or(100).max(1);
-    Ok(TrackPage {
-        tracks: index
-            .tracks
-            .iter()
-            .skip(offset)
-            .take(limit)
-            .cloned()
-            .collect(),
-        total: index.tracks.len(),
-        offset,
+    let all = pure::albums(&index.tracks);
+    let (albums, next) = pure::album_page(&all, offset.unwrap_or(0), limit.unwrap_or(100));
+    Ok(AlbumPage {
+        albums,
+        total: all.len(),
+        offset: offset.unwrap_or(0).min(all.len()),
+        next: (next < all.len()).then_some(next),
     })
+}
+
+/// One album's tracks, in playing order. This is the within-an-album read: it is not paged,
+/// because an album is one thing to open.
+#[tauri::command]
+pub fn local_tracks(app: tauri::AppHandle, album_key: String) -> Result<Vec<LocalTrack>, String> {
+    let store = Store::new(&app)?;
+    let index = store.read_index();
+    Ok(pure::album_tracks(&index.tracks, &album_key))
 }
 
 /// The cached cover for an album, if the scan pulled one out.

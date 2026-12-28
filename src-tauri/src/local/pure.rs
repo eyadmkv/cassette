@@ -7,6 +7,8 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
+
+use super::scan::LocalTrack;
 use std::path::{Path, PathBuf};
 
 /// The containers a person's own library is actually in. Anything else in the folder is ignored
@@ -212,6 +214,80 @@ pub fn diff(
 
 /// The key an album's artwork is cached under: album artist and album, never the track, so a
 /// twelve track album writes one cover rather than twelve identical ones.
+/// One album in the library: the album itself rather than any one of its tracks.
+///
+/// The album view and the crate page over albums, never over tracks: paging by track splits an
+/// album across a page boundary and then sorts each page, so half an album appears in one place
+/// and half in another. An album is the unit, so an album is what a page holds.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AlbumSummary {
+    pub album_key: String,
+    pub album: String,
+    pub album_artist: String,
+    pub artwork: Option<String>,
+    pub tracks: usize,
+}
+
+/// Every album, once, in the order the tracks are read: album artist, then album. Anything with
+/// no number sorts last rather than first, and the file's path breaks the final tie so the order
+/// never depends on the order the walk happened to find files in.
+pub fn albums(tracks: &[LocalTrack]) -> Vec<AlbumSummary> {
+    let mut ordered: Vec<&LocalTrack> = tracks.iter().collect();
+    ordered.sort_by(|left, right| {
+        left.album_artist
+            .to_lowercase()
+            .cmp(&right.album_artist.to_lowercase())
+            .then_with(|| left.album.to_lowercase().cmp(&right.album.to_lowercase()))
+            .then_with(|| left.path.cmp(&right.path))
+    });
+    let mut seen: Vec<AlbumSummary> = Vec::new();
+    for track in ordered {
+        if let Some(known) = seen.iter_mut().find(|album| album.album_key == track.album_key) {
+            known.tracks += 1;
+            // One track carrying a cover is enough: the rest were tagged without one.
+            if known.artwork.is_none() && track.artwork.is_some() {
+                known.artwork = track.artwork.clone();
+            }
+            continue;
+        }
+        seen.push(AlbumSummary {
+            album_key: track.album_key.clone(),
+            album: track.album.clone(),
+            album_artist: track.album_artist.clone(),
+            artwork: track.artwork.clone(),
+            tracks: 1,
+        });
+    }
+    seen
+}
+
+/// One album's tracks, in playing order: disc, then track number, then title.
+pub fn album_tracks(tracks: &[LocalTrack], album_key: &str) -> Vec<LocalTrack> {
+    let mut held: Vec<LocalTrack> = tracks
+        .iter()
+        .filter(|track| track.album_key == album_key)
+        .cloned()
+        .collect();
+    held.sort_by(|left, right| {
+        left.disc_number
+            .unwrap_or(u32::MAX)
+            .cmp(&right.disc_number.unwrap_or(u32::MAX))
+            .then_with(|| left.track_number.unwrap_or(u32::MAX).cmp(&right.track_number.unwrap_or(u32::MAX)))
+            .then_with(|| left.title.to_lowercase().cmp(&right.title.to_lowercase()))
+            .then_with(|| left.path.cmp(&right.path))
+    });
+    held
+}
+
+/// One page of albums, with the offset the next page starts at, or None at the end. An album is
+/// never split: the unit of the page is the album.
+pub fn album_page(albums: &[AlbumSummary], offset: usize, limit: usize) -> (Vec<AlbumSummary>, usize) {
+    let start = offset.min(albums.len());
+    let size = limit.max(1);
+    let end = (start + size).min(albums.len());
+    (albums[start..end].to_vec(), end)
+}
+
 pub fn album_key(album_artist: &str, album: &str) -> String {
     format!(
         "{}\u{1f}{}",
@@ -234,6 +310,67 @@ pub fn artwork_file_stem(key: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn track(album_artist: &str, album: &str, disc: u32, number: u32, title: &str) -> LocalTrack {
+        LocalTrack {
+            id: format!("{album_artist}/{album}/{title}"),
+            path: format!("/music/{album_artist}/{album}/{number:02}-{title}.mp3"),
+            title: title.to_string(),
+            artist: album_artist.to_string(),
+            album_artist: album_artist.to_string(),
+            album: album.to_string(),
+            album_key: album_key(album_artist, album),
+            track_number: Some(number),
+            disc_number: Some(disc),
+            year: None,
+            duration_ms: 1_000,
+            artwork: None,
+            lyrics: None,
+            guessed: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn an_album_is_never_split_across_a_page() {
+        // Five albums of two tracks each, so a page of two albums and a page of three tracks
+        // would be different answers to the same question.
+        let mut tracks = Vec::new();
+        for index in 0..5 {
+            let album = format!("Album {index}");
+            tracks.push(track("Marina Fell", &album, 1, 1, "one"));
+            tracks.push(track("Marina Fell", &album, 1, 2, "two"));
+        }
+        let all = albums(&tracks);
+        assert_eq!(all.len(), 5, "one entry per album, not per track");
+
+        let mut paged = Vec::new();
+        let mut offset = 0;
+        loop {
+            let (page, next) = album_page(&all, offset, 2);
+            assert!(page.len() <= 2);
+            paged.extend(page.iter().map(|album| album.album.clone()));
+            if next >= all.len() {
+                break;
+            }
+            offset = next;
+        }
+        assert_eq!(paged.len(), 5, "every album appears once and none twice");
+        assert_eq!(paged, all.iter().map(|album| album.album.clone()).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn an_albums_tracks_are_in_playing_order() {
+        let mut tracks = vec![
+            track("Marina Fell", "Low Tide", 2, 1, "last ferry"),
+            track("Marina Fell", "Low Tide", 1, 2, "salt air"),
+            track("Marina Fell", "Low Tide", 1, 1, "tidewater"),
+        ];
+        tracks.reverse();
+        let key = album_key("Marina Fell", "Low Tide");
+        let held = album_tracks(&tracks, &key);
+        assert_eq!(held.iter().map(|track| track.title.as_str()).collect::<Vec<_>>(), vec!["tidewater", "salt air", "last ferry"]);
+        assert!(album_tracks(&tracks, "someone else").is_empty());
+    }
 
     #[test]
     fn only_audio_containers_are_read() {

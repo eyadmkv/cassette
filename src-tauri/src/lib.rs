@@ -939,6 +939,7 @@ pub fn run() {
             probe_result,
             local::local_pick_folder,
             local::local_scan,
+            local::local_albums,
             local::local_tracks,
             local::local_artwork,
             local::local_forget,

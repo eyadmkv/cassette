@@ -5,7 +5,7 @@
  */
 import { invoke } from "@tauri-apps/api/core";
 import { isTauri } from "../native";
-import type { ScanReport, TrackPage } from "./types";
+import type { AlbumPage, LocalTrack, ScanReport } from "./types";
 
 /** Ask for a folder and remember it. Null when the person closed the dialog. */
 export async function pickFolder(): Promise<string | null> {
@@ -19,10 +19,16 @@ export async function scanFolder(): Promise<ScanReport | null> {
   return invoke<ScanReport>("local_scan");
 }
 
-/** One page of the index, in index order. */
-export async function readTracks(offset = 0, limit = 100): Promise<TrackPage> {
-  if (!isTauri()) return { tracks: [], total: 0, offset };
-  return invoke<TrackPage>("local_tracks", { offset, limit });
+/** One page of albums, in album order. The album view and the crate ask for albums. */
+export async function readAlbums(offset = 0, limit = 100): Promise<AlbumPage> {
+  if (!isTauri()) return { albums: [], total: 0, offset, next: null };
+  return invoke<AlbumPage>("local_albums", { offset, limit });
+}
+
+/** One album's tracks, in playing order. Not paged: an album is one thing to open. */
+export async function readAlbumTracks(albumKey: string): Promise<LocalTrack[]> {
+  if (!isTauri()) return [];
+  return invoke<LocalTrack[]>("local_tracks", { albumKey });
 }
 
 /** The cached cover for an album key, if the scan pulled one out. */

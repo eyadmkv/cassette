@@ -43,9 +43,22 @@ export type ScanReport = {
   unreadable: ScanError[];
 };
 
-/** One page of the index. */
-export type TrackPage = {
-  tracks: LocalTrack[];
+/** One album in the library: the unit the album view and the crate page over. */
+export type AlbumSummary = {
+  albumKey: string;
+  album: string;
+  albumArtist: string;
+  artwork?: string;
+  tracks: number;
+};
+
+/**
+ * One page of albums. Paging by track would split an album across a page boundary and then sort
+ * each page, so half an album lands in one place and half in another; the unit is the album.
+ */
+export type AlbumPage = {
+  albums: AlbumSummary[];
   total: number;
   offset: number;
+  next: number | null;
 };

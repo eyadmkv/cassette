@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { albums, albumTracks, applyScan, compareTracks, dedupe, isInside, pageOf, sortTracks } from "./index";
-import type { LocalTrack, ScanReport } from "./types";
+import { albumRail, albums, albumTracks, applyScan, compareTracks, dedupe, isInside, pageOf, sortTracks } from "./index";
+import type { AlbumSummary, LocalTrack, ScanReport } from "./types";
 
 const track = (overrides: Partial<LocalTrack> = {}): LocalTrack => ({
   id: "/music/a/one.flac",
@@ -109,5 +109,26 @@ describe("paging", () => {
   it("clamps an offset past the end instead of answering nonsense", () => {
     expect(pageOf(many, 900, 10)).toEqual({ items: [], total: 25, offset: 25, next: null });
     expect(pageOf(many, -5, 10).offset).toBe(0);
+  });
+});
+
+describe("the album rail", () => {
+  const album = (albumArtist: string, name: string): AlbumSummary => ({
+    albumKey: `${albumArtist}\u0001${name}`,
+    album: name,
+    albumArtist,
+    tracks: 3,
+  });
+
+  it("indexes albums, not tracks: one entry per album whatever its track count", () => {
+    const rail = albumRail([album("Ada Winters", "Kite"), album("Ada Winters", "Rooftops"), album("Cedar & Ash", "Long Way")]);
+    expect(rail.A).toEqual({ firstIndex: 0, count: 2 });
+    expect(rail.C).toEqual({ firstIndex: 2, count: 1 });
+  });
+
+  it("files a name with no letter under #", () => {
+    const rail = albumRail([album("50 Cent", "Get Rich"), album("Ada Winters", "Kite")]);
+    expect(rail["#"]).toEqual({ firstIndex: 0, count: 1 });
+    expect(rail.A).toEqual({ firstIndex: 1, count: 1 });
   });
 });
