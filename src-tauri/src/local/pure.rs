@@ -177,12 +177,6 @@ pub struct Changes {
     pub removed: Vec<String>,
 }
 
-impl Changes {
-    pub fn unchanged(&self, total_seen: usize) -> usize {
-        total_seen.saturating_sub(self.added.len() + self.changed.len())
-    }
-}
-
 /// Compare what the folder holds now with what the manifest remembers.
 pub fn diff(
     manifest: &BTreeMap<String, ManifestEntry>,

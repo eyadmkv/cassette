@@ -30,10 +30,10 @@ struct Settings {
 /// One page of the index, for an interface that asks a screen at a time.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct TrackPage {
-    tracks: Vec<LocalTrack>,
-    total: usize,
-    offset: usize,
+pub struct TrackPage {
+    pub tracks: Vec<LocalTrack>,
+    pub total: usize,
+    pub offset: usize,
 }
 
 /// Everything this module keeps, in one place under the app's data folder.
