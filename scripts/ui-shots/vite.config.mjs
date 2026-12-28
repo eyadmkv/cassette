@@ -1,11 +1,17 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { readFileSync } from "node:fs";
 import path from "node:path";
+
+// The app reads its version from this define; without it here the harness page throws on mount
+// and every screen renders blank, which is what a screenshot of nothing looks like.
+const { version } = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
 
 // The screenshots render the real app with only the Tauri bridge replaced.
 export default defineConfig({
   root: path.resolve(import.meta.dirname),
   plugins: [react()],
+  define: { __APP_VERSION__: JSON.stringify(version) },
   resolve: {
     // Every importer of the Tauri bridge, whichever relative path it uses.
     alias: [
