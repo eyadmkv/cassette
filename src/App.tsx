@@ -164,6 +164,12 @@ export default function App() {
     await openInBrowser(RELEASES_URL);
   }, [openInBrowser]);
 
+  // A saved page that no longer loads is cleared once, so the failure is a one-time event
+  // rather than something that greets him on every launch until he plays something else.
+  const onUnavailable = useCallback(() => {
+    if (saved && routeKey(saved.route) === routeKey(route)) clearResume();
+  }, [saved, route]);
+
   const go = useCallback((next: Route) => {
     setRoute((current) => {
       setHistory((stack) => [...stack, current]);
@@ -381,6 +387,7 @@ export default function App() {
         onPlayContext={(uri) => void run(engine?.playContext(uri))}
         onQueue={(uri) => void run(engine?.enqueue(uri))}
         shelfSettings={shelfSettings}
+        onUnavailable={onUnavailable}
         onShelfTrack={(item: ShelfItem) => setShelfPreview({
           previousId: track?.id ?? null,
           track: {

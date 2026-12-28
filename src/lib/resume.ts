@@ -122,7 +122,9 @@ export function readResume(now = Date.now(), storage = safeStorage()): ResumeSta
   }
 }
 
-export function writeResume(state: ResumeState, storage = safeStorage()): void {
+/** Private on purpose: every write goes through saveResume, so the switch cannot be stepped
+ *  around by calling this one. */
+function writeResume(state: ResumeState, storage = safeStorage()): void {
   if (!storage) return;
   try {
     storage.setItem(STORAGE_KEY, JSON.stringify(state));

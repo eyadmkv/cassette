@@ -4,7 +4,6 @@ import {
   readResume,
   readResumeEnabled,
   saveResume,
-  writeResume,
   writeResumeEnabled,
   type ResumeState,
 } from "./resume";
@@ -53,7 +52,7 @@ const stored = (storage: Storage) => storage.getItem("cassette.resume");
 describe("what a launch restores", () => {
   it("keeps the page, the tape and the position", () => {
     const storage = new MemoryStorage();
-    writeResume(state(), storage);
+    saveResume(state(), storage);
     const read = readResume(NOW, storage);
     expect(read?.route).toEqual({ name: "album", id: "4aawyAB9vmqN3uQ7FjRGTy" });
     expect(read?.track?.title).toBe("Kid A");
@@ -62,13 +61,13 @@ describe("what a launch restores", () => {
 
   it("never restores a position past the end of the tape", () => {
     const storage = new MemoryStorage();
-    writeResume(state({ positionMs: 9_999_999 }), storage);
+    saveResume(state({ positionMs: 9_999_999 }), storage);
     expect(readResume(NOW, storage)?.positionMs).toBe(240_000);
   });
 
   it("counts an expired entry as nothing", () => {
     const storage = new MemoryStorage();
-    writeResume(state({ savedAt: NOW - 31 * DAY }), storage);
+    saveResume(state({ savedAt: NOW - 31 * DAY }), storage);
     expect(readResume(NOW, storage)).toBeNull();
     // And the entry is still there to be overwritten, not a reason to fail.
     expect(stored(storage)).not.toBeNull();
@@ -86,19 +85,19 @@ describe("what a launch restores", () => {
 
   it("does not restore a detail page that has no id", () => {
     const storage = new MemoryStorage();
-    writeResume(state({ route: { name: "artist", id: "  " } }), storage);
+    saveResume(state({ route: { name: "artist", id: "  " } }), storage);
     expect(readResume(NOW, storage)).toBeNull();
   });
 
   it("keeps a page that is not a detail page", () => {
     const storage = new MemoryStorage();
-    writeResume(state({ route: { name: "library" } }), storage);
+    saveResume(state({ route: { name: "library" } }), storage);
     expect(readResume(NOW, storage)?.route).toEqual({ name: "library" });
   });
 
   it("restores the page but no tape when nothing was playing", () => {
     const storage = new MemoryStorage();
-    writeResume(state({ track: null, positionMs: 0 }), storage);
+    saveResume(state({ track: null, positionMs: 0 }), storage);
     const read = readResume(NOW, storage);
     expect(read?.route).toEqual({ name: "album", id: "4aawyAB9vmqN3uQ7FjRGTy" });
     expect(read?.track).toBeNull();

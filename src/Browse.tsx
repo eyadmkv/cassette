@@ -327,9 +327,12 @@ export function Browse({
   onQueue,
   onShelfTrack,
   shelfSettings,
+  onUnavailable,
 }: {
   route: Route;
   catalog: Catalog;
+  /** A detail page whose id no longer loads, so the caller can stop restoring it. */
+  onUnavailable?: () => void;
   currentUri?: string;
   canGoBack: boolean;
   onBack: () => void;
@@ -358,6 +361,7 @@ export function Browse({
     catalog,
     currentUri,
     canGoBack,
+    onUnavailable,
     onBack,
     onOpen,
     onPlayTracks,
@@ -626,6 +630,7 @@ type DetailProps = {
   catalog: Catalog;
   currentUri?: string;
   canGoBack: boolean;
+  onUnavailable?: () => void;
   onBack: () => void;
   onOpen: (route: Route) => void;
 
@@ -643,6 +648,7 @@ function AlbumView({
   onPlayContext,
   onPlayTracks,
   onQueue,
+  onUnavailable,
 }: DetailProps & { id: string }) {
   const album = useLoad(`album:${id}`, (signal) => catalog.album(id, signal));
   const tracks = usePagedLoad(`album-tracks:${id}`, (offset, signal) => catalog.albumTracks(id, offset, signal));
@@ -681,6 +687,12 @@ function AlbumView({
     const timer = window.setTimeout(() => setSideFlipping(false), 440);
     return () => window.clearTimeout(timer);
   }, [id, playingSide?.label]);
+
+  // A page that no longer exists must not be restored again on the next launch.
+  const albumMissing = album.state === "ready" && album.data === null;
+  useEffect(() => {
+    if (albumMissing) onUnavailable?.();
+  }, [albumMissing, onUnavailable]);
 
   if (album.state === "loading" || tracks.state === "loading") {
     return <Stranded canGoBack={canGoBack} onBack={onBack}><p role="status">Loading the album…</p></Stranded>;
@@ -778,9 +790,13 @@ function AlbumView({
   );
 }
 
-function ArtistView({ id, catalog, currentUri, canGoBack, onBack, onOpen, onPlayContext }: DetailProps & { id: string }) {
+function ArtistView({ id, catalog, currentUri, canGoBack, onBack, onOpen, onPlayContext, onUnavailable }: DetailProps & { id: string }) {
   const artist = useLoad(`artist:${id}`, (signal) => catalog.artist(id, signal));
   const albums = usePagedLoad(`artist-albums:${id}`, (offset, signal) => catalog.artistAlbums(id, offset, signal));
+  const artistMissing = artist.state === "ready" && artist.data === null;
+  useEffect(() => {
+    if (artistMissing) onUnavailable?.();
+  }, [artistMissing, onUnavailable]);
   if (artist.state === "loading" || albums.state === "loading") {
     return <Stranded canGoBack={canGoBack} onBack={onBack}><p role="status">Loading the artist…</p></Stranded>;
   }
@@ -831,7 +847,7 @@ function ArtistView({ id, catalog, currentUri, canGoBack, onBack, onOpen, onPlay
   );
 }
 
-function PlaylistView({ id, catalog, currentUri, canGoBack, onBack, onPlayTracks, onPlayContext, onQueue }: DetailProps & { id: string }) {
+function PlaylistView({ id, catalog, currentUri, canGoBack, onBack, onPlayTracks, onPlayContext, onQueue, onUnavailable }: DetailProps & { id: string }) {
   const playlist = useLoad(`playlist:${id}`, (signal) => catalog.playlist(id, signal));
   const tracks = usePagedLoad(
     `playlist-tracks:${id}`,
@@ -839,6 +855,11 @@ function PlaylistView({ id, catalog, currentUri, canGoBack, onBack, onPlayTracks
     { keepRepeats: true },
 
   );
+  const playlistMissing = playlist.state === "ready" && playlist.data === null;
+  useEffect(() => {
+    if (playlistMissing) onUnavailable?.();
+  }, [playlistMissing, onUnavailable]);
+
   if (playlist.state === "loading" || tracks.state === "loading") {
     return <Stranded canGoBack={canGoBack} onBack={onBack}><p role="status">Loading the playlist…</p></Stranded>;
   }
