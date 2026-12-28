@@ -18,6 +18,11 @@ export type Album = {
   spineImage?: string;
   /** When the album was saved, as Spotify sent it. Only saved albums have one. */
   addedAt?: string;
+  /**
+   * The album's artist ids, in the order Spotify listed the credits. Kept because a
+   * shelf filed by artist needs to open that artist's page, and a joined name cannot.
+   */
+  artistIds?: string[];
 };
 
 export type Artist = {
@@ -87,6 +92,13 @@ const namesOf = (value: unknown): string =>
     .filter((name): name is string => Boolean(name))
     .join(", ");
 
+const idsOf = (value: unknown): string[] | undefined => {
+  const ids = arr(value)
+    .map((entry) => (isRecord(entry) ? text(entry.id) : undefined))
+    .filter((id): id is string => Boolean(id));
+  return ids.length ? ids : undefined;
+};
+
 const firstNameOf = (value: unknown): string | undefined => {
   const first = arr(value)[0];
   return isRecord(first) ? text(first.name) : undefined;
@@ -153,6 +165,7 @@ export function toAlbum(raw: unknown): Album | null {
     totalTracks: num(raw.total_tracks),
     image: bestImage(raw.images),
     spineImage: spineImage(raw.images),
+    artistIds: idsOf(raw.artists),
   };
 }
 
