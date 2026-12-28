@@ -812,6 +812,17 @@ type Shot = Record<string, number | boolean | null>;
       const css = getComputedStyle(img);
       return `img ${Math.round(rect.width)}x${Math.round(rect.height)} at x=${Math.round(rect.left)}, natural ${img.naturalWidth}x${img.naturalHeight}, tape ${Math.round(tape?.width ?? 0)}x${Math.round(tape?.height ?? 0)}, css w=${css.width} h=${css.height} left=${css.left} right=${css.right} top=${css.top} bottom=${css.bottom} fit=${css.objectFit} src=${img.currentSrc.split("/").pop()}`;
     })(),
+    // A cover drawn at its own pixel size is clipped to its top-left corner instead of being
+    // scaled into the tape, which on a bright cover reads as a blank white square. Both the
+    // shelf's spine and the deck's ledge use the same rule, so both are checked.
+    artBoxFits: [".spine .tape-art", ".ledge-spine .tape-art"].every((selector) => {
+      const img = document.querySelector<HTMLImageElement>(selector);
+      if (!img) return true;
+      const rect = img.getBoundingClientRect();
+      const tape = img.closest(".spine, .ledge-spine")?.getBoundingClientRect();
+      if (!tape) return true;
+      return rect.width <= tape.width - 12 && rect.height <= tape.height - 10;
+    }),
     ledgeArtBox: (() => {
       const img = document.querySelector<HTMLImageElement>(".ledge-spine .tape-art");
       if (!img) return null;

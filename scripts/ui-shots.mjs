@@ -317,6 +317,11 @@ function expectation(screen, size, shot) {
   // The header reads as two groups with the slack between them: the tabs a fixed distance from
   // the brand, and the right-hand group on the same margin as the rest of the page.
   const n = shot.numbers;
+  // The same cover rule in both places that draw one: an image sized at auto is painted at its
+  // own pixels and clipped, so only its top-left corner shows inside the tape.
+  if (n && n.artBoxFits === false) {
+    return `cover art is drawn outside its tape (${n.spineArtBox ?? n.ledgeArtBox ?? "no box"})`;
+  }
   if (n && n.navFromBrand !== null && n.navFromBrand !== undefined) {
     if (Math.abs(n.navFromBrand - HEADER.navFromBrand) > HEADER.tolerance) {
       return `the tabs sit ${n.navFromBrand}px from the brand, expected ${HEADER.navFromBrand}`;
