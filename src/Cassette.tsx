@@ -55,6 +55,7 @@ export function Cassette({
   playing,
   volume,
   sungLine,
+  plainLyrics,
 }: {
   track: Track | null;
   previous?: Track | null;
@@ -63,6 +64,8 @@ export function Cassette({
   volume?: React.ReactNode;
   /** The line being sung, printed on the label under the artist, where a note would be written. */
   sungLine?: string | null;
+  /** The sheet has words but no timing: the label says so rather than looking broken. */
+  plainLyrics?: boolean;
 }) {
   const title = track?.title ?? "Nothing playing";
   const artist = track?.artist ?? "Blank tape";
@@ -143,7 +146,10 @@ export function Cassette({
                 <strong style={{ fontSize: titleFontSize(name) }}>{name}</strong>
                 <span>{by}</span>
                 {!leaving && sungLine ? <span className="label-line" dir="auto">{sungLine}</span> : null}
-                {side?.album && side.album !== name && <em>{side.album}</em>}
+                {!leaving && !sungLine && plainLyrics ? <span className="label-line is-plain">words only</span> : null}
+                {/* The album line gives way to the marker: the label is a fixed height, and a
+                    marker that got clipped would be the same empty slot in a different coat. */}
+                {side?.album && side.album !== name && (sungLine || !plainLyrics) && <em>{side.album}</em>}
               </div>
             );
           })}

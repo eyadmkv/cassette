@@ -27,12 +27,14 @@ type Props = {
   open: boolean;
   /** The line being sung, for the label on the tape. Null when there is none. */
   onSungLine?: (line: { text: string; startMs: number } | null) => void;
+  /** Whether the words on the sheet carry timing, so the tape's label can say which it is. */
+  onTiming?: (state: "timed" | "plain" | null) => void;
 };
 
 /** What the sheet is showing, and the difference between nothing found and nothing asked. */
 type Status = "idle" | "loading" | "found" | "none" | "failed";
 
-export function LyricsPanel({ track, anchor, playing, onSeek, open, onSungLine }: Props) {
+export function LyricsPanel({ track, anchor, playing, onSeek, open, onSungLine, onTiming }: Props) {
   const [result, setResult] = useState<LyricsResult | null>(null);
   const [status, setStatus] = useState<Status>("idle");
   const [attempt, setAttempt] = useState(0);
@@ -113,6 +115,9 @@ export function LyricsPanel({ track, anchor, playing, onSeek, open, onSungLine }
 
   const starts = useMemo(() => result?.lines.map((line) => line.startMs) ?? [], [result]);
   const timed = starts.some((start) => start > 0);
+  // Words without timing are a real answer, not a failure, and they have to say so: a sheet
+  // that silently never follows looks exactly like a bug, which is how it gets reported.
+  const plainOnly = Boolean(result) && !timed;
   const durationMs = trackDurationMs && trackDurationMs > 0 ? trackDurationMs : 0;
 
   const livePosition = useCallback(() => {
@@ -255,6 +260,10 @@ export function LyricsPanel({ track, anchor, playing, onSeek, open, onSungLine }
     onSungLine(line ? { text: line.text, startMs: line.startMs } : null);
   }, [activeIndex, onSungLine, result, timed]);
 
+  useEffect(() => {
+    onTiming?.(result ? (timed ? "timed" : "plain") : null);
+  }, [onTiming, result, timed]);
+
   // Opening the sheet puts the sung line back in the middle without touching the follow itself.
   useEffect(() => {
     if (!open) return;
@@ -308,6 +317,11 @@ export function LyricsPanel({ track, anchor, playing, onSeek, open, onSungLine }
         <h2>Lyrics</h2>
         {result?.lines.length && timed && !following ? <button className="text lyrics-follow" onClick={followNow}>Follow</button> : null}
       </div>
+      {plainOnly ? (
+        <p className="lyrics-status lyrics-plain" role="status">
+          Words only: {result?.source} has no timing for this song, so the sheet will not follow along.
+        </p>
+      ) : null}
       {status === "loading" ? <p className="lyrics-status" role="status">Looking for lyrics…</p> : null}
       {status === "none" ? <p className="lyrics-status" role="status">This track has no lyrics.</p> : null}
       {status === "failed" ? (

@@ -28,8 +28,8 @@ export type LyricsProviderResult = {
 };
 
 /** Which answer the lyrics fetch gives: a timed lyric, nothing, or a failure. */
-let lyricsMode: "synced" | "none" | "error" = "synced";
-export function setLyricsMode(mode: "synced" | "none" | "error") {
+let lyricsMode: "synced" | "plain" | "none" | "error" = "synced";
+export function setLyricsMode(mode: "synced" | "plain" | "none" | "error") {
   lyricsMode = mode;
 }
 
@@ -47,6 +47,19 @@ const SYNCED = [
 export async function fetchLyricsProvider(): Promise<LyricsProviderResult | null> {
   if (lyricsMode === "error") throw new Error("provider unreachable");
   if (lyricsMode === "none") return null;
+  // Words with no timing at all: the case that used to look like a broken sheet.
+  if (lyricsMode === "plain") {
+    return {
+      source: "LRCLIB",
+      sourceHref: "https://lrclib.net/",
+      format: "plain",
+      lyrics: SYNCED.replace(/^\[[^\]]+\]/gm, ""),
+      title: "Kicking around on a piece of ground in your hometown",
+      artist: "Probe artist with a name long enough to reach the edge of the label",
+      durationSeconds: 240,
+      isrc: null,
+    };
+  }
   return {
     source: "LRCLIB",
     sourceHref: "https://lrclib.net/",

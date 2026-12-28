@@ -95,6 +95,9 @@ nav button[aria-current] { background: var(--color-ink); color: #fff; }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Words with no timing: the label says so in a quieter hand, so an empty line reads as a fact
+   rather than as a sheet that failed. */
+.label-text .label-line.is-plain { font-style: italic; font-weight: 500; letter-spacing: .04em; }
 @keyframes label-in { from { opacity: 0; } }
 
 .timeline { display: flex; align-items: center; gap: 14px; margin-top: 18px; font-size: 13px; font-weight: 600; }

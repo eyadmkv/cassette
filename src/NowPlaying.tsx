@@ -33,6 +33,7 @@ export function NowPlaying({
   const deck = useRef<HTMLElement>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sungLine, setSungLine] = useState<{ text: string; startMs: number } | null>(null);
+  const [plainLyrics, setPlainLyrics] = useState(false);
   const { current, previous } = useTrackTransition(track, deck);
   const ready = snapshot.connection === "ready";
 
@@ -90,6 +91,7 @@ export function NowPlaying({
             progress={duration ? Math.min(position / duration, 1) : 0}
             playing={playing}
             sungLine={sungLine?.text ?? null}
+            plainLyrics={plainLyrics}
             volume={
               <VolumeKnob
                 value={snapshot.volume}
@@ -218,6 +220,7 @@ export function NowPlaying({
           onSeek={(positionMs) => void run(engine?.seek(positionMs))}
           open={sheetOpen}
           onSungLine={setSungLine}
+          onTiming={(state) => setPlainLyrics(state === "plain")}
         />
       </section>
   );

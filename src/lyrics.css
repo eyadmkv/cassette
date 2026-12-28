@@ -17,6 +17,8 @@
 .lyrics-heading h2 { margin: 0; color: var(--color-ink); font-size: 14px; letter-spacing: .08em; text-transform: uppercase; }
 .lyrics-follow { padding: 5px 10px; border: 1px solid color-mix(in srgb, var(--color-ink) 25%, transparent); border-radius: 999px; }
 .lyrics-status { margin: 24px 0 18px; color: var(--lyric-upcoming); text-align: center; }
+/* The sheet has words but no timing: said once, quietly, where the heading is. */
+.lyrics-plain { margin: 6px 0 10px; font-size: 12px; line-height: 16px; text-align: left; color: var(--color-ink); }
 .lyrics-viewport {
   height: min(38vh, 360px);
   min-height: 200px;

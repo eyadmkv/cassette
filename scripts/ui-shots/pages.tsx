@@ -261,6 +261,10 @@ const screens: Record<string, () => React.ReactNode> = {
     setLyricsMode("synced");
     return deck();
   },
+  "lyrics-plain": () => {
+    setLyricsMode("plain");
+    return deck();
+  },
   "lyrics-empty": () => {
     setLyricsMode("none");
     return deck();
