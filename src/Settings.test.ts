@@ -25,6 +25,8 @@ it("shows Spotify sign-in errors in Settings", () => {
       onShelfSettingsChange: () => undefined,
       discord: DEFAULT_DISCORD_SETTINGS,
       onDiscordChange: () => undefined,
+      resume: true,
+      onResumeChange: () => undefined,
     }),
   );
 

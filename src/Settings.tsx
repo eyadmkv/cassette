@@ -39,6 +39,8 @@ export function Settings({
   onShelfSettingsChange,
   discord,
   onDiscordChange,
+  resume,
+  onResumeChange,
 }: {
   auth: AuthState;
   snapshot: PlaybackSnapshot;
@@ -55,6 +57,8 @@ export function Settings({
   onShelfSettingsChange: (settings: ShelfSettings) => void;
   discord: DiscordSettings;
   onDiscordChange: (settings: DiscordSettings) => void;
+  resume: boolean;
+  onResumeChange: (on: boolean) => void;
 }) {
   const [id, setId] = useState(auth.clientId);
   const [note, setNote] = useState("");
@@ -250,6 +254,27 @@ export function Settings({
         <h2>Playback</h2>
         <p role="status">{engineState}</p>
         <p className="fine">{engineLine}</p>
+      </div>
+
+      <div className="panel">
+        <h2>On launch</h2>
+        <fieldset className="shelf-setting">
+          <legend>Pick up where I left off</legend>
+          <p className="fine">
+            The last page, the tape that was on the deck, and how far into it you were. Nothing plays
+            until you press play.
+          </p>
+          <div className="setting-options">
+            <label>
+              <input type="radio" name="resume" checked={resume} onChange={() => onResumeChange(true)} />
+              On
+            </label>
+            <label>
+              <input type="radio" name="resume" checked={!resume} onChange={() => onResumeChange(false)} />
+              Off
+            </label>
+          </div>
+        </fieldset>
       </div>
 
       <div className="panel shelf-settings">

@@ -6,6 +6,7 @@ import { Settings } from "./Settings";
 import { Setup } from "./Setup";
 import { createSession } from "./lib/session";
 import { deckView, isTaken, toggleDeck, type ShelfPreview } from "./lib/deck-view";
+import { clearResume, readResume, readResumeEnabled, saveResume, writeResumeEnabled } from "./lib/resume";
 import { NowPlaying } from "./NowPlaying";
 import { isTauri, openExternal } from "./lib/native";
 import { createUpdater, tauriBackend, type UpdateState } from "./lib/update";
@@ -52,7 +53,10 @@ export default function App() {
   const [auth, setAuth] = useState<AuthState>({ phase: "unconfigured", clientId: "" });
   const [snapshot, setSnapshot] = useState<PlaybackSnapshot>(emptySnapshot);
   const [shelfPreview, setShelfPreview] = useState<ShelfPreview | null>(null);
-  const [route, setRoute] = useState<Route>({ name: "now" });
+  const [resumed, setResumed] = useState<ShelfPreview | null>(null);
+  const [saved] = useState(() => readResume());
+  const [resumeOn, setResumeOn] = useState(() => readResumeEnabled());
+  const [route, setRoute] = useState<Route>(() => saved?.route ?? { name: "now" });
   const [history, setHistory] = useState<Route[]>([]);
   const [notice, setNotice] = useState<string>("");
   const [shelfSettings, setShelfSettings] = useState<ShelfSettings>(() => readShelfSettings());
@@ -187,12 +191,77 @@ export default function App() {
     const timer = window.setTimeout(() => setShelfPreview(null), 12000);
     return () => window.clearTimeout(timer);
   }, [shelfPreview, taken, track]);
-  const deck = useMemo(() => deckView(shelfPreview, snapshot, draft), [shelfPreview, snapshot, draft]);
+  // Bring back the tape that was left on the deck, once there is a session to show it
+  // with. Nothing starts: this is a preview, the same way a pulled tape is.
+  useEffect(() => {
+    if (!resumeOn || auth.phase !== "ready" || !saved?.track) return;
+    setResumed({ track: saved.track, previousId: null, positionMs: saved.positionMs });
+  }, [auth.phase, resumeOn, saved]);
+
+  // The engine taking over replaces the restored tape, exactly as it does a pulled one.
+  useEffect(() => {
+    if (!resumed) return;
+    if (snapshot.track || snapshot.playing) setResumed(null);
+  }, [resumed, snapshot.track, snapshot.playing]);
+
+  // A session that is gone takes the saved tape with it.
+  useEffect(() => {
+    if (auth.phase !== "signed-out") return;
+    setResumed(null);
+    clearResume();
+  }, [auth.phase]);
+
+  // What the next launch should find: the page, the tape and how far in it was.
+  const latest = useRef({ route, track: snapshot.track, positionMs: snapshot.positionMs, resumed });
+  useEffect(() => {
+    latest.current = { route, track: snapshot.track, positionMs: snapshot.positionMs, resumed };
+  }, [route, snapshot.track, snapshot.positionMs, resumed]);
+  useEffect(() => {
+    if (!resumeOn) return;
+    // saveResume asks the switch again, so a cleanup that runs after the switch was
+    // turned off cannot write the entry back.
+    const remember = () => {
+      const now = latest.current;
+      const track = now.track ?? now.resumed?.track ?? null;
+      const positionMs = now.track ? now.positionMs : now.resumed?.positionMs ?? 0;
+      saveResume({ route: now.route, track, positionMs, savedAt: Date.now() });
+    };
+    const timer = window.setInterval(remember, 15_000);
+    window.addEventListener("pagehide", remember);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("pagehide", remember);
+      remember();
+    };
+  }, [resumeOn]);
+
+  // The restored tape continues from where it was left. The engine decides when it has
+  // the track, so this waits for the snapshot to name it and seeks once, then forgets.
+  const pendingSeek = useRef<{ id: string; positionMs: number } | null>(null);
+  useEffect(() => {
+    const pending = pendingSeek.current;
+    if (!pending || !engine) return;
+    if (snapshot.track?.id !== pending.id) return;
+    pendingSeek.current = null;
+    void run(engine.seek(pending.positionMs));
+  }, [snapshot.track, engine, run]);
+
+  const shown = resumed ?? shelfPreview;
+  const deck = useMemo(() => deckView(shown, snapshot, draft), [shown, snapshot, draft]);
 
   const toggle = useCallback(() => {
     if (!engine) return;
-    void run(toggleDeck(engine, deck));
-  }, [engine, deck, run]);
+    const tape = resumed && deck.pulled ? resumed : null;
+    const resumeFrom = tape?.positionMs ?? 0;
+    if (!tape || resumeFrom <= 0) {
+      void run(toggleDeck(engine, deck));
+      return;
+    }
+    // Start the tape and let the snapshot say when the engine has it; the seek lands in
+    // the effect above, once, rather than on a guessed timer.
+    pendingSeek.current = { id: tape.track.id, positionMs: resumeFrom };
+    void run(engine.playContext(tape.track.id));
+  }, [engine, deck, resumed, run]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -246,6 +315,15 @@ export default function App() {
         auth={auth}
         snapshot={snapshot}
         update={update}
+        resume={resumeOn}
+        onResumeChange={(on: boolean) => {
+          setResumeOn(on);
+          writeResumeEnabled(on);
+          if (!on) {
+            setResumed(null);
+            clearResume();
+          }
+        }}
         onSaveClientId={(value) => session.saveClientId(value)}
         onConnect={() => void run(session.connect())}
 

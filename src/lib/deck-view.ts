@@ -1,7 +1,12 @@
 import type { PlaybackEngine, PlaybackSnapshot, Track } from "./playback";
 
 /** A tape sent from the shelf, and the track that was on the deck at the time. */
-export type ShelfPreview = { track: Track; previousId: string | null };
+export type ShelfPreview = {
+  track: Track;
+  previousId: string | null;
+  /** Where the tape was left, when it is being brought back rather than pulled. */
+  positionMs?: number;
+};
 
 /** True once the engine reports something that replaces the pulled tape's preview. */
 export function isTaken(preview: ShelfPreview, { track, playing }: PlaybackSnapshot): boolean {
@@ -21,8 +26,8 @@ export function deckView(preview: ShelfPreview | null, snapshot: PlaybackSnapsho
       pulled: true,
       track: preview.track,
       playing: false,
-      position: 0,
-      duration: 0,
+      position: preview.positionMs ?? 0,
+      duration: preview.positionMs === undefined ? 0 : preview.track.durationMs,
       pausable: snapshot.playing,
       // With nothing loaded there is nothing to resume, so Play starts the tape.
       startUri: snapshot.track || snapshot.playing ? undefined : preview.track.id,
