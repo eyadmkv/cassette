@@ -267,11 +267,11 @@ export async function fetchLyrics(track: Track, signal?: AbortSignal): Promise<L
   for (const provider of LYRICS_PROVIDER_ORDER) {
     if (signal?.aborted) return plainFallback;
     const remaining = deadline - performance.now();
-    // A spent budget is a miss, even with plain lyrics held from an earlier provider.
-    if (remaining <= 0) return null;
+    // Keep already matched plain lyrics when the walk has no budget left.
+    if (remaining <= 0) return plainFallback;
     try {
       const result = await within(fetchLyricsProvider(provider, track), remaining);
-      if (result === OUT_OF_TIME) return null;
+      if (result === OUT_OF_TIME) return plainFallback;
       if (!result || !matchesTrack(result, track)) continue;
       const lines = parseLyrics(result);
       if (!lines.length) continue;

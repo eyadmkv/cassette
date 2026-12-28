@@ -656,6 +656,57 @@ fn best_lrclib_hit<'a>(q: &TrackQuery<'_>, candidates: &'a [Value]) -> Option<&'
         })
 }
 
+const SYNCED_DURATION_TOLERANCE_SECONDS: f64 = 15.0;
+
+fn strip_lrc_timestamps(lyrics: &str) -> String {
+    lyrics
+        .lines()
+        .map(|line| {
+            let mut text = line;
+            while let Some(after_open) = text.strip_prefix('[') {
+                let Some((timestamp, rest)) = after_open.split_once(']') else {
+                    break;
+                };
+                let valid = timestamp
+                    .split_once(':')
+                    .is_some_and(|(minutes, seconds)| {
+                        !minutes.is_empty()
+                            && minutes.bytes().all(|byte| byte.is_ascii_digit())
+                            && seconds
+                                .split_once('.')
+                                .map_or(seconds, |(whole, _)| whole)
+                                .bytes()
+                                .all(|byte| byte.is_ascii_digit())
+                    });
+                if !valid {
+                    break;
+                }
+                text = rest;
+            }
+            text.trim()
+        })
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn lrclib_lyrics(q: &TrackQuery<'_>, hit: &Value) -> Option<(&'static str, String)> {
+    let synced = text(hit, &["syncedLyrics"]);
+    let plain = text(hit, &["plainLyrics"]);
+    let duration_delta = number(hit, &["duration"])
+        .map(|duration| (duration - q.duration_seconds).abs());
+    if let Some(synced) = synced {
+        if duration_delta.is_some_and(|delta| delta > SYNCED_DURATION_TOLERANCE_SECONDS) {
+            let lyrics = plain
+                .map(str::to_string)
+                .unwrap_or_else(|| strip_lrc_timestamps(synced));
+            return (!lyrics.trim().is_empty()).then_some(("plain", lyrics));
+        }
+        return Some(("lrc", synced.to_string()));
+    }
+    plain.map(|lyrics| ("plain", lyrics.to_string()))
+}
+
 async fn lrclib(client: &Client, q: &TrackQuery<'_>) -> Result<Option<Value>, String> {
     let endpoint = url(
         "https://lrclib.net/api/search",
@@ -679,21 +730,9 @@ async fn lrclib(client: &Client, q: &TrackQuery<'_>) -> Result<Option<Value>, St
         return Ok(None);
     };
 
-    let format = if text(hit, &["syncedLyrics"]).is_some() {
-        "lrc"
-    } else {
-        "plain"
-    };
-    let Some(lyrics) = text(
-        hit,
-        if format == "lrc" {
-            &["syncedLyrics"]
-        } else {
-            &["plainLyrics"]
-        },
-    ) else {
-        return Ok(None);
-    };
+    let (format, lyrics) = lrclib_lyrics(q, hit).ok_or_else(|| {
+        "LRCLIB returned lyrics without usable text".to_string()
+    })?;
     Ok(Some(result(
         "LRCLIB",
         "https://lrclib.net/",
@@ -809,17 +848,6 @@ mod tests {
     }
 
     #[test]
-    fn duration_breaks_ties_between_matching_candidates() {
-        let wanted = query("Creep", "Radiohead", 238.0);
-        let close = candidate("Creep", "Radiohead", 239.0);
-        let far = candidate("Creep", "Radiohead", 260.0);
-        assert!(
-            candidate_score(&wanted, &close, &["duration"])
-                < candidate_score(&wanted, &far, &["duration"])
-        );
-    }
-
-    #[test]
     fn version_and_feature_text_is_stripped() {
         for title in [
             "Creep - 2011 Remaster",
@@ -889,4 +917,76 @@ mod tests {
         assert_eq!(provider_timeout("lrc.red"), Duration::from_secs(3));
         assert_eq!(provider_timeout("Unison"), Duration::from_secs(3));
     }
+
+    fn lrclib_candidate(duration: f64, isrc: Option<&str>, title: &str) -> Value {
+        json!({
+            "trackName": title,
+            "artistName": "Radiohead",
+            "duration": duration,
+            "isrc": isrc,
+            "syncedLyrics": "[00:01.00]timed words",
+            "plainLyrics": "plain words"
+        })
+    }
+
+    #[test]
+    fn lrclib_prefers_the_matching_isrc_before_duration() {
+        let mut wanted = query("Creep", "Radiohead", 238.0);
+        wanted.isrc = Some("GBAYE0000001");
+        let without_isrc = lrclib_candidate(238.0, None, "Creep");
+        let with_isrc = lrclib_candidate(260.0, Some("GBAYE0000001"), "Creep");
+        let records = [without_isrc, with_isrc.clone()];
+
+        assert_eq!(best_lrclib_hit(&wanted, &records), Some(&with_isrc));
+    }
+
+    #[test]
+    fn lrclib_uses_duration_to_rank_candidates_without_isrc() {
+        let wanted = query("Creep", "Radiohead", 238.0);
+        let farther = lrclib_candidate(260.0, None, "Creep");
+        let closer = lrclib_candidate(239.0, None, "Creep");
+        let records = [farther, closer.clone()];
+
+        assert_eq!(best_lrclib_hit(&wanted, &records), Some(&closer));
+    }
+
+    #[test]
+    fn lrclib_duration_ranking_is_not_limited_by_the_old_five_second_gate() {
+        let wanted = query("Creep", "Radiohead", 238.0);
+        let farther = lrclib_candidate(270.0, None, "Creep");
+        let closer = lrclib_candidate(246.0, None, "Creep");
+        let records = [farther, closer.clone()];
+
+        assert_eq!(best_lrclib_hit(&wanted, &records), Some(&closer));
+    }
+
+    #[test]
+    fn lrclib_never_selects_a_nonmatching_candidate_for_its_duration() {
+        let wanted = query("Creep", "Radiohead", 238.0);
+        let exact_but_wrong = lrclib_candidate(238.0, None, "Karma Police");
+        let matching = lrclib_candidate(250.0, None, "Creep");
+        let records = [exact_but_wrong, matching.clone()];
+
+        assert_eq!(best_lrclib_hit(&wanted, &records), Some(&matching));
+    }
+
+    #[test]
+    fn lrclib_drops_timing_when_the_candidate_duration_is_over_fifteen_seconds_off() {
+        let wanted = query("Creep", "Radiohead", 238.0);
+        let candidate = lrclib_candidate(254.0, None, "Creep");
+
+        assert_eq!(
+            lrclib_lyrics(&wanted, &candidate),
+            Some(("plain", "plain words".to_string()))
+        );
+    }
+
+    #[test]
+    fn lrclib_strips_timestamps_when_only_synced_text_is_available() {
+        assert_eq!(
+            strip_lrc_timestamps("[00:01.00]First line\n[00:02.50]Second line"),
+            "First line\nSecond line"
+        );
+    }
+
 }
