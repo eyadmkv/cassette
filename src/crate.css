@@ -172,7 +172,7 @@
   bottom: 24px;
   width: 56px;
   border-radius: 1px;
-  background: color-mix(in oklab, var(--color-surface) 88%, transparent);
+  background: color-mix(in oklab, var(--color-surface) 96%, transparent);
   box-shadow: inset 1px 0 0 color-mix(in oklab, var(--color-border) 70%, transparent);
   animation: crate-sheen 1.2s ease-in-out infinite;
 }

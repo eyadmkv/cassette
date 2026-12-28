@@ -190,6 +190,16 @@ export function Crate({ crate, deckHeight, letterIndexStatus = "complete", onPul
               role="option"
               aria-selected={entry.front}
               aria-label={divider ? `${divider.letter} divider` : `${label}, ${artist?.records ?? 0} records`}
+              onClick={() => {
+                // A click on a strip brings it to the front; a click on the front record pulls it
+                // out. Nothing starts playing, because pulling is looking, not playing.
+                if (entry.front) {
+                  const album = artist ? firstAlbumOf(crate, artist.key) : null;
+                  if (album && onPull) onPull(album, front);
+                  return;
+                }
+                if (!isLetter) flipTo(front + (entries.indexOf(entry)));
+              }}
               className={`crate-slot${entry.front ? " is-front" : ""}${isLetter ? " is-divider" : ""}`}
               style={{
                 left: entry.x,

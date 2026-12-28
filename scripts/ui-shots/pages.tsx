@@ -89,7 +89,9 @@ function Shell({ children }: { children: React.ReactNode }) {
         </div>
         <div className="header-right">
           <p role="status">Connected to Spotify</p>
-          <span className="header-version">v0.4.0</span>
+          {/* The app's own version, from the same define the app reads, so a still cannot
+              report a version the app is not. */}
+          <span className="header-version">{`v${__APP_VERSION__}`}</span>
         </div>
       </header>
       <main>
