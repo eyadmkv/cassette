@@ -53,15 +53,7 @@ const snapshot = {
  * square. One in eight is a near-white cover on purpose: that is the worst case for the label
  * printed over it, and a fixture that never draws one cannot show it going wrong.
  */
-const COVERS = [
-  "./fixtures/cover-1.jpg",
-  "./fixtures/cover-2.jpg",
-  "./fixtures/cover-3.jpg",
-  "./fixtures/cover-4.jpg",
-  "./fixtures/cover-5.jpg",
-  "./fixtures/cover-6.jpg",
-  "./fixtures/cover-7.jpg",
-];
+const COVERS = Array.from({ length: 40 }, (_, index) => `./fixtures/cover-${index + 1}.jpg`);
 /** A washed-out photograph, for the worst case a label is ever printed over. */
 const PALE_COVER = "./fixtures/cover-pale.jpg";
 
