@@ -19,7 +19,6 @@ import type {
 } from "../playback";
 import { emptySnapshot, fillTrackFields } from "../playback";
 
-export { fillTrackFields };
 import { isTrackUri } from "../deck-view";
 import { query, SpotifyApiError, type Api } from "./api";
 import {

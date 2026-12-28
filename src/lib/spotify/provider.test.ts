@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { anchorFor, apiRepeat, fillTrackFields, mapSdkState, orderFrom } from "./provider";
+import { anchorFor, apiRepeat, mapSdkState, orderFrom } from "./provider";
+import { fillTrackFields } from "../playback";
 import type { SdkState } from "./player";
 
 const state = (patch: Partial<SdkState> = {}): SdkState => ({
