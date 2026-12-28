@@ -1,1 +1,1 @@
-Windows: installing Cassette no longer asks about Soloist, and Settings no longer offers it. The "Now playing" lettering is gone from the top of Home.
+Windows: sign-in errors now appear where you made them instead of vanishing, and the player no longer sits on "Starting Cassette's player" after a cancelled or failed sign-in. Cassette now allows only one copy at a time.
