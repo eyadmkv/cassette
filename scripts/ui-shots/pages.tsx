@@ -482,6 +482,44 @@ const screens: Record<string, () => React.ReactNode> = {
       </section>
     </Shell>
   ),
+  // The shelf with local tapes on it, in the six cases the design argues about: a Spotify album
+  // with a cover, a local album that has artwork, a single file whose name is all it has, a
+  // mixtape, a folder of three hundred loose tracks, and a Spotify album with no cover at all.
+  "local-shelf": () => {
+    const items: ShelfItem[] = [
+      { id: "sp-1", name: "Low Tide", by: "Marina Fell", image: coverFor(1), trackCount: 12, uri: "spotify:album:1" },
+      { id: "local:album:a|b", name: "Kitchen 2019", by: "Recorded at home", image: coverFor(7), trackCount: 9, source: "local", written: true, side: null },
+      // A single file whose name is all it has: the transform has already taken the number off
+      // and split the artist out, so this is what the spine is handed.
+      { id: "local:album:c|d", name: "Low Tide", by: "Marina Fell", trackCount: 1, face: "blank", source: "local", written: true, side: null },
+      { id: "mix-1", name: "Sunday tapes", by: "18 tracks", trackCount: 18, face: "paper", uri: "spotify:playlist:1" },
+      { id: "local:folder:eyad|music", name: "Eyad", by: "Music", trackCount: 300, face: "blank", source: "local", written: true, side: null },
+      { id: "sp-2", name: "No cover", by: "Somebody", trackCount: 7, uri: "spotify:album:2" },
+    ];
+    return (
+      <Shell>
+        <section className="page shelf-page">
+          <h1>Library</h1>
+          <div className="tabs" role="tablist" aria-label="Library section">
+            {(["Playlists", "Albums", "Artists", "Liked"] as const).map((name) => (
+              <button key={name} role="tab" aria-selected={name === "Albums"} aria-pressed={name === "Albums"}>
+                {name === "Liked" ? "Liked songs" : name}
+              </button>
+            ))}
+          </div>
+          <Shelf
+            label="Saved albums"
+            items={items}
+            totalItems={items.length}
+            letterIndex={{ E: 4, K: 1, L: 0, N: 5, S: 3 }}
+            letterIndexStatus="complete"
+            onPlay={() => undefined}
+            openDeck={() => undefined}
+          />
+        </section>
+      </Shell>
+    );
+  },
   playlists: () => (
     <Shell>
       <section className="page shelf-page">
