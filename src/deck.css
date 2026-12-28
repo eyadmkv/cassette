@@ -56,6 +56,11 @@
   margin-inline: auto;
 }
 main:has(.ledge) { padding-inline: 0; align-items: flex-start; }
+/* The ledge runs edge to edge, the way a shelf does, but everything standing on it keeps the
+   page's outer margin. Taking the horizontal padding off the whole deck is what welded the
+   lyric sheet to the window's right edge. */
+.deck { padding-inline: 32px; }
+.deck > .ledge { margin-inline: -32px; }
 .ledge {
   --ledge-pad-x: 24px;
   --ledge-pad-y: 4px;

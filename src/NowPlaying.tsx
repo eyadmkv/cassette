@@ -54,9 +54,12 @@ export function NowPlaying({
         <div className="ledge" aria-hidden="true">
           <div className="ledge-case">
             {[previous, current].map((side, index) =>
-              side?.artworkUrl && (index === 1 || side.artworkUrl !== current?.artworkUrl) ? (
+              side && (index === 1 || side.artworkUrl !== current?.artworkUrl) ? (
+                // A track with no artwork still draws its tape, plain, with the title on the
+                // label: the cassette is the app's identity and it must not vanish because
+                // Spotify sent no cover for this one.
                 <span
-                  key={side.artworkUrl}
+                  key={side.artworkUrl ?? `plain-${index}`}
                   className={`ledge-spine ${index ? "is-entering" : "is-leaving"}`}
                 >
                   <SpineArt url={side.artworkUrl} title={side.title} artist={side.artist} />
