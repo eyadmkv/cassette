@@ -84,11 +84,23 @@ function git(args) {
   return execFileSync("git", args, { encoding: "utf8" }).trim();
 }
 
+function exists(rev) {
+  try {
+    git(["rev-parse", "--verify", "--quiet", rev]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function read(tag) {
+  // A tag that has not been made yet is checked against HEAD, so the answer can be had
+  // before the tag exists.
+  const end = tag && exists(tag) ? tag : "HEAD";
   const previous = tag
-    ? git(["describe", "--tags", "--abbrev=0", "--match", "v*", `${tag}^`])
+    ? git(["describe", "--tags", "--abbrev=0", "--match", "v*", `${end}^`])
     : git(["describe", "--tags", "--abbrev=0", "--match", "v*"]);
-  const range = `${previous}..${tag ?? "HEAD"}`;
+  const range = `${previous}..${end}`;
   const raw = git(["log", "--no-merges", "--format=%s%x00%b%x01", range]);
   const commits = raw
     .split("\u0001")
@@ -98,7 +110,7 @@ function read(tag) {
       const [subject, ...rest] = entry.split("\u0000");
       return { subject: subject.trim(), body: rest.join("\u0000").trim() };
     });
-  const changedFiles = git(["diff", "--name-only", previous, tag ?? "HEAD"]).split("\n").filter(Boolean);
+  const changedFiles = git(["diff", "--name-only", previous, end]).split("\n").filter(Boolean);
   return { previous, commits, changedFiles };
 }
 
