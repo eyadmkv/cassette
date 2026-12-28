@@ -197,6 +197,18 @@
 .tape-face.is-paper { background: linear-gradient(90deg, #cdc5b2, #f6f1e3 9%, #efe9d9 48%, #d6ceba 100%); }
 .spine-label.is-paper { position: absolute; inset: 0; justify-content: center; padding: 10px 9px; background: none; color: #1b1a17; }
 .spine-label.is-paper .spine-side { margin-top: 3px; color: #4a463c; }
+/* A local item is a cassette in a case with an insert cut by hand: it stops 6px short of the top,
+   so bare case shows above it. The mixtape is card to the edge because a card has no case. */
+.tape-face.is-local { background: var(--color-surface-inset); }
+.tape-face.is-local .tape-art { inset: 13px 7px 5px; }
+.tape-face.is-local .spine-label.is-paper { inset: 13px 7px 5px; background: var(--color-surface); color: var(--on-object, var(--color-ink)); }
+.tape-face.is-local .spine-label.is-paper .spine-side { color: var(--on-object-muted, var(--color-ink)); }
+/* A paper sticker, not a printed J-card: the band is stock, and its ink comes from the object. */
+.tape-face.is-local .spine-label { background: var(--color-surface); color: var(--on-object, var(--color-ink)); }
+.tape-face.is-local .spine-label .spine-artist,
+.tape-face.is-local .spine-label .spine-side { color: var(--on-object-muted, var(--color-ink)); }
+/* A name a person wrote is not printed in heavy type: at 800 a filename reads as a shout. */
+.spine-title.is-written { font-weight: 600; }
 .spine:hover .tape-face { transform: translateY(-4px); --rest-shadow: 0 7px 12px #000a, inset 0 1px 0 #ffffff80; box-shadow: var(--rest-shadow); filter: none; }
 .is-pulled .spine { transform: perspective(700px) translateZ(42px) rotateX(-6deg); transition: transform 200ms cubic-bezier(.2, .7, .3, 1); }
 .is-pulled .spine .tape-face { transform: none; filter: none; --rest-shadow: 0 0 0 2px var(--color-accent), 0 18px 24px #000b; box-shadow: var(--rest-shadow); transition: box-shadow 200ms cubic-bezier(.2, .7, .3, 1); }

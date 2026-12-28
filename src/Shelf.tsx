@@ -28,8 +28,21 @@ export type ShelfItem = {
   uri?: string;
   /** How many tracks the item holds, which sets how wide its tape stands. Unknown until loaded. */
   trackCount?: number;
-  /** A playlist has no cover to print on, so its tape wears a paper label instead of art. */
-  face?: "art" | "paper";
+  /**
+   * A playlist has no cover to print on, so its tape wears a paper label instead of art; a local
+   * item with no artwork is a cassette in a case with no insert printed, which is `blank`.
+   */
+  face?: "art" | "paper" | "blank";
+  /** A local tape is undyed with a hand-cut insert, so its case shows a bare lip above the art. */
+  source?: "spotify" | "local";
+  /** The folder a local tape came from, relative to the folder the person picked. */
+  folder?: string;
+  /** How many discs a local album has; the spine prints the disc letter only when there is more than one. */
+  sides?: number;
+  /** The spine's third line, or null to drop it. Undefined keeps the factory print. */
+  side?: string | null;
+  /** True when the name was written by a person rather than printed by a plant. */
+  written?: boolean;
   /** The spine's second line when the item has no artist to name, such as a playlist's track count. */
   subtitle?: string;
 };
@@ -925,13 +938,18 @@ export function Shelf({
                       }
                     }}
                   >
-                    <span className={`tape-face${tape.face === "paper" ? " is-paper" : ""}`}>
+                    <span
+                      className={`tape-face${tape.face === "paper" ? " is-paper" : ""}${tape.source === "local" ? " is-local" : ""}`}
+                    >
                       <SpineArt
-                        url={tape.face === "paper" ? undefined : (tape.spineImage ?? tape.image)}
+                        url={tape.face === "paper" || tape.face === "blank" ? undefined : (tape.spineImage ?? tape.image)}
                         title={tape.name}
                         artist={second}
                         intensity={labelIntensity}
                         face={tape.face}
+                        source={tape.source}
+                        side={tape.side}
+                        written={tape.written}
                       />
                     </span>
                   </button>
