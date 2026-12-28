@@ -27,6 +27,11 @@ export type CrateProps = {
   onPull?: (album: Album, index: number) => void;
   /** Where the run starts, so Back returns to the same front record. */
   initialFront?: number;
+  /** The front record, when the page holds it, so a re-filing can keep the same record at the front. */
+  front?: number;
+  onFrontChange?: (index: number) => void;
+  /** Filed by record count the rail has nothing to point at: it closes and stops taking presses. */
+  railOff?: boolean;
   /** The list has not answered yet: the crate holds its shape with skeleton strips. */
   loading?: boolean;
   /** The list failed: the crate keeps its box and offers one retry. */
@@ -39,7 +44,7 @@ export type CrateProps = {
  * art. One axis only. The wheel, the drag and the arrow keys all flip it, and nothing else on the
  * page moves when they do.
  */
-export function Crate({ crate, deckHeight, letterIndexStatus = "complete", onPull, initialFront = 0, loading = false, failed = false, onRetry }: CrateProps) {
+export function Crate({ crate, deckHeight, letterIndexStatus = "complete", onPull, initialFront = 0, front: controlledFront, onFrontChange, railOff = false, loading = false, failed = false, onRetry }: CrateProps) {
   const run = useMemo(() => crateRun(crate), [crate]);
   const art = useMemo(() => {
     const images = new Map<string, string | undefined>();
@@ -52,7 +57,14 @@ export function Crate({ crate, deckHeight, letterIndexStatus = "complete", onPul
     return images;
   }, [crate.items]);
 
-  const [front, setFront] = useState(() => clampFront(run, initialFront));
+  const [ownFront, setOwnFront] = useState(() => clampFront(run, initialFront));
+  const front = clampFront(run, controlledFront ?? ownFront);
+  // The wheel handler is mounted once per run, so it reads the front from a ref instead of a
+  // stale closure: a wheel that flipped from an old index would jump the run backwards.
+  const frontRef = useRef(front);
+  frontRef.current = front;
+  const onFrontChangeRef = useRef(onFrontChange);
+  onFrontChangeRef.current = onFrontChange;
   // One printed colour per spine, taken from the record's own cover, so a spine is a strip of
   // ink rather than a photograph with a filter over it.
   const [palettes, setPalettes] = useState<Map<string, Palette>>(() => new Map());
@@ -119,7 +131,11 @@ export function Crate({ crate, deckHeight, letterIndexStatus = "complete", onPul
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [art, spineKeys]);
 
-  const flipTo = useCallback((index: number) => setFront(clampFront(run, index)), [run]);
+  const flipTo = useCallback((index: number) => {
+    const next = clampFront(run, index);
+    if (controlledFront === undefined) setOwnFront(next);
+    onFrontChangeRef.current?.(next);
+  }, [run, controlledFront]);
 
   const onKeyDown = (event: React.KeyboardEvent) => {
     if (event.key === "ArrowLeft") flipTo(front - 1);
@@ -144,11 +160,11 @@ export function Crate({ crate, deckHeight, letterIndexStatus = "complete", onPul
       const steps = Math.trunc(carried / 40);
       if (!steps) return;
       carried -= steps * 40;
-      setFront((current) => clampFront(run, current + steps));
+      flipTo(frontRef.current + steps);
     };
     element.addEventListener("wheel", onWheel, { passive: false });
     return () => element.removeEventListener("wheel", onWheel);
-  }, [run]);
+  }, [flipTo]);
 
   const caption = frontItem?.kind === "artist"
     ? { name: frontItem.artist, records: frontItem.records }
@@ -246,18 +262,22 @@ export function Crate({ crate, deckHeight, letterIndexStatus = "complete", onPul
           </div>
         ) : null}
       </div>
-      <div className="crate-rail" aria-label="Jump to a letter">
+      <div className={`crate-rail${railOff ? " is-off" : ""}`} aria-label={railOff ? "Letter rail, unavailable while the crate is filed by record count" : "Jump to a letter"}>
         {SHELF_LETTERS.map((letter) => {
-          const state = railState(crate.letters as LetterIndex, letterIndexStatus, letter, match);
+          // Sorted by count there is no letter to match, so every entry reads as unknown rather
+          // than as a letter the crate does not hold: the difference is the truth of the reason.
+          const state = railOff ? "unknown" : railState(crate.letters as LetterIndex, letterIndexStatus, letter, match);
           const target = railTarget(run, letter);
           return (
             <button
               key={letter}
               type="button"
               className={`crate-letter-key is-${state}`}
-              aria-disabled={state === "empty" || undefined}
-              tabIndex={state === "empty" ? -1 : 0}
-              onClick={() => target !== null && flipTo(target)}
+              aria-disabled={railOff || state === "empty" || undefined}
+              tabIndex={railOff || state === "empty" ? -1 : 0}
+              onClick={() => {
+                if (!railOff && target !== null) flipTo(target);
+              }}
             >
               {letter}
             </button>

@@ -19,12 +19,17 @@ import { setTimeout as delay } from "node:timers/promises";
 
 const OUT = "/downloads/ui-shots";
 /** The content areas to shoot at. 1440x790 is the window he runs; 900x640 is the floor. */
-const SIZES = [
-  { width: 1440, height: 790 },
-  { width: 900, height: 640 },
-  { width: 1280, height: 800 },
-];
-const SCREENS = ["now-playing", "library", "crate", "crate-loading", "crate-empty", "crate-failed", "library-artists", "artist-page", "album-page", "album-failed", "album-missing", "liked", "lyrics", "lyrics-plain", "lyrics-empty", "lyrics-error", "app"];
+const SIZES = process.env.SHOT_SIZES
+  ? process.env.SHOT_SIZES.split(",").map((pair) => {
+      const [width, height] = pair.split("x").map(Number);
+      return { width, height };
+    })
+  : [
+      { width: 1440, height: 790 },
+      { width: 900, height: 640 },
+      { width: 1280, height: 800 },
+    ];
+const SCREENS = ["now-playing", "library", "crate", "crate-loading", "crate-empty", "crate-failed", "library-artists", "library-artists-count", "artist-page", "album-page", "album-failed", "album-missing", "liked", "lyrics", "lyrics-plain", "lyrics-empty", "lyrics-error", "app", "launch-shelf", "launch-crate", "launch-album", "launch-deck-a", "launch-deck-b", "launch-search"];
 
 /**
  * What each screen must hold once it has settled, per content area.
@@ -137,7 +142,10 @@ async function shoot(client, screen, size) {
       mobile: false,
     }, session);
     await client.send("Page.enable", {}, session);
-    await client.send("Page.navigate", { url: `http://localhost:${PORT}/index.html?screen=${screen}` }, session);
+    // The deck pair differs in one thing only: which record is playing. The session stub reads it
+    // from the URL, so both frames are the same screen with a different record in it.
+    const track = screen === "launch-deck-b" ? "&track=b" : screen === "launch-deck-a" ? "&track=a" : "";
+    await client.send("Page.navigate", { url: `http://localhost:${PORT}/index.html?screen=${screen}${track}` }, session);
 
     const evaluate = async (expression) => {
       const answer = await client.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, session);
@@ -166,6 +174,42 @@ async function shoot(client, screen, size) {
       if (!open) return { file, ok: false, settled: false, state: "", numbers: null, note: "the Lyrics key did not open the sheet" };
     }
 
+    if (screen === "launch-search") {
+      // Typed, not assigned: React's onChange does not fire from a value setter, and a synthetic
+      // input event is not worth fighting. Input.insertText goes through the browser's own text
+      // path, so the box behaves exactly as it does under a pair of hands.
+      const focused = await evaluate(`(() => { const input = document.querySelector('.s-input'); if (!input) return false; input.focus(); return document.activeElement === input; })()`);
+      if (!focused) return { file, ok: false, settled: false, state: "", numbers: null, note: "the search page has no box to type in" };
+      await client.send("Input.insertText", { text: "low tide" }, session);
+      const value = await evaluate("document.querySelector('.s-input')?.value ?? ''");
+      if (value !== "low tide") return { file, ok: false, settled: false, state: "", numbers: null, note: `the box holds "${value}" after typing` };
+      // The box debounces before it asks, so wait for the answer rather than for a timer.
+      let found = 0;
+      for (let tries = 0; tries < 40 && !found; tries += 1) {
+        found = Number(await evaluate("document.querySelectorAll('.s-row, .s-result, [role=\"option\"]').length")) || 0;
+        if (!found) await delay(150);
+      }
+      if (!found) return { file, ok: false, settled: false, state: "", numbers: null, note: "the search never answered" };
+    }
+
+    if (screen === "library-artists-count") {
+      // The filing is changed through the control, not by a prop: a still that reached the
+      // second order some other way would not show what pressing it does.
+      const opened = await evaluate(`(() => { const button = document.querySelector('.crate-sort-button'); if (!button) return false; button.click(); return true; })()`);
+      if (!opened) return { file, ok: false, settled: false, state: "", numbers: null, note: "the Artists tab has no sort control" };
+      let chosen = false;
+      for (let tries = 0; tries < 20 && !chosen; tries += 1) {
+        chosen = Boolean(await evaluate(`(() => {
+          const option = Array.from(document.querySelectorAll('.crate-sort-menu [role="option"]')).find((item) => item.textContent === 'Most records');
+          if (!option) return false;
+          option.click();
+          return true;
+        })()`));
+        if (!chosen) await delay(100);
+      }
+      if (!chosen) return { file, ok: false, settled: false, state: "", numbers: null, note: "the sort menu never offered Most records" };
+    }
+
     const numbers = await evaluate("window.__settle()");
     if (!numbers) return { file, ok: false, settled: false, state: "", numbers: null, note: "the page never reported that it stopped moving" };
 
@@ -174,14 +218,48 @@ async function shoot(client, screen, size) {
       return { file, ok: false, settled: true, state, numbers, note: `viewport ${numbers.innerWidth}x${numbers.innerHeight}, pinned ${size.width}x${size.height}` };
     }
 
-    const shot = await client.send("Page.captureScreenshot", { format: "png" }, session);
+    const clip = clipFor(screen, numbers, size);
+    const shot = await client.send("Page.captureScreenshot", { format: "png", ...(clip ? { clip: { ...clip, scale: 1 } } : {}) }, session);
     if (!shot.result?.data) return { file, ok: false, settled: true, state, numbers, note: "the browser returned no image" };
     // eslint-disable-next-line no-undef -- node's Buffer, not the browser's
     await writeFile(file, Buffer.from(shot.result.data, "base64"));
-    return { file, ok: true, settled: true, state, numbers, note: "" };
+    return { file, ok: true, settled: true, state: clip ? `${state} [cut ${clip.width}x${clip.height} at ${clip.x},${clip.y}]` : state, numbers, note: "" };
   } finally {
     await client.send("Target.closeTarget", { targetId: created.result.targetId });
   }
+}
+
+/**
+ * Where a picture for the page is cut. The shelf is cut on its lowest plank, never through the
+ * tapes standing on it; the deck pair is cut to the cassette, so both frames are the same box and
+ * only the record and the shell colour differ.
+ */
+function clipFor(screen, numbers, size) {
+  if (screen === "launch-shelf") {
+    const bottom = numbers?.plankBottom;
+    if (!bottom) return null;
+    return { x: 0, y: 0, width: size.width, height: Math.min(size.height, bottom) };
+  }
+  if (screen === "launch-search") {
+    // Cut under the first section of the answer, so the still ends on a whole list instead of
+    // slicing the next section's heading at the frame edge.
+    const bottom = numbers?.searchSectionBottom;
+    if (!bottom) return null;
+    return { x: 0, y: 0, width: size.width, height: Math.min(size.height, bottom + 12) };
+  }
+  if (screen === "launch-deck-a" || screen === "launch-deck-b") {
+    if (!numbers?.cassetteWidth) return null;
+    const margin = 16;
+    const x = Math.max(0, numbers.cassetteLeft - margin);
+    const y = Math.max(0, numbers.cassetteTop - margin);
+    return {
+      x,
+      y,
+      width: Math.min(size.width - x, numbers.cassetteWidth + margin * 2),
+      height: Math.min(size.height - y, numbers.cassetteHeight + margin * 2),
+    };
+  }
+  return null;
 }
 
 /** What was on screen, in one line. */
@@ -199,6 +277,9 @@ function describe(numbers) {
   }
   if (numbers.navFromBrand !== null && numbers.navFromBrand !== undefined) {
     parts.push(`tabs ${numbers.navFromBrand}px from the brand, right group ${numbers.rightGutter}px from the edge`);
+  }
+  if (numbers.searchResults !== null && numbers.searchResults !== undefined) {
+    parts.push(`${numbers.searchResults} results, first section ends at ${numbers.searchSectionBottom}`);
   }
   parts.push(`page ${numbers.documentScrollHeight} tall, scrolled ${numbers.documentScrollTop}`);
   return `  [${parts.join(", ")}]`;
@@ -255,10 +336,44 @@ function expectation(screen, size, shot) {
     // being sung printed under the artist. A blank tape or a label with no line is the fault.
     if (!n || !n.labelLine) return "the tape's label carries no sung line";
   }
-  if (screen === "app") {
-    // The playing state is the whole point of this screen: a record on the tape and the line
-    // being sung printed under the artist. A blank tape or a label with no line is the fault.
-    if (!n || !n.labelLine) return "the tape's label carries no sung line";
+  if (screen.startsWith("launch-")) {
+    if (!n) return "the screen reported nothing";
+    if (screen === "launch-shelf") {
+      // The shot is cut on a plank: no plank in frame means the cut would go through the tapes.
+      if (!n.plankBottom) return "no shelf plank is in frame to cut on";
+      if (!n.tapes || n.tapes < 20) return `only ${n.tapes} tapes are mounted, expected the shelf to be full`;
+    }
+    if (screen === "launch-crate") {
+      if (!n.crateFrontName) return "the crate shows no front record";
+      if (n.crateRailOff) return "the rail is off";
+      if (!n.crateRailWidth) return "the rail is not on screen";
+    }
+    if (screen === "launch-album" && (n.albumSides ?? 0) < 2) {
+      return `the album page shows ${n.albumSides} sides, expected both`;
+    }
+    if (screen === "launch-search") {
+      if (!n.searchResults) return "the search page shows no results";
+      if (!n.searchQuery) return "the search box is empty";
+    }
+    if (screen.startsWith("launch-deck")) {
+      if (!n.labelLine) return "the label carries no sung line";
+      if (!n.cassetteWidth) return "the cassette is not on screen";
+    }
+  }
+  if (screen === "library-artists" || screen === "library-artists-count") {
+    if (!n || !n.crateFrontName) return "the crate shows no front record";
+    if (screen === "library-artists") {
+      if (n.crateSortLabel !== "Artist (A-Z, then #)") return `the control reads "${n.crateSortLabel}", expected the letter filing`;
+      if (n.crateRailOff) return "the rail is off in the letter filing";
+      if (!n.crateDividers) return "the letter filing draws no divider tabs";
+    } else {
+      // Filed by count: the control says so, the rail is closed to 28px, and the front record is
+      // an artist holding the most records in the fixture (three).
+      if (n.crateSortLabel !== "Most records") return `the control reads "${n.crateSortLabel}" after choosing Most records`;
+      if (n.crateRailWidth !== 28) return `the rail is ${n.crateRailWidth}px wide, expected 28 in the count filing`;
+      if (n.crateDividers) return `the count filing still draws ${n.crateDividers} letter tabs`;
+      if (n.crateFrontRecords !== 3) return `the front record holds ${n.crateFrontRecords} records, expected the busiest artist's 3`;
+    }
   }
   if (screen.startsWith("lyrics")) {
     const fault = foldFault(shot);
