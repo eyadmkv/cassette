@@ -225,6 +225,9 @@ pub struct AlbumSummary {
     pub album_key: String,
     pub album: String,
     pub album_artist: String,
+    /// The folder this album is, when its tracks carry no album tag. A folder tape's name comes
+    /// from its path, so the path has to reach the screen that names it.
+    pub folder: Option<String>,
     pub artwork: Option<String>,
     pub tracks: usize,
 }
@@ -258,6 +261,7 @@ pub fn albums(tracks: &[LocalTrack]) -> Vec<AlbumSummary> {
             album_key: track.album_key.clone(),
             album: track.album.clone(),
             album_artist: track.album_artist.clone(),
+            folder: folder_of(track),
             artwork: track.artwork.clone(),
             tracks: 1,
         });
@@ -298,6 +302,34 @@ pub fn album_page(
     let size = limit.max(1);
     let end = (start + size).min(albums.len());
     (albums[start..end].to_vec(), end)
+}
+
+/// The key a track files under.
+///
+/// An album tag names the grouping, so a tagged track files under its album. A track with no tag
+/// has no album to file under, and its folder is the only grouping it has: without this, every
+/// untagged file in a library shares one empty key and collapses into one album, which is how
+/// three hundred loose tracks across forty folders became a single summary.
+pub fn track_album_key(album_artist: &str, album: &str, relative_dir: &str) -> String {
+    if album.trim().is_empty() {
+        folder_artwork_key(relative_dir)
+    } else {
+        album_key(album_artist, album)
+    }
+}
+
+/// The folder a folder-keyed album is, or nothing when the album came from a tag.
+fn folder_of(track: &LocalTrack) -> Option<String> {
+    if !track.album.trim().is_empty() {
+        return None;
+    }
+    Some(
+        track
+            .album_key
+            .strip_prefix("local:folder:")
+            .unwrap_or_default()
+            .to_string(),
+    )
 }
 
 pub fn album_key(album_artist: &str, album: &str) -> String {
@@ -603,5 +635,36 @@ mod tests {
             folder_artwork_key("Kitchen 2019"),
             "local:folder:kitchen 2019"
         );
+    }
+    #[test]
+    fn an_untagged_track_files_under_its_folder_rather_than_one_shared_key() {
+        let kitchen = track_album_key("", "", "Kitchen 2019");
+        let live = track_album_key("", "", "Live 2004");
+        assert_ne!(kitchen, live, "two folders are two albums, not one");
+        assert_eq!(kitchen, folder_artwork_key("Kitchen 2019"));
+        assert_eq!(
+            track_album_key("Marina Fell", "Low Tide", "Kitchen"),
+            album_key("Marina Fell", "Low Tide")
+        );
+    }
+
+    #[test]
+    fn a_folder_album_carries_its_folder_and_a_tagged_album_carries_none() {
+        let mut loose = track("", "", 1, 1, "one");
+        loose.album_key = track_album_key("", "", "Kitchen 2019");
+        let mut tagged = track("Marina Fell", "Low Tide", 1, 1, "Low Tide");
+        tagged.album_key = album_key("Marina Fell", "Low Tide");
+        let summaries = albums(&[loose, tagged]);
+        let folder = summaries
+            .iter()
+            .find(|album| album.album.is_empty())
+            .expect("the loose file is its own album");
+        assert_eq!(folder.folder.as_deref(), Some("kitchen 2019"));
+        assert_eq!(folder.tracks, 1);
+        let printed = summaries
+            .iter()
+            .find(|album| !album.album.is_empty())
+            .expect("the tagged album is there");
+        assert_eq!(printed.folder, None);
     }
 }

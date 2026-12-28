@@ -206,7 +206,13 @@ pub fn scan(
         match tags::read(&path) {
             Ok(tags) => {
                 let resolved = pure::resolve(tags.fields, &path);
-                let album_key = pure::album_key(&resolved.album_artist, &resolved.album);
+                let relative_dir = path
+                    .parent()
+                    .and_then(|parent| parent.strip_prefix(folder).ok())
+                    .map(|relative| relative.to_string_lossy().to_string())
+                    .unwrap_or_default();
+                let album_key =
+                    pure::track_album_key(&resolved.album_artist, &resolved.album, &relative_dir);
                 let artwork = tags
                     .cover
                     .and_then(|cover| cache_cover(artwork_dir, &album_key, cover))

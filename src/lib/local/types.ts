@@ -48,6 +48,11 @@ export type AlbumSummary = {
   albumKey: string;
   album: string;
   albumArtist: string;
+  /**
+   * The folder this album is, when its tracks carry no album tag: a folder of loose tracks is one
+   * tape, and its name comes from this path rather than from a tag that does not exist.
+   */
+  folder?: string;
   artwork?: string;
   tracks: number;
 };
