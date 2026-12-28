@@ -272,7 +272,9 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  background: #e9ebecf2;
+  /* The dock is a routed channel in the cabinet's right end, not a control panel lying on it. */
+  background: linear-gradient(90deg, #0000004d, #0000001a 3px, #00000026), #6b4a33;
+  box-shadow: inset 2px 0 4px #00000080, inset -1px 0 0 #ffffff26;
 }
 .alphabet-toggle.key.small { flex: none; width: 28px; min-width: 0; height: 28px; padding: 0; font-size: 9px; }
 .alphabet-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }

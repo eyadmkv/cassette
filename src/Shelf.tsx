@@ -36,6 +36,8 @@ export type ShelfItem = {
 export type Match = { uri: string; name: string };
 
 const ITEM_PITCH = 119;
+/** The letter dock's column at the wall's right end. */
+const DOCK_WIDTH = 28;
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** One long, virtualized rack. Only the tapes near the horizontal viewport are mounted. */
@@ -174,8 +176,17 @@ export function Shelf({
   // height comes from the row height, and the row count from the height the window gives.
   const layout = useMemo(() => {
     if (!slotCount) return { rows: [], placements: [], tapeHeight: 0, pitch: 0, contentHeight: 1 };
-    return rackLayout(layoutIds, Math.max(0, view.width), view.height, (id, index) => tapeWidth(id, items[index]?.trackCount));
-  }, [items, layoutIds, slotCount, view.width, view.height]);
+    // The letter dock keeps its column at the right end of every row, so no tape is ever
+    // reachable only by scrolling under it.
+    return rackLayout(
+      layoutIds,
+      Math.max(0, view.width),
+      view.height,
+      (id, index) => tapeWidth(id, items[index]?.trackCount),
+      undefined,
+      letterRail ? DOCK_WIDTH : 0,
+    );
+  }, [items, layoutIds, letterRail, slotCount, view.width, view.height]);
   const { placements, tapeHeight, pitch, contentHeight } = layout;
   const pulledIndex = pulled ? (indexById.get(pulled) ?? -1) : -1;
   const item = pulledIndex < 0 ? undefined : items[pulledIndex];

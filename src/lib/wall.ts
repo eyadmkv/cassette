@@ -151,7 +151,10 @@ export function rackLayout(
   viewHeight: number,
   widthFor?: (id: string, index: number) => number | null,
   pad = PAD,
+  /** Width the letter dock keeps at the wall's right end, taken out of every row. */
+  reserve = 0,
 ): RackLayout {
+  const rowRoom = Math.max(pad * 2 + MAX_PITCH, rowWidth - reserve);
   const fit = rowsThatFit(viewHeight);
   const air = PLANK_HEIGHT + ROW_GAP;
   const room = viewHeight - pad * 2;
@@ -160,17 +163,16 @@ export function rackLayout(
   // A few tapes would otherwise stand as one row across a tall wall. Capping the row at the
   // width that makes the rows the window can hold leaves the wall full of planks instead.
   const capacity = Math.max(1, Math.ceil(ids.length / fit));
-  const usable = Math.min(rowWidth, capacity * (MAX_WIDTH + GAP) + pad * 2);
+  // Every row packs to the same width, so the right edge is one straight line down the wall.
+  const usable = Math.min(rowRoom, capacity * (MAX_WIDTH + GAP) + pad * 2);
   const packed = packRows(ids, usable, widthFor, pad);
-  // A short row sits centred in the wall rather than pinned to one end.
-  const margin = Math.max(0, Math.round((rowWidth - usable) / 2));
   const count = Math.max(1, packed.length);
   const tapeHeight = tapeFor(Math.min(fit, count));
   const pitch = count <= fit ? Math.max(tapeHeight + air, room / count) : tapeHeight + air;
   const rows: RackRow[] = packed.map((placed, index) => ({
     index,
     y: Math.round(pad + index * pitch),
-    placed: placed.map((spot) => ({ ...spot, x: spot.x + margin })),
+    placed,
   }));
   const placements: Placed[] = [];
   for (const row of rows) {
