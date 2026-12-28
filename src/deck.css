@@ -23,7 +23,7 @@
   border: 1px solid #586169;
   border-radius: 2px 2px 5px 5px;
   background: linear-gradient(180deg, #f5f6f7, #c8cdd1 65%, #adb4ba);
-  color: var(--color-ink);
+  color: var(--on-object);
   --rest-shadow: 0 4px 0 #646c73, 0 6px 8px #0005, inset 0 1px 0 #ffffffb3;
   box-shadow: var(--rest-shadow);
   transition: transform var(--motion-fast) ease-out, box-shadow var(--motion-fast) ease-out, filter var(--motion-fast) ease-out;
