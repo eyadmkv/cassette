@@ -569,6 +569,18 @@ jobs:
             }, null, 2));
           '
 
+      # A version inside a download URL makes every page that carries one stale
+      # at the next release. This is the same bytes under a name that never
+      # changes, so releases/latest/download/Cassette_x64-setup.exe always
+      # resolves to the newest installer without anyone editing a page.
+      - name: Keep a stable-named copy of the installer
+        run: |
+          set -euo pipefail
+          [ -n "${SETUP:-}" ] || { echo "SETUP is not set; there is nothing to copy." >&2; exit 1; }
+          cp "release/$SETUP" "release/Cassette_x64-setup.exe"
+          echo "stable copy: Cassette_x64-setup.exe from $SETUP"
+          sha256sum "release/$SETUP" "release/Cassette_x64-setup.exe"
+
       - name: Draft the release
         uses: softprops/action-gh-release@v2
         with:
