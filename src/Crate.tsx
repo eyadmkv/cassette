@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Album } from "./lib/spotify/types";
 import type { Crate, CrateItem } from "./lib/crate";
+import { Artwork } from "./Artwork";
 import {
   STRIP,
   clampFront,
@@ -226,7 +227,8 @@ export function Crate({ crate, deckHeight, letterIndexStatus = "complete", onPul
                   : null),
               }}
             >
-              {image ? <img className="crate-art" src={image} alt="" draggable={false} /> : null}
+              {/* A record with no art shows its spine and its name, which is what a slot without art is. */}
+              <Artwork className="crate-art" src={image} draggable={false} />
               {divider ? (
                 <span className="crate-letter">{divider.letter}</span>
               ) : (

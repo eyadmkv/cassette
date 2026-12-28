@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Catalog } from "./lib/spotify/catalog";
+import { Artwork } from "./Artwork";
 import type { Track } from "./lib/playback";
 import { explain, type Notice } from "./lib/explore-notice";
 import { formatTime } from "./lib/format";
@@ -122,11 +123,11 @@ function Section({
                     aria-current={track.id === currentUri ? "true" : undefined}
                     onClick={() => during(`play:${key}`, onPlay(uris, track.id))}
                   >
-                    {track.artworkUrl ? (
-                      <img src={track.artworkUrl} alt="" loading="lazy" />
-                    ) : (
-                      <span className="explore-blank" />
-                    )}
+                    <Artwork
+                      src={track.artworkUrl}
+                      loading="lazy"
+                      fallback={<span className="explore-blank" />}
+                    />
                     <strong dir="auto">{track.title}</strong>
                     <span dir="auto">{track.artist}</span>
                     {track.album && <span dir="auto">{track.album}</span>}

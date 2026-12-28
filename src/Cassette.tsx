@@ -1,6 +1,7 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Track } from "./lib/playback";
 import { titleFontSize } from "./lib/label-fit";
+import { drawableCovers, markFailed } from "./lib/artwork";
 
 const HUB = 30;
 const FULL = 74;
@@ -71,7 +72,11 @@ export function Cassette({
   const artist = track?.artist ?? "Blank tape";
   // The last cover stays underneath while the new one fades in over it: no dip to paper.
   const covers = [...new Set([previous?.artworkUrl, track?.artworkUrl])];
-  const hasCover = covers.some(Boolean);
+  // A cover whose URL fails to load is no cover: the window goes away and the words take the room,
+  // exactly as they do for a tape that never had a picture.
+  const [failedCovers, setFailedCovers] = useState<string[]>([]);
+  const drawable = drawableCovers(covers, failedCovers, track?.artworkUrl);
+  const hasCover = drawable.length > 0;
   const sides = previous && previous.id !== track?.id ? [previous, track] : [track];
   return (
     <svg className={playing ? "cassette playing" : "cassette"} viewBox="0 0 600 382" role="img" aria-label={`Cassette label: ${title}, ${artist}`}>
@@ -100,20 +105,19 @@ export function Cassette({
       <g clipPath="url(#cover)" style={{ display: hasCover ? undefined : "none" }}>
 
         <rect x={COVER.x} y={COVER.y} width={COVER.size} height={COVER.size} fill="#d3d7da" />
-        {covers.map((url) =>
-          url && (url === track?.artworkUrl || track?.artworkUrl) ? (
-            <image
-              key={url}
-              className={url === track?.artworkUrl ? "cover-in" : undefined}
-              href={url}
-              x={COVER.x}
-              y={COVER.y}
-              width={COVER.size}
-              height={COVER.size}
-              preserveAspectRatio="xMidYMid slice"
-            />
-          ) : null,
-        )}
+        {drawable.map((url) => (
+          <image
+            key={url}
+            className={url === track?.artworkUrl ? "cover-in" : undefined}
+            href={url}
+            x={COVER.x}
+            y={COVER.y}
+            width={COVER.size}
+            height={COVER.size}
+            preserveAspectRatio="xMidYMid slice"
+            onError={() => setFailedCovers((list) => markFailed(list, url))}
+          />
+        ))}
       </g>
       {hasCover && (
         <rect

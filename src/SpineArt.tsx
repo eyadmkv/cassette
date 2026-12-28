@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { labelPaletteForIntensity, shelfShell, DEFAULT_PALETTE } from "./lib/palette";
 import type { LabelIntensity } from "./lib/shelf-settings";
 import { sampleCoverPalette } from "./lib/spine-art";
+import { Artwork } from "./Artwork";
 
 /** A hybrid spine using the cover crop and the same artwork's contrast-safe label palette. */
 export function SpineArt({
@@ -37,9 +38,14 @@ export function SpineArt({
       {paper ? null : <span className="tape-shell" style={{ "--shell": shell } as React.CSSProperties} />}
       {paper
         ? null
-        : url
-          ? <img className="tape-art" src={url} alt="" draggable={false} />
-          : <span className="tape-art" style={{ background: selectedPalette.accentDeep }} />}
+        : (
+          <Artwork
+            className="tape-art"
+            src={url}
+            draggable={false}
+            fallback={<span className="tape-art" style={{ background: selectedPalette.accentDeep }} />}
+          />
+        )}
       <span
         className={paper ? "spine-label is-paper" : "spine-label"}
         style={paper

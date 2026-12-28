@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Catalog, SearchKind } from "./lib/spotify/catalog";
+import { Artwork } from "./Artwork";
 import type { Album, Artist, Playlist } from "./lib/spotify/types";
 import type { Track } from "./lib/playback";
 import type { Route } from "./App";
@@ -362,7 +363,7 @@ export function Search({
   );
 
   const thumb = (image: string | undefined, className: string) =>
-    image ? <img className={className} src={image} alt="" /> : <span className={className} />;
+    <Artwork className={className} src={image} fallback={<span className={className} />} />;
 
   const entrySection = (kind: EntryKind) => {
     if (filter !== "all" && filter !== kind) return null;

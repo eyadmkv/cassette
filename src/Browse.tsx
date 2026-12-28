@@ -3,6 +3,7 @@ import type { Catalog } from "./lib/spotify/catalog";
 import type { Album, Playlist } from "./lib/spotify/types";
 import type { Track } from "./lib/playback";
 import { useSavedAlbumIndex } from "./lib/saved-album-index";
+import { Artwork } from "./Artwork";
 import type { Route } from "./App";
 import { Shelf, type ShelfItem } from "./Shelf";
 import { Crate } from "./Crate";
@@ -310,7 +311,7 @@ export function Card({
 
     <article className="card">
       <button className="card-open" onClick={onOpen}>
-        {image ? <img src={image} alt="" /> : <span className="card-blank" />}
+        <Artwork src={image} fallback={<span className="card-blank" />} />
         <strong>{title}</strong>
         <small>{subtitle}</small>
       </button>
@@ -923,7 +924,7 @@ function AlbumView({
               disabled={trackListIncomplete || noTracks}
               onClick={() => sideGroups ? playSide(sideGroups[0]) : onPlayContext(data.uri)}
             >
-              {data.image ? <img src={data.image} alt="" /> : <span className="album-cover-placeholder" />}
+              <Artwork src={data.image} fallback={<span className="album-cover-placeholder" />} />
               <span className="album-cover-action-label">
                 {noTracks ? "Nothing to play" : trackListIncomplete ? "Loading sides…" : sideGroups ? "Play side A" : "Play album"}
               </span>
@@ -1080,7 +1081,7 @@ function ArtistView({ id, catalog, canGoBack, onBack, onOpen, onPlayContext, onU
     <section className="page detail artist-page">
       <Header canGoBack={canGoBack} onBack={onBack} label="Artists" />
       <div className="artist-hero">
-        {data.image ? <img className="artist-sleeve" src={data.image} alt="" /> : <div className="artist-sleeve is-empty" />}
+        <Artwork className="artist-sleeve" src={data.image} fallback={<div className="artist-sleeve is-empty" />} />
         <div className="artist-hero-text">
           <h2 dir="auto">{data.name}</h2>
           <p className="muted">{plural(records.length, "record")}</p>
@@ -1150,7 +1151,8 @@ function PlaylistView({ id, catalog, currentUri, canGoBack, onBack, onPlayTracks
       <Header canGoBack={canGoBack} onBack={onBack} />
       <div className="detail-grid">
         <aside>
-          {data.image && <img src={data.image} alt="" />}
+          {/* A playlist without a cover has no sleeve at all, so a cover that fails leaves the same nothing. */}
+          <Artwork src={data.image} />
           <h2 dir="auto">{data.name}</h2>
           <p className="muted">
             {[data.owner ? `By ${data.owner}` : undefined, data.trackCount ? plural(data.trackCount, "track") : undefined]
