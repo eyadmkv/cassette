@@ -1,1 +1,1 @@
-Windows: sign-in errors now appear where you made them instead of vanishing, and the player no longer sits on "Starting Cassette's player" after a cancelled or failed sign-in. Cassette now allows only one copy at a time.
+Windows: pulling a tape from the shelf no longer looks like it is already playing. The deck shows the tape you pulled with the reels still until the player takes it, and Pause in that moment now stops the pull instead of leaving the old track running.
