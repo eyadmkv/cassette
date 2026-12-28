@@ -1,0 +1,200 @@
+//! The local library: a folder the person chose, read into an index that can be listed and
+//! re-scanned without being read again.
+//!
+//! This module is the data half of "your own music". It reads files and answers questions about
+//! them; nothing here plays anything, and nothing here knows what Spotify is. The index and the
+//! manifest live in the app's data folder, so a scan survives a restart and a re-scan only opens
+//! the files that moved.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+use tauri::Manager;
+use tauri_plugin_dialog::DialogExt;
+
+pub mod manifest;
+pub mod pure;
+pub mod scan;
+pub mod tags;
+
+use pure::ManifestEntry;
+use scan::{Index, LocalTrack, ScanReport};
+
+/// What the person chose, remembered so a scan never asks twice.
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct Settings {
+    folder: Option<String>,
+}
+
+/// One page of the index, for an interface that asks a screen at a time.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TrackPage {
+    tracks: Vec<LocalTrack>,
+    total: usize,
+    offset: usize,
+}
+
+/// Everything this module keeps, in one place under the app's data folder.
+struct Store {
+    base: PathBuf,
+}
+
+impl Store {
+    fn new(app: &tauri::AppHandle) -> Result<Self, String> {
+        let base = app
+            .path()
+            .app_data_dir()
+            .map_err(|error| format!("Cassette could not locate its app data folder: {error}"))?
+            .join("local");
+        Ok(Self { base })
+    }
+
+    fn settings(&self) -> PathBuf {
+        self.base.join("settings.json")
+    }
+
+    fn index(&self) -> PathBuf {
+        self.base.join("index.json")
+    }
+
+    fn manifest(&self) -> PathBuf {
+        self.base.join("manifest.json")
+    }
+
+    fn artwork(&self) -> PathBuf {
+        self.base.join("artwork")
+    }
+
+    fn read_settings(&self) -> Settings {
+        manifest::load(&self.settings()).unwrap_or_default()
+    }
+
+    fn read_index(&self) -> Index {
+        manifest::load(&self.index()).unwrap_or_default()
+    }
+
+    fn read_manifest(&self) -> BTreeMap<String, ManifestEntry> {
+        manifest::load(&self.manifest()).unwrap_or_default()
+    }
+}
+
+/// Ask for the folder the local library lives in, and remember it.
+#[tauri::command]
+pub async fn local_pick_folder(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    let handle = app.clone();
+    // The dialog blocks, so it is not run on the thread that draws the window.
+    let picked =
+        tauri::async_runtime::spawn_blocking(move || handle.dialog().file().blocking_pick_folder())
+            .await
+            .map_err(|error| format!("Cassette could not open the folder chooser: {error}"))?;
+
+    let Some(picked) = picked else {
+        // Closing the dialog is not a choice, so nothing is remembered.
+        return Ok(None);
+    };
+    let folder = picked
+        .into_path()
+        .map_err(|error| format!("Cassette could not read that folder: {error}"))?;
+    let folder = folder.display().to_string();
+
+    let store = Store::new(&app)?;
+    manifest::save(
+        &store.settings(),
+        &Settings {
+            folder: Some(folder.clone()),
+        },
+    )?;
+    Ok(Some(folder))
+}
+
+/// Scan the chosen folder. A second scan of an unchanged folder opens no files.
+#[tauri::command]
+pub async fn local_scan(app: tauri::AppHandle) -> Result<ScanReport, String> {
+    let store = Store::new(&app)?;
+    let Some(folder) = store.read_settings().folder else {
+        return Err("No folder has been chosen yet.".to_string());
+    };
+    let root = PathBuf::from(&folder);
+    if !root.is_dir() {
+        return Err(format!("That folder is not there any more: {folder}"));
+    }
+
+    let artwork = store.artwork();
+    let previous = store.read_index();
+    let manifest = store.read_manifest();
+
+    let report = tauri::async_runtime::spawn_blocking(move || {
+        scan::scan(&root, &artwork, &previous, &manifest)
+    })
+    .await
+    .map_err(|error| format!("Cassette could not finish the scan: {error}"))?;
+
+    // The index and the manifest are written together: an index that disagrees with its manifest
+    // would re-read everything, or skip something it never read.
+    manifest::save(
+        &store.index(),
+        &Index {
+            folder: report.folder.clone(),
+            tracks: report.tracks.clone(),
+        },
+    )?;
+    manifest::save(&store.manifest(), &report.seen)?;
+    Ok(report)
+}
+
+/// A page of the index. The order is the interface's to decide, so this answers in index order.
+#[tauri::command]
+pub fn local_tracks(
+    app: tauri::AppHandle,
+    offset: Option<usize>,
+    limit: Option<usize>,
+) -> Result<TrackPage, String> {
+    let store = Store::new(&app)?;
+    let index = store.read_index();
+    let offset = offset.unwrap_or(0).min(index.tracks.len());
+    let limit = limit.unwrap_or(100).max(1);
+    Ok(TrackPage {
+        tracks: index
+            .tracks
+            .iter()
+            .skip(offset)
+            .take(limit)
+            .cloned()
+            .collect(),
+        total: index.tracks.len(),
+        offset,
+    })
+}
+
+/// The cached cover for an album, if the scan pulled one out.
+#[tauri::command]
+pub fn local_artwork(app: tauri::AppHandle, album_key: String) -> Result<Option<String>, String> {
+    let store = Store::new(&app)?;
+    let stem = pure::artwork_file_stem(&album_key);
+    for extension in ["jpg", "png", "gif", "bmp", "tiff"] {
+        let candidate = store.artwork().join(format!("{stem}.{extension}"));
+        if candidate.is_file() {
+            return Ok(Some(candidate.display().to_string()));
+        }
+    }
+    Ok(None)
+}
+
+/// Forget the folder, the index, the manifest and the cached covers.
+#[tauri::command]
+pub fn local_forget(app: tauri::AppHandle) -> Result<(), String> {
+    let store = Store::new(&app)?;
+    for file in [store.settings(), store.index(), store.manifest()] {
+        if file.exists() {
+            std::fs::remove_file(&file)
+                .map_err(|error| format!("could not remove {}: {error}", file.display()))?;
+        }
+    }
+    if store.artwork().exists() {
+        std::fs::remove_dir_all(store.artwork())
+            .map_err(|error| format!("could not clear the artwork cache: {error}"))?;
+    }
+    Ok(())
+}

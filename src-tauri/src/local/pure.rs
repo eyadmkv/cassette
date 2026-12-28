@@ -1,0 +1,362 @@
+//! The parts of a local scan that need no disk, no tag crate and no window.
+//!
+//! Everything here is decided from a path, a name or two maps, so the rules that quietly go wrong
+//! on a real library - what counts as audio, what a missing tag falls back to, what a second scan
+//! considers changed - can be read and tested on their own.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+/// The containers a person's own library is actually in. Anything else in the folder is ignored
+/// rather than reported: a cover.jpg beside the tracks is not a failure.
+pub const AUDIO_EXTENSIONS: &[&str] = &["mp3", "m4a", "flac", "ogg", "opus", "wav"];
+
+/// Is this one of the files a scan reads?
+pub fn is_audio(path: &Path) -> bool {
+    path.extension()
+        .and_then(|extension| extension.to_str())
+        .map(|extension| AUDIO_EXTENSIONS.contains(&extension.to_ascii_lowercase().as_str()))
+        .unwrap_or(false)
+}
+
+/// A lyrics file that sits beside the track: `.lrc` first, because it carries timing, then `.txt`.
+pub fn lyrics_beside(path: &Path) -> Option<PathBuf> {
+    for extension in ["lrc", "txt"] {
+        let candidate = path.with_extension(extension);
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+/// What the tags said, before anything is guessed. Every field is optional because a file is
+/// allowed to carry none of them.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct TagFields {
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    pub album_artist: Option<String>,
+    pub album: Option<String>,
+    pub track: Option<u32>,
+    pub disc: Option<u32>,
+    pub year: Option<u32>,
+}
+
+/// The fields a track is shown by once the guesses are in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Resolved {
+    pub title: String,
+    pub artist: String,
+    pub album_artist: String,
+    pub album: String,
+    pub track: Option<u32>,
+    pub disc: Option<u32>,
+    pub year: Option<u32>,
+    /// The fields that came from the path rather than from a tag, so the interface can say so.
+    pub guessed: Vec<String>,
+}
+
+/// The folder a file stands in, which is the album name when nothing says otherwise.
+fn folder_name(path: &Path) -> Option<String> {
+    path.parent()
+        .and_then(Path::file_name)
+        .and_then(|name| name.to_str())
+        .map(str::to_string)
+        .filter(|name| !name.trim().is_empty())
+}
+
+/// `Artist - Title` is the shape most libraries are named in, so it is read before the plain stem.
+fn split_stem(path: &Path) -> (Option<String>, String) {
+    let stem = path
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+    match stem.split_once(" - ") {
+        Some((artist, title)) if !artist.trim().is_empty() && !title.trim().is_empty() => {
+            (Some(artist.trim().to_string()), title.trim().to_string())
+        }
+        _ => (None, stem),
+    }
+}
+
+/// Fill what the tags left empty from the file name and its folder, and name what was filled.
+pub fn resolve(fields: TagFields, path: &Path) -> Resolved {
+    let (artist_from_name, title_from_name) = split_stem(path);
+    let folder = folder_name(path);
+    let mut guessed = Vec::new();
+
+    let clean = |value: Option<String>| {
+        value
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+    };
+
+    let title = match clean(fields.title) {
+        Some(title) => title,
+        None => {
+            guessed.push("title".to_string());
+            title_from_name
+        }
+    };
+    let artist = match clean(fields.artist) {
+        Some(artist) => artist,
+        None => {
+            guessed.push("artist".to_string());
+            artist_from_name
+                .clone()
+                .unwrap_or_else(|| "Unknown artist".to_string())
+        }
+    };
+    let album_artist = match clean(fields.album_artist) {
+        Some(album_artist) => album_artist,
+        None => {
+            // An album artist is the artist unless something says otherwise, and that is a guess
+            // only when neither a tag nor the file name gave one.
+            if clean(artist_from_name.clone()).is_none() {
+                guessed.push("albumArtist".to_string());
+            }
+            artist.clone()
+        }
+    };
+    let album = match clean(fields.album) {
+        Some(album) => album,
+        None => match folder {
+            Some(folder) => {
+                guessed.push("album".to_string());
+                folder
+            }
+            None => {
+                guessed.push("album".to_string());
+                "Unknown album".to_string()
+            }
+        },
+    };
+
+    Resolved {
+        title,
+        artist,
+        album_artist,
+        album,
+        track: fields.track,
+        disc: fields.disc,
+        year: fields.year,
+        guessed,
+    }
+}
+
+/// What a scan remembers about a file so the next scan can skip it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ManifestEntry {
+    pub size: u64,
+    pub modified_ms: u64,
+}
+
+impl ManifestEntry {
+    /// Same file, untouched: the size and the modification time both have to agree. A file that
+    /// was replaced with one the same size still moves its modification time.
+    pub fn same_file(&self, other: &ManifestEntry) -> bool {
+        self.size == other.size && self.modified_ms == other.modified_ms
+    }
+}
+
+/// What a second scan makes of a folder, by path.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Changes {
+    /// On disk and not in the manifest.
+    pub added: Vec<String>,
+    /// In the manifest, but the file moved on.
+    pub changed: Vec<String>,
+    /// In the manifest, and no longer on disk.
+    pub removed: Vec<String>,
+}
+
+impl Changes {
+    pub fn unchanged(&self, total_seen: usize) -> usize {
+        total_seen.saturating_sub(self.added.len() + self.changed.len())
+    }
+}
+
+/// Compare what the folder holds now with what the manifest remembers.
+pub fn diff(
+    manifest: &BTreeMap<String, ManifestEntry>,
+    seen: &BTreeMap<String, ManifestEntry>,
+) -> Changes {
+    let mut changes = Changes::default();
+    for (path, entry) in seen {
+        match manifest.get(path) {
+            None => changes.added.push(path.clone()),
+            Some(remembered) if !remembered.same_file(entry) => changes.changed.push(path.clone()),
+            Some(_) => {}
+        }
+    }
+    for path in manifest.keys() {
+        if !seen.contains_key(path) {
+            changes.removed.push(path.clone());
+        }
+    }
+    changes.added.sort();
+    changes.changed.sort();
+    changes.removed.sort();
+    changes
+}
+
+/// The key an album's artwork is cached under: album artist and album, never the track, so a
+/// twelve track album writes one cover rather than twelve identical ones.
+pub fn album_key(album_artist: &str, album: &str) -> String {
+    format!(
+        "{}\u{1f}{}",
+        album_artist.trim().to_lowercase(),
+        album.trim().to_lowercase()
+    )
+}
+
+/// A file name for that key. FNV-1a, because it only has to be stable and distinct, and a hash
+/// keeps a folder name with a slash or an emoji out of the cache path.
+pub fn artwork_file_stem(key: &str) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in key.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x1000_0000_01b3);
+    }
+    format!("{hash:016x}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_audio_containers_are_read() {
+        for name in ["a.mp3", "b.M4A", "c.flac", "d.ogg", "e.opus", "f.wav"] {
+            assert!(is_audio(Path::new(name)), "{name} should be read");
+        }
+        for name in ["cover.jpg", "notes.txt", "track", "album.pdf"] {
+            assert!(!is_audio(Path::new(name)), "{name} should be ignored");
+        }
+    }
+
+    #[test]
+    fn a_lyrics_file_is_found_by_its_stem() {
+        let folder = std::env::temp_dir().join(format!("cassette-lyrics-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let track = folder.join("Artist - Song.flac");
+        std::fs::write(&track, b"x").unwrap();
+        assert_eq!(lyrics_beside(&track), None);
+        std::fs::write(folder.join("Artist - Song.txt"), b"words").unwrap();
+        assert_eq!(
+            lyrics_beside(&track),
+            Some(folder.join("Artist - Song.txt"))
+        );
+        std::fs::write(folder.join("Artist - Song.lrc"), b"[00:01.00] words").unwrap();
+        assert_eq!(
+            lyrics_beside(&track),
+            Some(folder.join("Artist - Song.lrc"))
+        );
+        std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    #[test]
+    fn a_missing_tag_falls_back_to_the_file_name_and_says_so() {
+        let path = Path::new("/music/Boards of Canada/Geogaddi/Boards of Canada - Roygbiv.flac");
+        let resolved = resolve(TagFields::default(), path);
+        assert_eq!(resolved.title, "Roygbiv");
+        assert_eq!(resolved.artist, "Boards of Canada");
+        assert_eq!(resolved.album, "Geogaddi");
+        assert_eq!(resolved.album_artist, "Boards of Canada");
+        assert_eq!(resolved.guessed, vec!["title", "artist", "album"]);
+    }
+
+    #[test]
+    fn tags_win_over_the_name_and_are_not_reported_as_guesses() {
+        let path = Path::new("/music/x/y/01 - whatever.mp3");
+        let resolved = resolve(
+            TagFields {
+                title: Some("Everything In Its Right Place".into()),
+                artist: Some("Radiohead".into()),
+                album_artist: Some("Radiohead".into()),
+                album: Some("Kid A".into()),
+                track: Some(1),
+                disc: Some(1),
+                year: Some(2000),
+            },
+            path,
+        );
+        assert_eq!(resolved.title, "Everything In Its Right Place");
+        assert_eq!(resolved.album, "Kid A");
+        assert_eq!(resolved.track, Some(1));
+        assert!(resolved.guessed.is_empty(), "nothing was guessed");
+    }
+
+    #[test]
+    fn an_empty_tag_counts_as_missing() {
+        let path = Path::new("/music/a/b/Song.mp3");
+        let resolved = resolve(
+            TagFields {
+                title: Some("   ".into()),
+                artist: None,
+                ..TagFields::default()
+            },
+            path,
+        );
+        assert_eq!(resolved.title, "Song");
+        assert!(resolved.guessed.contains(&"title".to_string()));
+    }
+
+    #[test]
+    fn the_second_scan_sees_only_what_moved() {
+        let entry = |size, modified_ms| ManifestEntry { size, modified_ms };
+        let mut manifest = BTreeMap::new();
+        manifest.insert("a.mp3".to_string(), entry(10, 100));
+        manifest.insert("b.mp3".to_string(), entry(20, 200));
+        manifest.insert("gone.mp3".to_string(), entry(30, 300));
+
+        let mut seen = BTreeMap::new();
+        seen.insert("a.mp3".to_string(), entry(10, 100));
+        seen.insert("b.mp3".to_string(), entry(21, 201));
+        seen.insert("new.mp3".to_string(), entry(40, 400));
+
+        let changes = diff(&manifest, &seen);
+        assert_eq!(changes.added, vec!["new.mp3"]);
+        assert_eq!(changes.changed, vec!["b.mp3"]);
+        assert_eq!(changes.removed, vec!["gone.mp3"]);
+        assert_eq!(changes.unchanged(seen.len()), 1);
+    }
+
+    #[test]
+    fn a_file_replaced_at_the_same_size_still_counts_as_changed() {
+        let manifest = BTreeMap::from([(
+            "a.mp3".to_string(),
+            ManifestEntry {
+                size: 10,
+                modified_ms: 100,
+            },
+        )]);
+        let seen = BTreeMap::from([(
+            "a.mp3".to_string(),
+            ManifestEntry {
+                size: 10,
+                modified_ms: 111,
+            },
+        )]);
+        assert_eq!(diff(&manifest, &seen).changed, vec!["a.mp3"]);
+    }
+
+    #[test]
+    fn artwork_is_keyed_by_the_album_not_the_track() {
+        let one = album_key("Boards of Canada", "Geogaddi");
+        let two = album_key("boards of canada ", " GEOGADDI");
+        assert_eq!(one, two);
+        assert_ne!(
+            one,
+            album_key("Boards of Canada", "Music Has the Right to Children")
+        );
+        assert_eq!(artwork_file_stem(&one).len(), 16);
+        assert_ne!(
+            artwork_file_stem(&one),
+            artwork_file_stem(&album_key("Other", "Geogaddi"))
+        );
+    }
+}

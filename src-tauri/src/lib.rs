@@ -15,6 +15,7 @@
 //! stays narrow and there is no serialisable model to keep in sync with TypeScript.
 
 mod discord;
+mod local;
 mod lyrics;
 mod secure;
 mod soloist;
@@ -936,6 +937,11 @@ pub fn run() {
             oauth_cancel,
             probe_target,
             probe_result,
+            local::local_pick_folder,
+            local::local_scan,
+            local::local_tracks,
+            local::local_artwork,
+            local::local_forget,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Cassette");
