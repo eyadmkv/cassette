@@ -333,9 +333,11 @@ jobs:
           # kill are the same code either way.
           $real = Join-Path $env:TEMP "soloist-real-$([guid]::NewGuid()).exe"
           Copy-Item $engine $real -Force
-          Copy-Item "$env:SystemRoot\System32\notepad.exe" $engine -Force
+          # Notepad hands itself off to a packaged app and exits, so the stand-in
+          # is ping with a two-minute count: a plain process that stays up.
+          Copy-Item "$env:SystemRoot\System32\PING.EXE" $engine -Force
           try {
-            $leftover = Start-Process -FilePath $engine -PassThru
+            $leftover = Start-Process -FilePath $engine -ArgumentList @('-n', '120', '127.0.0.1') -PassThru
             Start-Sleep -Seconds 2
             $leftover.Refresh()
             if ($leftover.HasExited) {
