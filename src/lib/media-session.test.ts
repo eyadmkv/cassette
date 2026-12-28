@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { syncMediaSession, type MediaSessionHost } from "./media-session";
+import { attachMediaActions, syncMediaSession, type MediaSessionHost } from "./media-session";
 import { emptySnapshot, type PlaybackSnapshot } from "./playback";
 
 function host() {
@@ -93,5 +93,58 @@ describe("syncMediaSession", () => {
 
     expect(created).toHaveLength(2);
     expect(created[1]).toMatchObject({ artwork: [{ src: "https://example.com/two.jpg" }] });
+  });
+});
+
+describe("the hardware media keys", () => {
+  function recorder() {
+    const registered = new Map<string, (() => void) | null>();
+    const target = {
+      mediaSession: {
+        metadata: null,
+        playbackState: "none" as const,
+        setActionHandler: (action: string, handler: (() => void) | null) => {
+          registered.set(action, handler);
+        },
+      },
+    };
+    return { target, registered };
+  }
+
+  it("turns each key into the engine command it stands for", () => {
+    const { target, registered } = recorder();
+    const calls: string[] = [];
+    attachMediaActions(
+      {
+        play: () => calls.push("play"),
+        pause: () => calls.push("pause"),
+        next: () => calls.push("next"),
+        previous: () => calls.push("previous"),
+        stop: () => calls.push("stop"),
+      },
+      target,
+    );
+    for (const [action, name] of [
+      ["play", "play"],
+      ["pause", "pause"],
+      ["nexttrack", "next"],
+      ["previoustrack", "previous"],
+      ["stop", "stop"],
+    ]) {
+      registered.get(action)?.();
+      expect(calls.at(-1)).toBe(name);
+    }
+  });
+
+  it("registers nothing for a command the app cannot take, so a key does not fire a stale handler", () => {
+    const { target, registered } = recorder();
+    attachMediaActions({ play: () => undefined }, target);
+    expect(registered.get("play")).toBeTypeOf("function");
+    expect(registered.get("nexttrack")).toBeNull();
+    expect(registered.get("previoustrack")).toBeNull();
+  });
+
+  it("does nothing where the platform has no action handlers at all", () => {
+    expect(() => attachMediaActions({ play: () => undefined }, { mediaSession: { metadata: null, playbackState: "none" } })).not.toThrow();
   });
 });

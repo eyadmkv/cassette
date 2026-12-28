@@ -15,7 +15,7 @@ import type { PlaybackSnapshot } from "./lib/playback";
 import type { ShelfItem } from "./Shelf";
 import { emptySnapshot } from "./lib/playback";
 import { readShelfSettings, writeShelfSettings, type ShelfSettings } from "./lib/shelf-settings";
-import { syncMediaSession } from "./lib/media-session";
+import { attachMediaActions, syncMediaSession } from "./lib/media-session";
 import {
   createDiscordPresence,
   readDiscordSettings,
@@ -80,6 +80,7 @@ export default function App() {
   useEffect(() => {
     syncMediaSession(snapshot);
   }, [snapshot]);
+
 
   // Off until someone turns it on, and out of the playback path entirely: the
   // engine never waits on Discord, and a failure there changes nothing audible.
@@ -151,6 +152,22 @@ export default function App() {
       setShelfPreview(null);
     }
   }, []);
+
+  // The hardware keys arrive through the media session Windows already drives, so they are wired
+  // to the same engine commands the transport buttons use rather than to a global shortcut.
+  const mediaActions = useMemo(
+    () => ({
+      play: () => void run(engine?.play()),
+      pause: () => void run(engine?.pause()),
+      next: () => void run(engine?.next()),
+      previous: () => void run(engine?.previous()),
+      stop: () => void run(engine?.pause()),
+    }),
+    [engine, run],
+  );
+  useEffect(() => {
+    attachMediaActions(mediaActions);
+  }, [mediaActions]);
 
   const openInBrowser = useCallback(async (url: string) => {
     if (isTauri()) {
