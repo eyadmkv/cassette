@@ -19,6 +19,23 @@ const SIZES = [
   { width: 1280, height: 800 },
 ];
 const SCREENS = ["now-playing", "library", "lyrics", "lyrics-empty", "lyrics-error", "app"];
+/**
+ * What each shelf screen must have on it once it has settled, per window size.
+ *
+ * A gate that only prints the numbers still needs a person to read them, and a person is not
+ * always looking. The tape count is exact: a shelf that lays out one tape instead of the rack
+ * is the failure this exists to catch. The wall width is the content width the shelf measured,
+ * which lands within a few pixels of the same number at both sizes, so it is allowed a small
+ * tolerance rather than pretending to be pixel-stable.
+ */
+const EXPECT = {
+  "playlists@900x640": { tapes: 10, wall: 1288 },
+  "playlists@1280x800": { tapes: 10, wall: 1288 },
+  "library@900x640": { tapes: 14, wall: 4938 },
+  "library@1280x800": { tapes: 20, wall: 4943 },
+};
+const WALL_TOLERANCE = 10;
+
 const PORT = 5199;
 const CHROME = process.env.CHROME_BIN ?? "google-chrome";
 
@@ -57,6 +74,7 @@ async function shoot(screen, size) {
   const window_ = `--window-size=${size.width},${size.height}`;
   let settled = false;
   let state = "";
+  let numbers = null;
   let budget = 60000;
   // Virtual time is spent fast, and 20s of it was not enough: the wall painted and the shelf
   // filled only after the budget ran out, so the shot held one tape on a bare wall and the
@@ -69,11 +87,12 @@ async function shoot(screen, size) {
       const tapes = dom.out.match(/data-tapes="(\d+)"/)?.[1];
       const wall = dom.out.match(/data-wall-width="(\d+)"/)?.[1];
       state = tapes ? `  [${tapes} tapes, wall ${wall}px]` : "";
+      numbers = tapes ? { tapes: Number(tapes), wall: Number(wall) } : null;
       break;
     }
   }
   const shot = await run([...BASE, `--virtual-time-budget=${budget}`, window_, `--screenshot=${file}`, url]);
-  return { file, ok: shot.code === 0, settled, state };
+  return { file, ok: shot.code === 0, settled, state, numbers };
 }
 
 /** Is something already answering on our port? */
@@ -85,6 +104,20 @@ async function serving() {
   } catch {
     return false;
   }
+}
+
+/** Does this settled frame hold what this screen is supposed to hold? */
+function expectation(screen, size, shot) {
+  const want = EXPECT[`${screen}@${size.width}x${size.height}`];
+  if (!want) return "";
+  if (!shot.numbers) return "the screen has no shelf, but this size expects one";
+  if (shot.numbers.tapes !== want.tapes) {
+    return `${shot.numbers.tapes} tapes, expected ${want.tapes}`;
+  }
+  if (Math.abs(shot.numbers.wall - want.wall) > WALL_TOLERANCE) {
+    return `wall ${shot.numbers.wall}px, expected ${want.wall}px`;
+  }
+  return "";
 }
 
 async function main() {
@@ -119,12 +152,13 @@ async function main() {
     for (const screen of screens) {
       for (const size of SIZES) {
         const shot = await shoot(screen, size);
-        results.push({ screen, ...size, ...shot });
         const note = shot.settled ? "" : "  [UNSETTLED: the page never reported that it stopped moving]";
-        console.log(`${shot.ok ? "wrote" : "FAILED"} ${shot.file}${shot.state}${note}`);
+        const wrong = expectation(screen, size, shot);
+        results.push({ screen, ...size, ...shot, wrong });
+        console.log(`${shot.ok && !wrong ? "wrote" : "FAILED"} ${shot.file}${shot.state}${note}${wrong ? `  [${wrong}]` : ""}`);
       }
     }
-    const failed = results.filter((entry) => !entry.ok || !entry.settled);
+    const failed = results.filter((entry) => !entry.ok || !entry.settled || entry.wrong);
     process.exitCode = failed.length ? 1 : 0;
   } finally {
     try { process.kill(-server.pid, "SIGTERM"); } catch { server.kill(); }
