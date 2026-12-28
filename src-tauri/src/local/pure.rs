@@ -177,6 +177,15 @@ pub struct Changes {
     pub removed: Vec<String>,
 }
 
+impl Changes {
+    /// How many files the scan did not have to open. Only the tests ask, so it is built only for
+    /// them: as a lib item clippy is right that nothing in the app calls it.
+    #[cfg(test)]
+    pub fn unchanged(&self, total_seen: usize) -> usize {
+        total_seen.saturating_sub(self.added.len() + self.changed.len())
+    }
+}
+
 /// Compare what the folder holds now with what the manifest remembers.
 pub fn diff(
     manifest: &BTreeMap<String, ManifestEntry>,
