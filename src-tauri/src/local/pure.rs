@@ -366,7 +366,12 @@ mod tests {
             offset = next;
         }
         assert_eq!(paged.len(), 5, "every album appears once and none twice");
-        assert_eq!(paged, all.iter().map(|album| album.album.clone()).collect::<Vec<_>>());
+        assert_eq!(
+            paged,
+            all.iter()
+                .map(|album| album.album.clone())
+                .collect::<Vec<_>>()
+        );
     }
 
     #[test]
