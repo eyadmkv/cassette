@@ -45,8 +45,21 @@ export function deckView(preview: ShelfPreview | null, snapshot: PlaybackSnapsho
   };
 }
 
-/** The play key and Space. A pulled tape is an album, so it starts as a context. */
+/**
+ * The play key and Space.
+ *
+ * A pulled tape starts on one track, and Spotify will not take a track as a context: handed to
+ * /me/player/play as context_uri it answers 400 "Non supported context uri" and nothing plays.
+ * A single track goes in uris; a playlist or an album goes as the context it is.
+ */
 export function toggleDeck(engine: PlaybackEngine, view: ReturnType<typeof deckView>): Promise<void> {
-  if (view.startUri) return engine.playContext(view.startUri);
+  if (view.startUri) {
+    return isTrackUri(view.startUri) ? engine.playTracks([view.startUri]) : engine.playContext(view.startUri);
+  }
   return view.pausable ? engine.pause() : engine.play();
+}
+
+/** A track is addressed as a uri in uris, never as a context. */
+export function isTrackUri(uri: string): boolean {
+  return uri.startsWith("spotify:track:") || uri.startsWith("spotify:local:");
 }

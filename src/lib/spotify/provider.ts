@@ -18,6 +18,7 @@ import type {
   Track,
 } from "../playback";
 import { emptySnapshot } from "../playback";
+import { isTrackUri } from "../deck-view";
 import { query, SpotifyApiError, type Api } from "./api";
 import {
   createCoordinator,
@@ -839,9 +840,13 @@ export function createSpotifyEngine(options: SpotifyProviderOptions) {
     playContext: (uri) =>
       coordinator.submit(specFor("playContext", uri), async (signal) => {
         const deviceId = await ensureCassetteActive(signal);
+        // A track is not a context. Spotify answers a track handed over as context_uri with
+        // 400 "Non supported context uri", so a track goes in uris even when a caller reached
+        // this method with one; anything else is the context it says it is.
+        const body = isTrackUri(uri) ? { uris: [uri] } : { context_uri: uri };
         await options.api.put(
           `/me/player/play${query({ device_id: deviceId })}`,
-          { context_uri: uri },
+          body,
           signal,
         );
       }),

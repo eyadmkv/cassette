@@ -266,7 +266,9 @@ export default function App() {
     // Start the tape and let the snapshot say when the engine has it; the seek lands in
     // the effect above, once, rather than on a guessed timer.
     pendingSeek.current = { id: tape.track.id, positionMs: resumeFrom };
-    void run(engine.playContext(tape.track.id));
+    // The restored tape is one track, so it goes in uris: as a context_uri Spotify rejects it
+    // with 400 "Non supported context uri" and the tape never starts.
+    void run(engine.playTracks([tape.track.id]));
   }, [engine, deck, resumed, run]);
 
   useEffect(() => {

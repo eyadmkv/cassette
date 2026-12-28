@@ -76,7 +76,7 @@ describe("what the deck shows", () => {
 
 describe("pressing play", () => {
   const fake = () => {
-    const engine = { play: vi.fn(async () => {}), pause: vi.fn(async () => {}), playContext: vi.fn(async () => {}) };
+    const engine = { play: vi.fn(async () => {}), pause: vi.fn(async () => {}), playContext: vi.fn(async () => {}), playTracks: vi.fn(async () => {}) };
     return { engine, as: engine as unknown as PlaybackEngine };
   };
 
@@ -85,6 +85,16 @@ describe("pressing play", () => {
     await toggleDeck(as, deckView(pull(), ready, null));
     expect(engine.playContext).toHaveBeenCalledWith(tape.id);
     expect(engine.play).not.toHaveBeenCalled();
+  });
+
+  it("starts a single track in uris, because Spotify rejects a track as a context", async () => {
+    const { engine, as } = fake();
+    // What a restored tape carries: a real track id, not an album's. Handed over as context_uri
+    // Spotify answers 400 "Non supported context uri" and the tape never starts.
+    const single: Track = { ...old, id: "spotify:track:restored", albumId: "spotify:album:old" };
+    await toggleDeck(as, deckView({ track: single, previousId: null }, ready, null));
+    expect(engine.playTracks).toHaveBeenCalledWith(["spotify:track:restored"]);
+    expect(engine.playContext).not.toHaveBeenCalled();
   });
 
   it("pauses and resumes what the engine has while a pull is pending", async () => {
