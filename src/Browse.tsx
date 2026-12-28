@@ -363,7 +363,7 @@ export function Browse({
           </button>
         ))}
       </div>
-      {tab === "Playlists" && <PlaylistShelf catalog={catalog} onOpen={onOpen} onPlayContext={onPlayContext} />}
+      {tab === "Playlists" && <PlaylistShelf catalog={catalog} onOpen={onOpen} onPlayContext={onPlayContext} shelfSettings={shelfSettings} />}
       {tab === "Albums" && <AlbumShelf catalog={catalog} onOpen={onOpen} onPlayContext={onPlayContext} onShelfTrack={onShelfTrack} shelfSettings={shelfSettings} />}
 
       {tab === "Artists" && <ArtistShelf catalog={catalog} onOpen={onOpen} onPlayContext={onPlayContext} />}
@@ -430,10 +430,12 @@ function PlaylistShelf({
   catalog,
   onOpen,
   onPlayContext,
+  shelfSettings,
 }: {
   catalog: Catalog;
   onOpen: (route: Route) => void;
   onPlayContext: (uri: string) => void;
+  shelfSettings: ShelfSettings;
 }) {
   const loaded = useLoad("library:playlists:all", (signal) => readAllPlaylists(catalog, signal));
 
@@ -449,6 +451,7 @@ function PlaylistShelf({
       letterRail={false}
       letterIndex={{}}
       letterIndexStatus="complete"
+      playOnPull={shelfSettings.playOnPull}
       onPlay={onPlayContext}
       onOpen={(item) => onOpen({ name: "playlist", id: item.id })}
       openDeck={() => onOpen({ name: "now" })}
