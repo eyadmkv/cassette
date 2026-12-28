@@ -1,3 +1,11 @@
+/**
+ * The retired Soloist engine, exercised on its own.
+ *
+ * Nothing in the app constructs this module any more: the session starts Spotify's SDK player
+ * and there is no way to ask for Soloist. These tests are the only place the code runs, which is
+ * the point of keeping them: the work is proven and the decision may be revisited. If Soloist is
+ * ever removed from the tree, this file goes with it.
+ */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const native = vi.hoisted(() => ({

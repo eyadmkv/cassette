@@ -25,8 +25,6 @@ import { createApi } from "./spotify/api";
 import { createCatalog, type Catalog } from "./spotify/catalog";
 import { createSpotifyEngine, type SpotifyEngineRuntime } from "./spotify/provider";
 import type { PlaybackEngine } from "./playback";
-import { createSoloistEngine, type SoloistEngineRuntime } from "./soloist/provider";
-import { coordinateEngine } from "./command-coordinator";
 import {
   oauthCancel,
   oauthStart,
@@ -37,8 +35,6 @@ import {
   secureClear,
   secureGet,
   secureSet,
-  soloistIsConfigured,
-  soloistSend,
 } from "./native";
 
 export type AuthPhase = "unconfigured" | "signed-out" | "authorizing" | "ready" | "error";
@@ -48,7 +44,7 @@ export type AuthState = {
   message?: string;
   clientId: string;
   /** Which playback engine is running, and why when it is the fallback. */
-  engine?: "soloist" | "sdk";
+  engine?: "sdk";
   engineReason?: string;
 };
 
@@ -61,16 +57,11 @@ const storage = {
   clear: () => secureClear(),
 };
 
-/** Where the dormant Soloist engine is turned back on, by hand only. */
-const SOLOIST_OPT_IN = "cassette.soloist.enabled";
-
 export function createSession() {
   let auth: AuthState = { phase: "unconfigured", clientId: readClientId() };
   const listeners = new Set<Listener>();
   let spotify: SpotifyEngineRuntime | null = null;
-  let soloist: SoloistEngineRuntime | null = null;
   let playback: PlaybackEngine | null = null;
-  let connectionNotice: string | undefined;
 
   let playbackSelectionComplete = false;
   let catalog: Catalog | null = null;
@@ -100,7 +91,7 @@ export function createSession() {
     emit();
   };
 
-  const recordEngine = (engine: "soloist" | "sdk", engineReason?: string) => {
+  const recordEngine = (engine: "sdk", engineReason?: string) => {
     setAuth({ engine, engineReason });
   };
 
@@ -128,15 +119,12 @@ export function createSession() {
       clearAttempt();
 
       tokens?.cancelPending();
-      const previousSoloist = soloist;
-      soloist = null;
       playback = null;
       playbackSelectionComplete = false;
       const previous = spotify;
       spotify = null;
       catalog = null;
       tokens = null;
-      await previousSoloist?.dispose().catch(() => undefined);
       await previous?.dispose();
     });
 
@@ -144,14 +132,11 @@ export function createSession() {
     serializeLifecycle(async () => {
       tokens?.cancelPending();
 
-      const previousSoloist = soloist;
-      soloist = null;
       playback = null;
       const previous = spotify;
       spotify = null;
       catalog = null;
       tokens = null;
-      await previousSoloist?.dispose().catch(() => undefined);
       await previous?.dispose();
       const clientId = auth.clientId.trim();
       if (!clientIdPattern.test(clientId)) {
@@ -164,55 +149,20 @@ export function createSession() {
       catalog = createCatalog(api);
       spotify = createSpotifyEngine({ tokens, api });
       playback = spotify.engine;
-      connectionNotice = undefined;
       playbackSelectionComplete = false;
       return { tokens, catalog, spotify };
     });
 
-  const withConnectionNotice = (
-    engine: PlaybackEngine,
-    message: string,
-  ): PlaybackEngine => ({
-    start: () => engine.start(),
-    stop: () => engine.stop(),
-    getSnapshot: async () => ({ ...(await engine.getSnapshot()), message }),
-    subscribe: (listener) =>
-
-      engine.subscribe((snapshot) => listener({ ...snapshot, message })),
-    play: () => engine.play(),
-    playHere: () => engine.playHere(),
-    pause: () => engine.pause(),
-    next: () => engine.next(),
-    previous: () => engine.previous(),
-    seek: (positionMs) => engine.seek(positionMs),
-    setVolume: (volume) => engine.setVolume(volume),
-    playTracks: (uris, startUri) => engine.playTracks(uris, startUri),
-    playContext: (uri) => engine.playContext(uri),
-    enqueue: (uri) => engine.enqueue(uri),
-    setShuffle: (on) => engine.setShuffle(on),
-    setRepeat: (mode) => engine.setRepeat(mode),
-  });
 
   /**
-   * Soloist is dormant.
+   * The engine is Spotify's own player, started by Cassette.
    *
-   * ADR-010 is reversed. Soloist signs in only by pairing from a Spotify app,
-   * so it can never be the standalone client Cassette is for, and the app now
-   * starts Spotify's SDK player itself. The Soloist code stays in the tree
-   * because it is proven and this may be reversed again, but nothing selects it
-   * unless somebody opts in here by hand. There is deliberately no interface for
-   * it yet.
+   * Soloist was retired: it signs in only by pairing from a Spotify app, so it could never be
+   * the standalone client Cassette is. Nothing in the app can start it any more, so nothing
+   * here asks. Its code stays in the tree, unreferenced, because the work is proven and the
+   * decision may be revisited; the Settings panel that clears a saved key stays too.
    */
-  const soloistEnabled = (): boolean => {
-    try {
-      return globalThis.localStorage?.getItem(SOLOIST_OPT_IN) === "true";
-    } catch {
-      return false;
-    }
-  };
-
   const selectPlaybackEngine = async (): Promise<boolean> => {
-
     const sdk = spotify?.engine;
     if (!sdk) {
       playback = null;
@@ -220,66 +170,9 @@ export function createSession() {
     }
 
     playback = sdk;
-    soloist = null;
-    connectionNotice = undefined;
-    playbackSelectionComplete = false;
-
-    // Spotify's own player, started by Cassette, is the engine unless somebody
-    // turned Soloist back on. No key check, no fallback notice: this is the
-    // normal path now.
-    if (!soloistEnabled()) {
-      recordEngine("sdk");
-      playbackSelectionComplete = true;
-      return false;
-    }
-
-    let configured = false;
-    try {
-      configured = await soloistIsConfigured();
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : "";
-
-      connectionNotice = (
-        "Cassette could not check Soloist configuration. Using Spotify's SDK player instead. " +
-        detail
-      ).trim();
-      playback = withConnectionNotice(sdk, connectionNotice);
-      recordEngine("sdk", connectionNotice);
-      playbackSelectionComplete = true;
-      return false;
-    }
-
-    if (!configured) {
-      recordEngine("sdk", "No Soloist API key is saved yet.");
-      playbackSelectionComplete = true;
-      return false;
-    }
-
-    const candidate = createSoloistEngine();
-    try {
-
-      await candidate.engine.start();
-      soloist = candidate;
-      playback = coordinateEngine(candidate.engine, {
-        // Soloist pushes its own state; this asks it to push a fresh one.
-        reconcile: () => soloistSend({ type: "command", command: "get_state" }),
-      });
-      recordEngine("soloist");
-      playbackSelectionComplete = true;
-      return true;
-    } catch (error) {
-      await candidate.dispose().catch(() => undefined);
-      const detail =
-        error instanceof Error ? error.message : "Soloist could not validate its local endpoint.";
-      connectionNotice = (
-        "Soloist could not start: " + detail + " Using Spotify's SDK player instead."
-      );
-      playback = withConnectionNotice(sdk, connectionNotice);
-      recordEngine("sdk", connectionNotice);
-
-      playbackSelectionComplete = true;
-      return false;
-    }
+    recordEngine("sdk");
+    playbackSelectionComplete = true;
+    return false;
   };
 
   const listenForCallback = async () => {
@@ -315,7 +208,7 @@ export function createSession() {
 
           await tokens.exchangeCode(result.code, codeVerifier, redirect ?? undefined);
           if (generation !== listenerGeneration) return;
-          if (!soloist) await spotify?.afterAuthorization();
+          await spotify?.afterAuthorization();
           if (generation !== listenerGeneration) return;
           setAuth({ phase: "ready", message: undefined });
         } catch (error) {
@@ -407,15 +300,7 @@ export function createSession() {
             ? { tokens, catalog, spotify }
             : await build();
         if (!parts) return;
-        const usingSoloist = playbackSelectionComplete
-          ? soloist !== null
-          : await selectPlaybackEngine();
-        if (usingSoloist) {
-          const restored = await parts.tokens.restore().catch(() => false);
-
-          setAuth({ phase: restored ? "ready" : "signed-out", message: undefined });
-          return;
-        }
+        if (!playbackSelectionComplete) await selectPlaybackEngine();
         setAuth({ phase: "signed-out", message: undefined });
         const restored = await parts.spotify.restore();
         if (restored) setAuth({ phase: "ready" });
