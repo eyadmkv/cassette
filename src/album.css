@@ -1,0 +1,112 @@
+/* The album page is the record the crate just gave up: the sleeve laid out, its own
+   printed notes, and the sides listed on the back. Same objects as the crate — card,
+   printed ink and the accent — and no cream, beige or parchment anywhere. */
+
+.record { max-width: none; }
+
+.record-grid {
+  display: grid;
+  grid-template-columns: minmax(180px, 30%) minmax(0, 1fr);
+  gap: 32px;
+  align-items: start;
+}
+
+/* The sleeve, at the size of the thing you pulled out rather than a thumbnail. */
+.record-left { min-width: 0; }
+.record-sleeve { width: 100%; max-width: min(440px, 42vh); }
+/* The sleeve is square whatever size the column gives it, and the cover fills it. */
+.record-sleeve img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
+
+.record-notes { margin-top: 14px; max-width: min(440px, 42vh); }
+.record-notes h2 { margin: 0; font-size: 26px; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
+.record-artist { margin-top: 4px; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.record-print {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border);
+  font-size: 12px;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+}
+
+/* The side tabs sit under the sleeve like index tabs on a record's card. */
+.record-sides { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.record-sides .album-side-marker { min-width: 46px; height: 38px; font-size: 15px; letter-spacing: .06em; }
+
+.record-play { margin-top: 14px; width: 100%; max-width: min(440px, 42vh); }
+
+/* The back of the record: one panel per side, the current one to the front. */
+.record-body { min-width: 0; }
+.record-side {
+  margin: 0 0 14px;
+  padding: 14px 16px 6px;
+  border: 1px solid var(--color-border);
+  border-radius: 5px;
+  background: var(--color-surface);
+  transition: margin var(--motion-standard), opacity var(--motion-standard), background var(--motion-standard);
+}
+.record-side.is-current { border-left: 4px solid var(--color-accent); background: #ffffff70; box-shadow: 0 2px 0 var(--color-border); }
+.record-side.is-recessed { margin-left: 10px; opacity: .72; background: #ffffff40; }
+
+.record-side-head { display: flex; align-items: baseline; gap: 10px; margin: 0 0 6px; }
+.record-side-letter { font-size: 13px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+.record-side-disc { font-size: 12px; font-weight: 500; letter-spacing: .04em; color: var(--color-text-secondary); }
+
+/* A record's tracks are numbered by side, so the index cell prints A1 rather than 1. */
+.record-side .track-index { font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+
+.record-body .tracklist li:last-child { border-bottom: 0; }
+
+/* Two columns hold down to 760px, because the tracks are the page's content and a
+   sleeve above them pushes them off a 640px-high window. */
+@media (max-width: 760px) {
+  .record-grid { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .record-sleeve { max-width: min(100%, 30vh); }
+  .record-notes, .record-play { max-width: 100%; }
+  .record-side.is-recessed { margin-left: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .record-side { transition: none; }
+}
+
+/* The states a record can be in, in the same shell as the record itself: a page that
+   only exists in its happy state is what makes an app feel unfinished. */
+.record-state {
+  max-width: 560px;
+  padding: 18px 20px;
+  border: 1px solid var(--color-border);
+  border-radius: 5px;
+  background: var(--color-surface);
+}
+.record-state h2 { margin: 0 0 8px; font-size: 19px; font-weight: 800; }
+.record-state p { color: var(--color-text-secondary); }
+.record-state-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.record-state-actions .key { width: auto; min-width: 120px; }
+
+.record-state-line {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--color-text-secondary);
+}
+
+/* The sleeve before its cover is known: the same square, so the page does not jump. */
+.record-sleeve-blank {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: linear-gradient(160deg, var(--color-surface) 0%, var(--color-surface-inset) 100%);
+}
+
+/* Track rows before their text is known. */
+.record-skeleton { display: flex; flex-direction: column; gap: 12px; padding: 8px 0 14px; }
+.record-skeleton span { display: block; height: 12px; border-radius: 3px; background: linear-gradient(90deg, var(--color-border) 0%, var(--color-surface) 55%, var(--color-border) 100%); }
+.record-skeleton span:nth-child(1) { width: 46%; }
+.record-skeleton span:nth-child(2) { width: 72%; }
+.record-skeleton span:nth-child(3) { width: 64%; }
+.record-skeleton span:nth-child(4) { width: 58%; }

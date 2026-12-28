@@ -226,30 +226,44 @@ const artistCatalog = {
   artistAlbums: () => Promise.resolve({ items: crateAlbums.filter((album) => album.artists === "Aphex Twin"), next: null }),
 } as unknown as Catalog;
 
-/** A catalog that answers one album page: the album and its tracks. */
+/** A catalog that answers one album page: the record and its tracks, nothing else. */
+const albumFixture: Album = {
+  id: "album-0",
+  uri: "spotify:album:album-0",
+  name: "Selected Ambient Works 85-92",
+  artists: "Aphex Twin",
+  albumType: "album",
+  releaseDate: "1992-11-09",
+  releasePrecision: "day",
+  totalTracks: 13,
+  image: coverFor(0),
+  artistIds: ["artist-0"],
+};
+
+const albumFixtureTracks: Track[] = Array.from({ length: 13 }, (_, index) => ({
+  ...track,
+  id: `spotify:track:album-0-${index}`,
+  title: `Album track ${index + 1} with a title long enough to reach the edge`,
+  artist: albumFixture.artists,
+  album: albumFixture.name,
+  albumId: albumFixture.id,
+  artworkUrl: albumFixture.image,
+  durationMs: 300_000 + index * 7_000,
+  discNumber: index < 7 ? 1 : 2,
+  trackNumber: (index % 7) + 1,
+}));
+
 const albumCatalog = {
-  album: () => Promise.resolve({
-    id: "album-1",
-    uri: "spotify:album:album-1",
-    name: "Selected Ambient Works 85-92",
-    artists: "Aphex Twin",
-    image: coverFor(3),
-    totalTracks: 7,
-    releaseDate: "1992-02-12",
-    releasePrecision: "day",
-  }),
-  albumTracks: () => Promise.resolve({
-    items: Array.from({ length: 7 }, (_, index) => ({ ...track, id: `spotify:track:probe-${index}`, title: `Track ${index + 1}`, durationMs: 180_000 + index * 15_000 })),
-    next: null,
-  }),
+  album: () => Promise.resolve(albumFixture),
+  albumTracks: () => Promise.resolve({ items: albumFixtureTracks, next: null }),
 } as unknown as Catalog;
 
 const screens: Record<string, () => React.ReactNode> = {
-  // The album page: hero, then the tracks.
+  // The album page, reached the way the crate reaches it.
   "album-page": () => (
     <Shell>
       <Browse
-        route={{ name: "album", id: "album-1" }}
+        route={{ name: "album", id: "album-0" }}
         catalog={albumCatalog}
         canGoBack
         onBack={() => undefined}
@@ -261,6 +275,8 @@ const screens: Record<string, () => React.ReactNode> = {
       />
     </Shell>
   ),
+  "album-failed": () => detail("failed", { name: "album", id: "album-0" }),
+  "album-missing": () => detail("missing", { name: "album", id: "album-0" }),
   // The artist page: the hero, then the artist's records in the tray.
   "artist-page": () => (
     <Shell>
@@ -393,7 +409,7 @@ const screens: Record<string, () => React.ReactNode> = {
   app: () => <App />,
   "now-playing-plain": () => deck(undefined, true),
   "album-loading": () => detail("pending", { name: "album", id: "probe" }),
-  "album-failed": () => detail("failed", { name: "album", id: "probe" }),
+
   "artist-missing": () => detail("missing", { name: "artist", id: "probe" }),
   // The album answers, its track list never does: the case where a page used to sit on
   // "Loading the album…" for ever with no way out.

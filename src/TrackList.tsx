@@ -7,12 +7,18 @@ export function TrackList({
   onPlay,
   onQueue,
   empty = "No tracks here.",
+  label,
+  hideArtist = false,
 }: {
   tracks: Track[];
   currentUri?: string;
   onPlay: (tracks: Track[], startUri?: string) => void;
   onQueue?: (uri: string) => void;
   empty?: string;
+  /** What the index cell prints instead of a plain count, such as A1 for a record side. */
+  label?: (index: number) => string;
+  /** A page that already names the artist and the album does not repeat them on every row. */
+  hideArtist?: boolean;
 }) {
   if (!tracks.length) return <p>{empty}</p>;
   return (
@@ -27,13 +33,15 @@ export function TrackList({
               aria-label={`Play ${track.title} by ${track.artist}`}
               onClick={() => onPlay(tracks, track.id)}
             >
-              <span className="track-index">{current ? "▶" : index + 1}</span>
+              <span className="track-index">{current ? "▶" : label ? label(index) : index + 1}</span>
               <span className="track-main">
                 <strong>{track.title}</strong>
-                <small>
-                  {track.artist}
-                  {track.album ? ` — ${track.album}` : ""}
-                </small>
+                {hideArtist ? null : (
+                  <small>
+                    {track.artist}
+                    {track.album ? ` — ${track.album}` : ""}
+                  </small>
+                )}
               </span>
               <span className="track-time">{formatTime(track.durationMs)}</span>
             </button>

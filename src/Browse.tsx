@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Catalog } from "./lib/spotify/catalog";
 import type { Album, Playlist } from "./lib/spotify/types";
 import type { Track } from "./lib/playback";
@@ -13,6 +13,7 @@ import { TopTape } from "./TopTape";
 /** The four sections of the library, in the order the tabs are read. */
 export type LibraryTab = "Playlists" | "Albums" | "Artists" | "Liked";
 import { TrackList } from "./TrackList";
+import "./album.css";
 import { formatRelease, plural } from "./lib/format";
 import { appendLetterIndex } from "./lib/shelf-index";
 import { sortShelfAlbums } from "./lib/shelf-order";
@@ -674,10 +675,14 @@ function AlbumView({
   onQueue,
   onUnavailable,
 }: DetailProps & { id: string }) {
-  const album = useLoad(`album:${id}`, (signal) => catalog.album(id, signal));
+  // A failed album load can be tried again: the key carries the attempt, so a retry
+  // is a fresh load rather than the same cached failure.
+  const [attempt, setAttempt] = useState(0);
+  const album = useLoad(`album:${id}:${attempt}`, (signal) => catalog.album(id, signal));
   const tracks = usePagedLoad(`album-tracks:${id}`, (offset, signal) => catalog.albumTracks(id, offset, signal));
   const previousSide = useRef<string | null>(null);
   const [sideFlipping, setSideFlipping] = useState(false);
+  const retryAlbum = useCallback(() => setAttempt((count) => count + 1), []);
 
   // A side marker must cover the whole album, so finish this album's track paging
   // before exposing side groups. This is one detail page, not a library-wide scan.
@@ -718,40 +723,103 @@ function AlbumView({
     if (albumMissing) onUnavailable?.();
   }, [albumMissing, onUnavailable]);
 
-  if (album.state === "loading" || tracks.state === "loading") {
-    return <Stranded canGoBack={canGoBack} onBack={onBack}><p role="status">Loading the album…</p></Stranded>;
+  const header = <Header canGoBack={canGoBack} onBack={onBack} label={album.state === "ready" ? album.data?.artists : undefined} />;
+
+  // Nothing about the record is known yet, so the page shows the shape it will take
+  // rather than a sentence on an empty screen.
+  if (album.state === "loading") {
+    return (
+      <section className="page record">
+        {header}
+        <div className="record-grid">
+          <aside className="record-left">
+            <div className="record-sleeve">
+              <span className="record-sleeve-blank" aria-hidden="true" />
+            </div>
+            <div className="record-notes">
+              <p role="status" className="record-state-line">Loading the record…</p>
+            </div>
+          </aside>
+          <div className="record-body" aria-hidden="true">
+            <div className="record-side">
+              <div className="record-skeleton"><span /><span /><span /><span /></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    );
   }
-  if (album.state === "error") return <Stranded canGoBack={canGoBack} onBack={onBack}><p role="alert">{album.message}</p></Stranded>;
-  if (tracks.state === "error") return <Stranded canGoBack={canGoBack} onBack={onBack}><PageError loaded={tracks} /></Stranded>;
+
+  // The album did not answer. That is a connection or a Spotify fault, not a missing
+  // record, so it offers the one action that can change the outcome.
+  if (album.state === "error") {
+    return (
+      <section className="page record">
+        {header}
+        <div className="record-state" role="alert">
+          <h2>Cassette could not load this album.</h2>
+          <p>{album.message || "Spotify did not answer."} The record is probably still there, so this is worth one more try.</p>
+          <div className="record-state-actions">
+            <button className="key" onClick={retryAlbum}>Try again</button>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   const data = album.data;
-  if (!data) return <Stranded canGoBack={canGoBack} onBack={onBack}><p>That album is not available.</p></Stranded>;
+  if (!data) {
+    return (
+      <section className="page record">
+        {header}
+        <div className="record-state">
+          <h2>That album is not available.</h2>
+          <p>Spotify has no album at this link. It may have been taken down, or the link may be for another region. Trying again will not bring it back.</p>
+        </div>
+      </section>
+    );
+  }
 
   const trackListIncomplete = tracks.data.next !== null;
   const indexingSides = trackListIncomplete && !tracks.message;
+  const noTracks = tracks.state === "ready" && tracks.data.items.length === 0 && tracks.data.next === null;
   const playSide = (side: NonNullable<typeof sideGroups>[number]) => {
     const uris = side.tracks.map((track) => track.id);
     if (uris.length) onPlayTracks(uris, uris[0]);
   };
 
   return (
-    <section className="page detail">
-      <Header canGoBack={canGoBack} onBack={onBack} />
-      <div className="detail-grid">
-        <aside>
-          <button
-            type="button"
-            className={`album-cover-control${sideFlipping ? " is-flipping" : ""}`}
-            aria-label={sideGroups ? "Play side A" : "Play album"}
-            disabled={trackListIncomplete}
-            onClick={() => sideGroups ? playSide(sideGroups[0]) : onPlayContext(data.uri)}
-          >
-            {data.image ? <img src={data.image} alt="" /> : <span className="album-cover-placeholder" />}
-            <span className="album-cover-action-label">
-              {trackListIncomplete ? "Loading sides…" : sideGroups ? "Play side A" : "Play album"}
-            </span>
-          </button>
+    <section className="page record">
+      {header}
+      <div className="record-grid">
+        <aside className="record-left">
+          <div className="record-sleeve">
+            <button
+              type="button"
+              className={`album-cover-control${sideFlipping ? " is-flipping" : ""}`}
+              aria-label={sideGroups ? "Play side A" : "Play album"}
+              disabled={trackListIncomplete || noTracks}
+              onClick={() => sideGroups ? playSide(sideGroups[0]) : onPlayContext(data.uri)}
+            >
+              {data.image ? <img src={data.image} alt="" /> : <span className="album-cover-placeholder" />}
+              <span className="album-cover-action-label">
+                {noTracks ? "Nothing to play" : trackListIncomplete ? "Loading sides…" : sideGroups ? "Play side A" : "Play album"}
+              </span>
+            </button>
+          </div>
+
+          <div className="record-notes">
+            <h2 dir="auto">{data.name}</h2>
+            <p className="record-artist" dir="auto">{data.artists}</p>
+            <p className="record-print">
+              {[data.albumType, formatRelease(data.releaseDate, data.releasePrecision), data.totalTracks ? plural(data.totalTracks, "track") : undefined]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          </div>
+
           {sideGroups && (
-            <div className="album-side-markers" role="group" aria-label="Album sides">
+            <div className="record-sides album-side-markers" role="group" aria-label="Album sides">
               {sideGroups.map((side) => (
                 <button
                   key={side.discNumber}
@@ -766,48 +834,68 @@ function AlbumView({
               ))}
             </div>
           )}
-          <h2 dir="auto">{data.name}</h2>
-          <p>{data.artists}</p>
-
-          <p className="muted">
-            {[data.albumType, formatRelease(data.releaseDate, data.releasePrecision), data.totalTracks ? plural(data.totalTracks, "track") : undefined]
-              .filter(Boolean)
-              .join(" · ")}
-          </p>
-          {!sideGroups && (
-            <button className="key primary" disabled={trackListIncomplete} onClick={() => onPlayContext(data.uri)}>
-              Play album
-            </button>
-          )}
           {trackListIncomplete && tracks.message && (
             <p className="fine">Load the remaining tracks to enable disc sides and side playback.</p>
           )}
         </aside>
-        <div>
+
+        <div className="record-body">
+          {tracks.state === "loading" && (
+            <div className="record-side">
+              <p role="status" className="record-state-line">Loading the tracks…</p>
+              <div className="record-skeleton" aria-hidden="true"><span /><span /><span /><span /></div>
+            </div>
+          )}
+          {tracks.state === "error" && (
+            <div className="record-side">
+              <h3 className="record-side-head"><span className="record-side-letter">The tracks did not load</span></h3>
+              <p role="alert">{tracks.message ?? "Spotify did not answer."}</p>
+              <p className="fine">The record is there; its track list is what failed. Try again, or open it later.</p>
+              <div className="record-state-actions">
+                <button className="key" onClick={tracks.retry}>Try again</button>
+              </div>
+            </div>
+          )}
+          {noTracks && (
+            <div className="record-side">
+              <h3 className="record-side-head"><span className="record-side-letter">No tracks</span></h3>
+              <p>Spotify lists this album but sent nothing to play. That is on Spotify's side, not yours, and there is nothing here to start.</p>
+            </div>
+          )}
           {indexingSides && <p role="status">Loading the full track list to identify album sides…</p>}
-          {sideGroups ? sideGroups.map((side) => {
+          {!noTracks && sideGroups ? sideGroups.map((side) => {
             const currentSide = activeSide?.label === side.label;
             return (
-              <section key={side.discNumber} className={`album-side-group${currentSide ? " is-current" : " is-recessed"}`}>
-                <h3>Side {side.label} <span>· Disc {side.discNumber}</span></h3>
+              <section key={side.discNumber} className={`record-side${currentSide ? " is-current" : " is-recessed"}`}>
+                <h3 className="record-side-head">
+                  <span className="record-side-letter">Side {side.label}</span>
+                  <span className="record-side-disc">Disc {side.discNumber}</span>
+                </h3>
                 <TrackList
                   tracks={side.tracks}
                   currentUri={currentUri}
+                  hideArtist
+                  label={(index) => `${side.label}${index + 1}`}
                   onPlay={(list, startUri) => onPlayTracks(list.map((track) => track.id), startUri)}
                   onQueue={onQueue}
                 />
               </section>
             );
-          }) : !indexingSides && (
+          }) : !indexingSides && tracks.state === "ready" && !noTracks && (
             <TrackList
               tracks={tracks.data.items}
               empty={tracks.data.next === null ? undefined : "Nothing to show yet. Load more."}
               currentUri={currentUri}
+              hideArtist
               onPlay={(list, startUri) => onPlayTracks(list.map((track) => track.id), startUri)}
               onQueue={onQueue}
             />
           )}
-          {!indexingSides && <PageControls loaded={tracks} label="tracks" />}
+          {tracks.data.next !== null ? (
+            <button className="key" onClick={() => void tracks.loadMore()} disabled={tracks.loadingMore}>
+              {tracks.loadingMore ? "Loading…" : "More tracks"}
+            </button>
+          ) : null}
         </div>
       </div>
     </section>
