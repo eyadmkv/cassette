@@ -579,6 +579,10 @@ function AlbumShelf({
 function ArtistCrate({ catalog, onOpen }: { catalog: Catalog; onOpen: (route: Route) => void }) {
   const loaded = usePagedLoad("library:artist-crate", (offset, signal) => catalog.savedAlbums(offset, signal));
   const [order, setOrder] = useState<CrateOrder>("artist");
+  // The front record is held by identity, not by index: sorting the crate must not shuffle the
+  // record you were reading out from under the caption.
+  const [front, setFront] = useState(0);
+  const [frontKey, setFrontKey] = useState<string | null>(null);
   // The crate keeps its box, its caption block and its band in all four states, so the page
   // never jumps between them; only what stands inside the box changes.
   if (loaded.state === "error") {
@@ -589,21 +593,22 @@ function ArtistCrate({ catalog, onOpen }: { catalog: Catalog; onOpen: (route: Ro
   }
   const crate = buildCrate(loaded.data.items, order);
   const run = crateRun(crate);
+  const held = frontKey ? run.findIndex((item) => item.key === frontKey) : -1;
   return (
     <>
       {/* Two orders, because the data supports two. Nothing records a last-played time, so
           "recently played" would be a control over data that does not exist. */}
       <div className="crate-toolbar">
-        <label className="crate-sort">
-          <span className="sr-only">Sort artists</span>
-          <select value={order} onChange={(event) => setOrder(event.target.value as CrateOrder)}>
-            <option value="artist">Artist (A-Z, # last)</option>
-            <option value="records">Most records</option>
-          </select>
-        </label>
+        <CrateSort order={order} onChange={setOrder} />
       </div>
       <Crate
         crate={crate}
+        front={frontKey ? (held >= 0 ? held : 0) : front}
+        onFrontChange={(index) => {
+          setFront(index);
+          setFrontKey(run[index]?.key ?? null);
+        }}
+        railOff={order === "records"}
         onPull={(album, index) => {
           // A record pulled out of the crate opens the artist it is filed under: the artist page
           // is where that artist's records stand in a tray.
@@ -617,6 +622,104 @@ function ArtistCrate({ catalog, onOpen }: { catalog: Catalog; onOpen: (route: Ro
   );
 }
 
+
+/** The two orders the crate can be filed in, in the order the menu lists them. */
+const CRATE_ORDERS: ReadonlyArray<{ value: CrateOrder; label: string }> = [
+  { value: "artist", label: "Artist (A-Z, then #)" },
+  { value: "records", label: "Most records" },
+];
+
+/**
+ * The sort control is the app's own listbox, not a native select: the browser's dropdown lands in
+ * the middle of a wooden crate wearing the operating system's clothes, and it cannot be sized or
+ * coloured to sit in this page. Up/Down walk the open menu, Enter commits, Escape closes without
+ * changing anything, and a press outside closes it.
+ */
+function CrateSort({ order, onChange }: { order: CrateOrder; onChange: (order: CrateOrder) => void }) {
+  const [open, setOpen] = useState(false);
+  const at = CRATE_ORDERS.findIndex((option) => option.value === order);
+  const [active, setActive] = useState(at);
+  const wrap = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const current = CRATE_ORDERS[at] ?? CRATE_ORDERS[0];
+
+  useEffect(() => {
+    if (!open) return;
+    const away = (event: PointerEvent) => {
+      if (!wrap.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [open]);
+
+  const openMenu = () => {
+    setActive(at);
+    setOpen(true);
+  };
+
+  const commit = (value: CrateOrder) => {
+    onChange(value);
+    setOpen(false);
+  };
+
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    if (!open) {
+      if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Enter" || event.key === " ") {
+        openMenu();
+        event.preventDefault();
+      }
+      return;
+    }
+    if (event.key === "ArrowDown") setActive((index) => Math.min(CRATE_ORDERS.length - 1, index + 1));
+    else if (event.key === "ArrowUp") setActive((index) => Math.max(0, index - 1));
+    else if (event.key === "Home") setActive(0);
+    else if (event.key === "End") setActive(CRATE_ORDERS.length - 1);
+    else if (event.key === "Enter" || event.key === " ") commit(CRATE_ORDERS[active].value);
+    else if (event.key === "Escape") {
+      // Escape leaves the filing as it was: nothing is committed until Enter or a click.
+      setOpen(false);
+      button.current?.focus();
+    } else if (event.key === "Tab") setOpen(false);
+    else return;
+    event.preventDefault();
+  };
+
+  return (
+    <div className="crate-sort" ref={wrap} onKeyDown={onKeyDown}>
+      <button
+        type="button"
+        ref={button}
+        className="crate-sort-button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-activedescendant={open ? `crate-sort-${CRATE_ORDERS[active].value}` : undefined}
+        onClick={() => (open ? setOpen(false) : openMenu())}
+      >
+        <span className="crate-sort-label">{current.label}</span>
+        <svg className="crate-sort-chevron" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M4 6.25 8 10.25 12 6.25" fill="none" stroke="currentColor" strokeWidth="1.5" />
+        </svg>
+      </button>
+      {open ? (
+        <ul className="crate-sort-menu" role="listbox" aria-label="Sort artists">
+          {CRATE_ORDERS.map((option, index) => (
+            <li
+              key={option.value}
+              id={`crate-sort-${option.value}`}
+              role="option"
+              aria-selected={option.value === order}
+              className={index === active ? "is-active" : undefined}
+              onPointerEnter={() => setActive(index)}
+              onClick={() => commit(option.value)}
+            >
+              {option.label}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
 
 function LikedTracks({
   catalog,
