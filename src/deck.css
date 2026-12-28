@@ -49,47 +49,80 @@
   box-shadow: var(--rest-shadow);
 }
 
-/* A small tape spine settles onto the deck's tinted wooden ledge. */
-.ledge { position: relative; height: 70px; margin-top: 14px; }
-.ledge-case { position: absolute; inset: 0 0 22px; perspective: 500px; }
+/* The playing tape and its J-card: a band under the top bar, with the deck beneath it. */
+.shell .view .deck { width: 100%; max-width: none; }
+.shell .deck > .well, .shell .deck > .timeline, .shell .deck > .keys, .shell .deck > .notice {
+  width: min(100% - 64px, max(480px, calc((100vh - 350px) * 1.57)));
+  margin-inline: auto;
+}
+main:has(.ledge) { padding-inline: 0; align-items: flex-start; }
+.ledge {
+  --ledge-pad-x: 24px;
+  --ledge-pad-y: 4px;
+  --ledge-h: 132px;
+  --now-tape-h: 124px;
+  --now-tape-w: calc(var(--now-tape-h) * 113 / 156);
+  --jcard-gap: 20px;
+  --jcard-w: calc(900px - 2 * var(--ledge-pad-x) - var(--now-tape-w) - var(--jcard-gap));
+  position: relative;
+  box-sizing: border-box;
+  height: var(--ledge-h);
+  min-width: 0;
+  display: flex;
+  align-items: stretch;
+  gap: var(--jcard-gap);
+  padding: var(--ledge-pad-y) var(--ledge-pad-x);
+  margin-bottom: 4px;
+  overflow: hidden;
+}
+.ledge-case { flex: 0 0 var(--now-tape-w); width: var(--now-tape-w); min-width: 0; position: relative; z-index: 1; perspective: 500px; }
 .ledge-spine {
   position: absolute;
-  z-index: 2;
-  top: 0;
-  left: 50%;
-  display: block;
-  width: 34px;
-  height: 46px;
+  inset-block: 0;
+  inset-inline-start: 0;
+  block-size: 100%;
+  aspect-ratio: 113 / 156;
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
   overflow: hidden;
-  border: 1px solid #141618;
   border-radius: 2px;
   background: #272b2f;
   box-shadow: 0 2px 5px #0008, inset 0 1px 0 #ffffff45;
-  transform: translateX(-50%);
   transform-origin: 50% 100%;
 }
-.ledge-spine .tape-art {
-  inset: 3px;
-  width: calc(100% - 6px);
-  height: calc(100% - 6px);
-  box-shadow: none;
+.ledge .jcard {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 var(--jcard-w);
+  min-width: 0;
+  max-width: calc(100% - var(--now-tape-w) - var(--jcard-gap));
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
 }
+.ledge .jcard strong, .ledge .jcard span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ledge .jcard strong { font-size: 22px; color: var(--color-ink); }
+.ledge .jcard span { font-size: 15px; color: var(--color-text-secondary); }
 .ledge-spine.is-entering { animation: ledge-spine-in 700ms cubic-bezier(.2, .7, .25, 1) both; }
 .ledge-spine.is-leaving { animation: ledge-spine-out 700ms cubic-bezier(.55, 0, .8, .4) both; }
 @keyframes ledge-spine-in {
-  from { opacity: 0; transform: translate(calc(-50% + 42px), -14px) rotateY(-24deg); }
-  to { opacity: 1; transform: translateX(-50%) rotateY(0); }
+  from { opacity: 0; transform: translate(42px, -14px) rotateY(-24deg); }
+  to { opacity: 1; transform: none; }
 }
 @keyframes ledge-spine-out {
-  to { opacity: 0; transform: translate(calc(-50% - 42px), -14px) rotateY(24deg); }
+  to { opacity: 0; transform: translate(-42px, -14px) rotateY(24deg); }
 }
 .ledge-plank.wood {
   position: absolute;
-  inset: auto 0 4px;
-  height: 24px;
+  inset: auto 0 0;
+  height: 16px;
   border-top: 1px solid #f3d2a264;
   background: linear-gradient(180deg, color-mix(in srgb, var(--wood, #87502e) 82%, #fff 18%), var(--wood, #87502e) 44%, color-mix(in srgb, var(--wood, #87502e) 58%, #000));
-  box-shadow: inset 0 2px 0 #ffffff35, inset 0 -5px 7px #170b0780, 0 7px 10px -5px #090504b3;
+  box-shadow: inset 0 2px 0 #ffffff35, inset 0 -5px 7px #170b0780;
   pointer-events: none;
 }
 .ledge-plank.wood::before {
@@ -104,11 +137,8 @@
 @keyframes cover-in { from { opacity: 0; transform: scale(1.04); } }
 .reel-pack { transition: r 700ms ease-in-out; }
 
-/* The deck sits clear of the shelf, while the moving object uses its own depth. */
-.shell .deck { max-width: min(880px, max(480px, calc((100vh - 350px) * 1.57))); }
-
 @media (prefers-reduced-motion: reduce) {
   .label-stack .label-text, .cover-in, .reel-pack, .ledge-spine { animation: none; transition: none; }
   .label-stack .label-text.is-leaving, .ledge-spine.is-leaving { display: none; }
-  .ledge-spine.is-entering { opacity: 1; transform: translateX(-50%); }
+  .ledge-spine.is-entering { opacity: 1; transform: none; }
 }

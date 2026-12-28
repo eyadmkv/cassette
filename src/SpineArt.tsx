@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { labelPaletteForIntensity, DEFAULT_PALETTE } from "./lib/palette";
 import type { LabelIntensity } from "./lib/shelf-settings";
-import { generatedSpineDataUri, sampleCoverPalette } from "./lib/spine-art";
+import { sampleCoverPalette } from "./lib/spine-art";
 
 /** A hybrid spine using the cover crop and the same artwork's contrast-safe label palette. */
 export function SpineArt({
@@ -22,9 +22,19 @@ export function SpineArt({
   }, [url]);
 
   const selectedPalette = useMemo(() => labelPaletteForIntensity(palette, intensity), [palette, intensity]);
-  const src = useMemo(
-    () => generatedSpineDataUri(url, title, artist, "A", selectedPalette),
-    [url, title, artist, selectedPalette],
+  return (
+    <>
+      {url
+        ? <img className="tape-art" src={url} alt="" draggable={false} />
+        : <span className="tape-art" style={{ background: selectedPalette.accentDeep }} />}
+      <span
+        className="spine-label"
+        style={{ "--spine-bg": selectedPalette.spineSurface, color: selectedPalette.spineInk } as React.CSSProperties}
+      >
+        <span className="spine-title" dir="auto">{title.trim() || "Untitled"}</span>
+        <span className="spine-artist" dir="auto">{artist}</span>
+        <span className="spine-side">SIDE A</span>
+      </span>
+    </>
   );
-  return <img className="tape-art" src={src} alt="" draggable={false} />;
 }

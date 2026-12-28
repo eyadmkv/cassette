@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flyToDeck } from "./lib/flight";
-import { packRows, restoreFocusIndex, visibleRange } from "./lib/wall";
+import { MAX_PITCH, packRows, restoreFocusIndex, tapeWidth, visibleRange } from "./lib/wall";
 import {
   appendShelfQuery,
   findShelfPrefix,
@@ -19,12 +19,19 @@ import { SpineArt } from "./SpineArt";
 import type { LabelIntensity } from "./lib/shelf-settings";
 import "./shelf.css";
 
-export type ShelfItem = { id: string; name: string; by: string; image?: string; spineImage?: string; uri?: string };
+export type ShelfItem = {
+  id: string;
+  name: string;
+  by: string;
+  image?: string;
+  spineImage?: string;
+  uri?: string;
+  /** How many tracks the item holds, which sets how wide its tape stands. Unknown until loaded. */
+  trackCount?: number;
+};
 export type Match = { uri: string; name: string };
 
-const CASE_TOP = 56;
-const PLANK_FOOT = 72;
-const ITEM_PITCH = 160;
+const ITEM_PITCH = 119;
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** One long, virtualized rack. Only the tapes near the horizontal viewport are mounted. */
@@ -78,7 +85,7 @@ export function Shelf({
   const suppressClick = useRef(false);
   const restoredPosition = useRef(false);
   const momentumFrame = useRef<number | null>(null);
-  const [view, setView] = useState({ top: 0, width: 0, height: 800, documentTop: 0, scrollLeft: 0 });
+  const [view, setView] = useState({ width: 0, scrollLeft: 0 });
   const [focus, setFocus] = useState(() => {
     if (!rememberPosition) return 0;
     try {
@@ -113,7 +120,6 @@ export function Shelf({
   const beginLetterQueryRef = useRef<(key: string, fresh?: boolean) => void>(() => {});
   const stepLetterRef = useRef<(direction: -1 | 1) => void>(() => {});
   const [alphabetOpen, setAlphabetOpen] = useState(false);
-  const [alphabetDockTop, setAlphabetDockTop] = useState(0);
   const [alphabetMessage, setAlphabetMessage] = useState("");
   const [activeLetter, setActiveLetter] = useState<ShelfLetter>("A");
   const activeLetterRef = useRef<ShelfLetter>("A");
@@ -157,15 +163,14 @@ export function Shelf({
   const layoutIds = useMemo(() => Array.from({ length: slotCount }, (_, index) => `shelf-slot-${index}`), [slotCount]);
   const placements = useMemo(() => {
     if (!slotCount) return [];
-    const width = Math.max(view.width, slotCount * ITEM_PITCH + 24);
-    return packRows(layoutIds, width)[0] ?? [];
-  }, [layoutIds, slotCount, view.width]);
+    // Every tape at its widest with its gap, so a row never wraps and drops tapes.
+    const width = Math.max(view.width, slotCount * MAX_PITCH + 24);
+    return packRows(layoutIds, width, (id, index) => tapeWidth(id, items[index]?.trackCount))[0] ?? [];
+  }, [items, layoutIds, slotCount, view.width]);
   const lastPlacement = placements[placements.length - 1];
   const contentWidth = Math.max(view.width, lastPlacement ? lastPlacement.x + lastPlacement.width + 12 : 1);
   const pulledIndex = pulled ? (indexById.get(pulled) ?? -1) : -1;
   const item = pulledIndex < 0 ? undefined : items[pulledIndex];
-  const tapeHeight = Math.max(288, Math.min(560, view.height - view.documentTop - CASE_TOP - PLANK_FOOT));
-  const rowHeight = tapeHeight + CASE_TOP + PLANK_FOOT;
   const visible = visibleRange(placements, view.scrollLeft, view.scrollLeft + view.width);
   const renderWindow = visibleRange(
     placements,
@@ -235,7 +240,6 @@ export function Shelf({
     if (alphabetOpenRef.current) return;
     const previous = pointerFocusRef.current ?? document.activeElement;
     previousFocusRef.current = previous instanceof HTMLElement ? previous : null;
-    setAlphabetDockTop(Math.max(0, alphabetRoot.current?.getBoundingClientRect().top ?? 0));
     pointerFocusRef.current = null;
     jumpedThisOpen.current = false;
     clearLetterBuffer();
@@ -408,12 +412,8 @@ export function Shelf({
     const element = wall.current;
     if (!element) return;
     const measure = () => {
-      const rect = element.getBoundingClientRect();
       setView({
-        top: rect.top,
         width: element.clientWidth,
-        height: window.innerHeight,
-        documentTop: rect.top + window.scrollY,
         scrollLeft: element.scrollLeft,
       });
     };
@@ -432,18 +432,19 @@ export function Shelf({
       }
       measure();
     };
+    // The plank is longer than the window and its job is to scroll along. A plain wheel is
+    // left to the shelf's own vertical scroll; shift-wheel, a sideways wheel, or a drag moves
+    // along the plank.
     const onWheel = (event: WheelEvent) => {
+      const sideways = event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY);
+      if (!sideways) return;
       if (element.scrollWidth <= element.clientWidth) return;
-      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) {
-        pendingJumpFocus.current = null;
-        closeAlphabetRef.current(false);
-        return;
-      }
       event.preventDefault();
       pendingJumpFocus.current = null;
       closeAlphabetRef.current(false);
+      const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
       const scale = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? element.clientWidth : 1;
-      element.scrollLeft += event.deltaY * scale;
+      element.scrollLeft += delta * scale;
     };
 
     const observer = new ResizeObserver(measure);
@@ -744,7 +745,6 @@ export function Shelf({
       <div
         className={`alphabet-dock${alphabetOpen ? " is-open" : ""}`}
         ref={alphabetRoot}
-        style={{ "--alphabet-dock-top": `${alphabetDockTop}px` } as React.CSSProperties}
       >
         <button
           type="button"
@@ -823,12 +823,6 @@ export function Shelf({
         ref={wall}
         role="group"
         aria-label={label}
-        style={{
-          height: rowHeight,
-          "--row-height": `${rowHeight}px`,
-          "--tape-height": `${tapeHeight}px`,
-          "--case-top": `${CASE_TOP}px`,
-        } as React.CSSProperties}
         onClickCapture={(event) => {
           if (suppressClick.current) {
             event.preventDefault();
@@ -843,10 +837,9 @@ export function Shelf({
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
       >
-        <div className="wall-content" style={{ width: contentWidth, height: rowHeight }}>
-          <div className="rack-backdrop" style={{ width: backdropWidth, height: rowHeight }} aria-hidden="true">
+        <div className="wall-content" style={{ width: contentWidth }}>
+          <div className="rack-backdrop" style={{ width: backdropWidth }} aria-hidden="true">
             <div className="shelf-back" />
-            <div className="plank wood" />
           </div>
           {[...renderIndices]
             .sort((a, b) => a - b)
@@ -923,6 +916,8 @@ export function Shelf({
             })}
         </div>
       </div>
+
+      <div className="plank wood" aria-hidden="true" />
 
       <div className="jcard" aria-live="polite">
         {item && (

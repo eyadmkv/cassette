@@ -48,6 +48,31 @@ export function NowPlaying({
         aria-label="Cassette deck"
         ref={deck}
       >
+        {/* The playing tape and its J-card, on a ledge of the same wood as the shelf. */}
+        <div className="ledge" aria-hidden="true">
+          <div className="ledge-case">
+            {[previous, current].map((side, index) =>
+              side?.artworkUrl && (index === 1 || side.artworkUrl !== current?.artworkUrl) ? (
+                <span
+                  key={side.artworkUrl}
+                  className={`ledge-spine ${index ? "is-entering" : "is-leaving"}`}
+                >
+                  <SpineArt url={side.artworkUrl} title={side.title} artist={side.artist} />
+                </span>
+              ) : null,
+            )}
+          </div>
+          <div className="jcard">
+            {current && (
+              <>
+                <strong dir="auto">{current.title}</strong>
+                <span dir="auto">{current.artist}</span>
+              </>
+            )}
+          </div>
+          <div className="ledge-plank wood" />
+        </div>
+
         <div className="well">
 
           <Cassette
@@ -168,22 +193,6 @@ export function NowPlaying({
           </button>
         </div>
 
-        {/* The playing tape's case, on a ledge of the same wood as the shelf. */}
-        <div className="ledge" aria-hidden="true">
-          <div className="ledge-case">
-            {[previous, current].map((side, index) =>
-              side?.artworkUrl && (index === 1 || side.artworkUrl !== current?.artworkUrl) ? (
-                <span
-                  key={side.artworkUrl}
-                  className={`ledge-spine ${index ? "is-entering" : "is-leaving"}`}
-                >
-                  <SpineArt url={side.artworkUrl} title={side.title} artist={side.artist} />
-                </span>
-              ) : null,
-            )}
-          </div>
-          <div className="ledge-plank wood" />
-        </div>
         <LyricsPanel
           track={pulled ? null : track}
           positionMs={position}
