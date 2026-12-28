@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Album } from "./lib/spotify/types";
 import type { Crate, CrateItem } from "./lib/crate";
 import {
+  STRIP,
   clampFront,
   crateRun,
   frontLetter,
@@ -26,6 +27,11 @@ export type CrateProps = {
   onPull?: (album: Album, index: number) => void;
   /** Where the run starts, so Back returns to the same front record. */
   initialFront?: number;
+  /** The list has not answered yet: the crate holds its shape with skeleton strips. */
+  loading?: boolean;
+  /** The list failed: the crate keeps its box and offers one retry. */
+  failed?: boolean;
+  onRetry?: () => void;
 };
 
 /**
@@ -33,7 +39,7 @@ export type CrateProps = {
  * art. One axis only. The wheel, the drag and the arrow keys all flip it, and nothing else on the
  * page moves when they do.
  */
-export function Crate({ crate, deckHeight, letterIndexStatus = "complete", onPull, initialFront = 0 }: CrateProps) {
+export function Crate({ crate, deckHeight, letterIndexStatus = "complete", onPull, initialFront = 0, loading = false, failed = false, onRetry }: CrateProps) {
   const run = useMemo(() => crateRun(crate), [crate]);
   const art = useMemo(() => {
     const images = new Map<string, string | undefined>();
@@ -161,7 +167,16 @@ export function Crate({ crate, deckHeight, letterIndexStatus = "complete", onPul
         onKeyDown={onKeyDown}
       >
         <div className="crate-back" aria-hidden="true" />
-        {entries.map((entry) => {
+        {loading ? (
+          <div className="crate-skeletons" aria-hidden="true">
+            {/* The same fan the loaded crate draws, from the left wall: the box never jumps
+                when the list arrives. */}
+            {Array.from({ length: Math.max(1, Math.floor(cavity / STRIP)) }, (_, index) => (
+              <span key={index} className="crate-skeleton-strip" style={{ left: index * STRIP }} />
+            ))}
+          </div>
+        ) : null}
+        {!loading && entries.map((entry) => {
           const divider = entry.item.kind === "letter" ? entry.item : null;
           const artist = entry.item.kind === "artist" ? entry.item : null;
           const isLetter = divider !== null;
@@ -195,16 +210,31 @@ export function Crate({ crate, deckHeight, letterIndexStatus = "complete", onPul
           );
         })}
         <div className="crate-lip" aria-hidden="true" />
-        <div className="crate-caption">
-          {caption ? (
+        <div className={`crate-caption${failed ? " is-empty" : ""}`}>
+          {loading ? (
+            <>
+              <span className="skeleton skeleton-bar" style={{ width: 180, height: 22 }} />
+              <span className="skeleton skeleton-bar" style={{ width: 90, height: 16 }} />
+            </>
+          ) : caption ? (
             <>
               <strong>{caption.name}</strong>
               <span>{caption.records} {caption.records === 1 ? "record" : "records"}</span>
             </>
-          ) : (
-            <strong>No artists yet</strong>
+          ) : failed ? null : (
+            <>
+              <strong>No artists yet</strong>
+              <span>Saved artists will stand here</span>
+            </>
           )}
         </div>
+        {failed ? (
+          <div className="crate-failed" role="alert">
+            <p>Couldn't load artists</p>
+            <button className="key" onClick={onRetry}>Retry</button>
+            <button className="text" onClick={() => window.location.reload()}>Reload the page</button>
+          </div>
+        ) : null}
       </div>
       <div className="crate-rail" aria-label="Jump to a letter">
         {SHELF_LETTERS.map((letter) => {

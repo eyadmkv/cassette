@@ -578,8 +578,14 @@ function AlbumShelf({
  */
 function ArtistCrate({ catalog, onOpen }: { catalog: Catalog; onOpen: (route: Route) => void }) {
   const loaded = usePagedLoad("library:artist-crate", (offset, signal) => catalog.savedAlbums(offset, signal));
-  if (loaded.state === "loading") return <p role="status">Loading your records…</p>;
-  if (loaded.state === "error") return <PageError loaded={loaded} />;
+  // The crate keeps its box, its caption block and its band in all four states, so the page
+  // never jumps between them; only what stands inside the box changes.
+  if (loaded.state === "error") {
+    return <Crate crate={{ items: [], letters: {}, unfiled: 0 }} failed onRetry={() => void loaded.retry()} />;
+  }
+  if (loaded.state === "loading") {
+    return <Crate crate={{ items: [], letters: {}, unfiled: 0 }} loading />;
+  }
   const crate = buildCrate(loaded.data.items);
   const run = crateRun(crate);
   return (

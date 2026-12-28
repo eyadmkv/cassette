@@ -326,6 +326,31 @@ const screens: Record<string, () => React.ReactNode> = {
       </section>
     </Shell>
   ),
+  // The three states the crate can be in, each with the same box and caption block.
+  "crate-loading": () => (
+    <Shell>
+      <section className="page">
+        <h1>Artists</h1>
+        <Crate crate={{ items: [], letters: {}, unfiled: 0 }} loading />
+      </section>
+    </Shell>
+  ),
+  "crate-empty": () => (
+    <Shell>
+      <section className="page">
+        <h1>Artists</h1>
+        <Crate crate={{ items: [], letters: {}, unfiled: 0 }} />
+      </section>
+    </Shell>
+  ),
+  "crate-failed": () => (
+    <Shell>
+      <section className="page">
+        <h1>Artists</h1>
+        <Crate crate={{ items: [], letters: {}, unfiled: 0 }} failed onRetry={() => undefined} />
+      </section>
+    </Shell>
+  ),
   // The cassette from above, at the head of the list it belongs to.
   liked: () => (
     <Shell>
