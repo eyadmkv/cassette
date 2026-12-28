@@ -195,7 +195,10 @@ export type SpotifyProviderOptions = {
 export function createSpotifyEngine(options: SpotifyProviderOptions) {
   const pollMs = options.pollMs ?? 15_000;
   const timings: ProviderTimings = { ...DEFAULT_TIMINGS, ...options.timings };
-  let snapshot: PlaybackSnapshot = { ...emptySnapshot, connection: "connecting" };
+  // A player that has not been started is signed out, not connecting. Showing
+  // "connecting" from construction is what left the interface spinning before
+  // anybody had asked Spotify for anything.
+  let snapshot: PlaybackSnapshot = { ...emptySnapshot, connection: "signed-out" };
   let ownDeviceId: string | null = null;
   let commandDeviceCache: CommandDeviceCache | null = null;
   const listeners = new Set<(snapshot: PlaybackSnapshot) => void>();

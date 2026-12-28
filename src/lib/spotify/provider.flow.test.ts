@@ -123,6 +123,17 @@ async function ready(commandTimeoutMs = 15_000) {
   return { built, ...fake };
 }
 
+describe("engine connection state", () => {
+  it("starts signed out until the player is explicitly started", async () => {
+    const { createSpotifyEngine } = await import("./provider");
+    const fake = createFakeApi();
+    const built = createSpotifyEngine({ tokens, api: fake.api });
+
+    expect((await built.engine.getSnapshot()).connection).toBe("signed-out");
+    expect(player.startCalls).toBe(0);
+  });
+});
+
 describe("the playback command coordinator", () => {
   it("targets Spotify's active Cassette ID when it differs from the SDK ID", async () => {
     const { built, calls, plan } = await ready();

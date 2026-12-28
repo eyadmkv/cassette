@@ -427,6 +427,8 @@ export function Settings({
           )}
         </div>
 
+        {auth.phase === "error" && auth.message && <p role="alert">{auth.message}</p>}
+
         {confirming === "disconnect" && (
           <div
             className="confirm"

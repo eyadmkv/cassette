@@ -113,3 +113,9 @@ git rev-parse v0.1.0^{tree}
 ```
 
 Both must equal the tree that produced the installer. A different tree means the artifact came from different source and must not be used. Check the tag as well as main, because a tag can point at a commit that main does not contain.
+
+## Known dev-tooling audit findings
+
+`npm audit` reports six findings, all of them in test and build tooling and none in what ships: vitest (critical, direct), vite (critical), tinypool (critical), @vitest/mocker (moderate), esbuild (moderate) and vite-node (moderate). `npm audit --omit=dev` reports zero, and nothing under `src/` imports any of them outside tests, so no shipped bundle contains them.
+
+They were recorded on 28 December 2026 and left alone deliberately: the only fix npm offers is vitest 5.1.2, a major upgrade that would touch the whole test setup, and that is not something to land in the middle of a release. The upgrade path when someone picks it up: bump vitest to 5.x, take the vite and esbuild versions it pins, then run `npm run check` and `npm run build`. Do not treat a clean `npm audit --omit=dev` as a reason to forget it; a dev machine that runs the test suite still executes these packages.
