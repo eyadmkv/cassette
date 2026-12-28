@@ -9,13 +9,10 @@
 .shell:has(.shelf) .shelf-page > h1 { margin-bottom: 8px; }
 .shelf { position: relative; flex: 1 1 auto; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
 
-/* The wall hugs the row of tapes and the plank under it, so any spare height in the
-   window falls below the shelf instead of opening a stretch of empty backboard above it. */
 .wall {
   position: relative;
   isolation: isolate;
-  flex: 0 0 auto;
-  height: 186px;
+  flex: 1 1 auto;
   min-height: 0;
   margin-inline-end: 28px;
   overflow-x: auto;
