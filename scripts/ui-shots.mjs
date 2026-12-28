@@ -188,7 +188,9 @@ async function shoot(client, screen, size) {
 /** What was on screen, in one line. */
 function describe(numbers) {
   const parts = [];
-  if (numbers.tapes !== null && numbers.tapes !== undefined) parts.push(`${numbers.tapes} tapes, wall ${numbers.wallWidth}px`);
+  if (numbers.tapes !== null && numbers.tapes !== undefined) {
+    parts.push(`${numbers.tapes} tapes, wall ${numbers.wallWidth}px, ${numbers.wallHeight}px tall, tape ${numbers.slotHeight}px`);
+  }
   if (numbers.sheetTop !== null && numbers.sheetTop !== undefined) {
     parts.push(`deck ${numbers.deckHeight}px at ${numbers.deckTop}`);
     parts.push(`sheet ${numbers.sheetTop}..${numbers.sheetBottom} (${numbers.sheetHeight}px)`);
@@ -247,6 +249,10 @@ function expectation(screen, size, shot) {
   }
   const want = EXPECT[`${screen}@${size.width}x${size.height}`];
   if (!want) return "";
+  // The wall fills the height it is given; a fixed band would leave the page empty below it.
+  if (n && n.wallHeight !== null && n.wallHeight !== undefined && n.wallHeight < n.innerHeight * 0.6) {
+    return `the wall is ${n.wallHeight}px of a ${n.innerHeight}px window`;
+  }
   if (!shot.numbers || shot.numbers.tapes === null) return "the screen has no shelf, but this size expects one";
   if (shot.numbers.tapes !== want.tapes) return `${shot.numbers.tapes} tapes, expected ${want.tapes}`;
   if (Math.abs(shot.numbers.wallWidth - want.wall) > WALL_TOLERANCE) {
