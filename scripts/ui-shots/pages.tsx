@@ -31,6 +31,11 @@ const track: Track = {
   durationMs: 240_000,
 };
 
+/** The same track with no cover art, which is the case the plain tape exists for. */
+const plainTrack: Track = { ...track, id: "spotify:track:plain", artworkUrl: undefined };
+
+const plainSnapshot = { ...emptySnapshot, connection: "ready" as const, playing: true, track: plainTrack, positionMs: 42_000, positionAnchor: { positionMs: 42_000, atMs: Date.now(), speed: 1 }, durationMs: 240_000, volume: 0.7 };
+
 const snapshot = {
   ...emptySnapshot,
   connection: "ready" as const,
@@ -67,17 +72,17 @@ function Shell({ children }: { children: React.ReactNode }) {
   );
 }
 
-function deck(extra?: React.ReactNode) {
+function deck(extra?: React.ReactNode, plain = false) {
   return (
     <Shell>
       <NowPlaying
         pulled={false}
-        track={track}
+        track={plain ? plainTrack : track}
         playing
         pausable
         position={42_000}
         duration={240_000}
-        snapshot={snapshot}
+        snapshot={plain ? plainSnapshot : snapshot}
         engine={null}
         draft={null}
         setDraft={() => undefined}
@@ -206,6 +211,7 @@ const screens: Record<string, () => React.ReactNode> = {
     return deck();
   },
   app: () => <App />,
+  "now-playing-plain": () => deck(undefined, true),
   "album-loading": () => detail("pending", { name: "album", id: "probe" }),
   "album-failed": () => detail("failed", { name: "album", id: "probe" }),
   "artist-missing": () => detail("missing", { name: "artist", id: "probe" }),
@@ -311,7 +317,7 @@ type Shot = Record<string, number | boolean | null>;
   await whenStill();
   const box = (element: Element | null) => {
     const rect = element?.getBoundingClientRect();
-    return rect ? { top: Math.round(rect.top), bottom: Math.round(rect.bottom), height: Math.round(rect.height) } : null;
+    return rect ? { top: Math.round(rect.top), bottom: Math.round(rect.bottom), height: Math.round(rect.height), left: Math.round(rect.left), right: Math.round(rect.right) } : null;
   };
   const sheet = document.querySelector(".lyrics-panel");
   const scroller = document.querySelector(".lyrics-viewport");
@@ -325,6 +331,12 @@ type Shot = Record<string, number | boolean | null>;
     tapes: shelfWall ? shelfWall.querySelectorAll(".spine").length : null,
     wallWidth: shelfWall ? shelfWall.scrollWidth : null,
     deckTop: box(document.querySelector(".deck"))?.top ?? null,
+    deckLeft: box(document.querySelector(".deck"))?.left ?? null,
+    deckRight: box(document.querySelector(".deck"))?.right ?? null,
+    sheetLeft: box(sheet)?.left ?? null,
+    sheetRight: box(sheet)?.right ?? null,
+    mainLeft: box(document.querySelector("main"))?.left ?? null,
+    mainRight: box(document.querySelector("main"))?.right ?? null,
     deckHeight: box(document.querySelector(".deck"))?.height ?? null,
     sheetTop: box(sheet)?.top ?? null,
     sheetBottom: box(sheet)?.bottom ?? null,

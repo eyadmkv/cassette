@@ -192,6 +192,7 @@ function describe(numbers) {
     parts.push(`sheet ${numbers.sheetTop}..${numbers.sheetBottom} (${numbers.sheetHeight}px)`);
     parts.push(`scroller ${numbers.scrollerHeight}/${numbers.scrollerScrollHeight}`);
     parts.push(`credit at ${numbers.creditTop}`);
+    parts.push(`deck ${numbers.deckLeft}..${numbers.deckRight}, sheet ${numbers.sheetLeft}..${numbers.sheetRight}, main ${numbers.mainLeft}..${numbers.mainRight}`);
   }
   parts.push(`page ${numbers.documentScrollHeight} tall, scrolled ${numbers.documentScrollTop}`);
   return `  [${parts.join(", ")}]`;
@@ -210,6 +211,15 @@ function foldFault(shot) {
   if (n.sheetBottom === null || n.sheetBottom === undefined) return "the sheet is not on screen";
   if (n.sheetBottom > n.innerHeight) return `the sheet ends at ${n.sheetBottom}, below the ${n.innerHeight} viewport`;
   if (n.creditInsideScroller === false) return "the credit is outside the scrolling lyrics";
+  // The paper keeps the page's outer margin: a sheet welded to the window edge is what this
+  // catches. In the two-column layout the sheet's left edge is a column gap, not a gutter, so
+  // only the right gutter is checked there.
+  const GUTTER = 24;
+  const rightGutter = n.innerWidth - (n.sheetRight ?? 0);
+  if (rightGutter < GUTTER) return `the sheet ends ${rightGutter}px from the window edge`;
+  if (n.innerWidth <= 1020 && (n.sheetLeft ?? 0) < GUTTER) {
+    return `the sheet starts ${n.sheetLeft}px from the window edge`;
+  }
   return "";
 }
 
