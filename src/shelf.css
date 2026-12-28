@@ -7,16 +7,14 @@
 .shell:has(.shelf) .view { min-height: 0; min-width: 0; align-items: stretch; }
 .shell:has(.shelf) .page.shelf-page { align-self: stretch; display: flex; flex-direction: column; min-height: 0; box-sizing: border-box; padding: 12px 24px; }
 .shell:has(.shelf) .shelf-page > h1 { margin-bottom: 8px; }
-/* A short cabinet sits in the middle of the room it is in: the same emptiness above and below
-   reads as margin, where all of it below reads as a page that ran out of content. */
-.shelf { position: relative; flex: 0 1 auto; min-height: 0; min-width: 0; margin-block: auto; display: flex; flex-direction: column; }
+/* The cabinet hangs from the tabs and runs down to the dock's end; rows stack from its top, so
+   a short collection sits at the top of a full cabinet instead of floating in the middle of it. */
+.shelf { position: relative; flex: 1 1 auto; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
 
 .wall {
   position: relative;
   isolation: isolate;
-  /* The cabinet is as tall as its rows need, and never taller than the window: a short
-     shelf ends under its last plank and the page continues below it. */
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   min-height: 0;
   margin-inline-end: 28px;
   overflow-x: auto;
@@ -29,8 +27,8 @@
 }
 .wall::-webkit-scrollbar { display: none; }
 .wall.is-dragging, .wall.is-dragging * { cursor: grabbing; user-select: none; }
-.wall-content { position: relative; min-width: 100%; min-height: 186px; isolation: isolate; }
-.rack-backdrop { position: absolute; top: 0; left: 0; z-index: 0; pointer-events: none; }
+.wall-content { position: relative; min-width: 100%; min-height: 100%; isolation: isolate; }
+.rack-backdrop { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
 
 /* A warm dark backboard, with vertical grain and a deep seam behind the cases. */
 .shelf-back {

@@ -845,7 +845,7 @@ export function Shelf({
         onPointerCancel={onPointerUp}
       >
         <div className="wall-content" style={{ width: backdropWidth, height: contentHeight }}>
-          <div className="rack-backdrop" style={{ width: backdropWidth, height: contentHeight }} aria-hidden="true">
+          <div className="rack-backdrop" style={{ width: backdropWidth }} aria-hidden="true">
             <div className="shelf-back" />
           </div>
           {mountedRows.map((row) => (
