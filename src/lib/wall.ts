@@ -157,13 +157,21 @@ export function rackLayout(
   const room = viewHeight - pad * 2;
   const tapeFor = (rows: number) =>
     Math.round(Math.min(TAPE_MAX_HEIGHT, Math.max(TAPE_MIN_HEIGHT, (room - rows * air) / rows)));
-  const packed = packRows(ids, rowWidth, widthFor, pad);
-  // Fewer rows than the window can hold stand taller rather than leaving the foot of the wall
-  // empty, so the wall is full of planks and not a board with one row at the bottom.
+  // A few tapes would otherwise stand as one row across a tall wall. Capping the row at the
+  // width that makes the rows the window can hold leaves the wall full of planks instead.
+  const capacity = Math.max(1, Math.ceil(ids.length / fit));
+  const usable = Math.min(rowWidth, capacity * (MAX_WIDTH + GAP) + pad * 2);
+  const packed = packRows(ids, usable, widthFor, pad);
+  // A short row sits centred in the wall rather than pinned to one end.
+  const margin = Math.max(0, Math.round((rowWidth - usable) / 2));
   const count = Math.max(1, packed.length);
   const tapeHeight = tapeFor(Math.min(fit, count));
   const pitch = count <= fit ? Math.max(tapeHeight + air, room / count) : tapeHeight + air;
-  const rows: RackRow[] = packed.map((placed, index) => ({ index, y: Math.round(pad + index * pitch), placed }));
+  const rows: RackRow[] = packed.map((placed, index) => ({
+    index,
+    y: Math.round(pad + index * pitch),
+    placed: placed.map((spot) => ({ ...spot, x: spot.x + margin })),
+  }));
   const placements: Placed[] = [];
   for (const row of rows) {
     for (const spot of row.placed) placements[spot.index] = { ...spot, y: row.y, row: row.index };
