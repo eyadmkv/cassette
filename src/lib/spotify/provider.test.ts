@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { anchorFor, apiRepeat, fillTrackFields, mapSdkState, orderFrom } from "./provider";
+import { anchorFor, apiRepeat, mapSdkState, orderFrom } from "./provider";
+import { fillTrackFields } from "../playback";
 import type { SdkState } from "./player";
 
 const state = (patch: Partial<SdkState> = {}): SdkState => ({
@@ -72,8 +73,105 @@ describe("SDK state mapping", () => {
     expect(mapped.track?.durationMs).toBe(118_000);
   });
 
+  it("carries the four fields a fuller track description supplies", () => {
+    // Dropping these made the lyrics lookup fall back to title and artist alone.
+    const mapped = mapSdkState(
+      state({
+        track_window: {
+          current_track: {
+            uri: "spotify:track:1",
+            name: "Window Seat",
+            duration_ms: 180_000,
+            disc_number: 2,
+            popularity: 55,
+            external_ids: { isrc: "GBAYE0000001" },
+            external_urls: { spotify: "https://open.spotify.com/track/1" },
+            artists: [{ name: "The Paper Lanterns" }],
+            album: { name: "Night Buses", uri: "spotify:album:1", images: [] },
+          },
+        },
+      }),
+    );
+    expect(mapped.track).toMatchObject({
+      isrc: "GBAYE0000001",
+      discNumber: 2,
+      popularity: 55,
+      spotifyUrl: "https://open.spotify.com/track/1",
+    });
+  });
+
+  it("carries the same fields in the flat shape, and rejects values that are not usable", () => {
+    const flat = mapSdkState(
+      state({
+        track_window: {
+          current_track: {
+            uri: "spotify:track:1",
+            name: "Window Seat",
+            isrc: "GBAYE0000001",
+            discNumber: 3,
+            spotifyUrl: "https://open.spotify.com/track/1",
+            popularity: 41,
+            artists: [{ name: "The Paper Lanterns" }],
+            album: { name: "Night Buses", uri: "spotify:album:1", images: [] },
+          },
+        },
+      }),
+    );
+    expect(flat.track).toMatchObject({
+      isrc: "GBAYE0000001",
+      discNumber: 3,
+      popularity: 41,
+      spotifyUrl: "https://open.spotify.com/track/1",
+    });
+
+    const unusable = mapSdkState(
+      state({
+        track_window: {
+          current_track: {
+            uri: "spotify:track:1",
+            name: "Window Seat",
+            disc_number: 0,
+            popularity: Number.NaN,
+            external_urls: { spotify: "https://example.com/track/1" },
+            artists: [{ name: "The Paper Lanterns" }],
+            album: { name: "Night Buses", uri: "spotify:album:1", images: [] },
+          },
+        },
+      }),
+    );
+    expect(unusable.track?.discNumber).toBeUndefined();
+    expect(unusable.track?.popularity).toBeUndefined();
+    expect(unusable.track?.spotifyUrl).toBeUndefined();
+    expect(unusable.track?.isrc).toBeUndefined();
+  });
+
   it("has no track before playback starts", () => {
     expect(mapSdkState(state({ track_window: {} })).track).toBeNull();
+  });
+});
+
+describe("the volume in the mapping", () => {
+  it("takes the volume the caller read from the player", () => {
+    expect(mapSdkState(state(), 0.42).volume).toBeCloseTo(0.42);
+  });
+
+  it("takes a volume the payload itself carried, clamped to the knob's range", () => {
+    expect(mapSdkState(state({ volume: 0.3 })).volume).toBeCloseTo(0.3);
+    expect(mapSdkState(state({ volume: 1.4 })).volume).toBe(1);
+    expect(mapSdkState(state({ volume: -0.2 })).volume).toBe(0);
+  });
+
+  it("prefers the player's own reading over the payload's", () => {
+    expect(mapSdkState(state({ volume: 0.3 }), 0.42).volume).toBeCloseTo(0.42);
+  });
+
+  it("leaves volume out when nobody knows it, so the snapshot's own value stands", () => {
+    // Omitting it is the point: applying the patch preserves the current
+    // volume (born at the player's creation volume) instead of resetting
+    // the knob to 100% until the poll catches up.
+    expect(mapSdkState(state())).not.toHaveProperty("volume");
+    expect(mapSdkState(state({ volume: Number.NaN }), Number.NaN)).not.toHaveProperty("volume");
+    expect(mapSdkState(state(), Number.NaN).volume).toBeUndefined();
   });
 });
 

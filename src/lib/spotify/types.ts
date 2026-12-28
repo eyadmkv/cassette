@@ -104,7 +104,8 @@ const firstNameOf = (value: unknown): string | undefined => {
   return isRecord(first) ? text(first.name) : undefined;
 };
 
-const spotifyContentUrl = (value: unknown): string | undefined => {
+/** Spotify's own web URL for a piece of content, or nothing if it is not one. */
+export const spotifyContentUrl = (value: unknown): string | undefined => {
   const candidate = text(value);
   if (!candidate || candidate !== candidate.trim()) return undefined;
   try {

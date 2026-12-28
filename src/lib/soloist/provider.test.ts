@@ -114,6 +114,27 @@ describe("Soloist snapshot mapping", () => {
     });
   });
 
+  it("passes the track's isrc, disc number, popularity and web URL through", () => {
+    const mapped = mapSoloistSnapshot({
+      ...baseState(),
+      track: {
+        ...baseState().track,
+        primaryArtist: "The Paper Lanterns",
+        discNumber: 2,
+        spotifyUrl: "https://open.spotify.com/track/1",
+        isrc: "GBAYE0000001",
+        popularity: 55,
+      },
+    });
+    expect(mapped.snapshot.track).toMatchObject({
+      primaryArtist: "The Paper Lanterns",
+      discNumber: 2,
+      spotifyUrl: "https://open.spotify.com/track/1",
+      isrc: "GBAYE0000001",
+      popularity: 55,
+    });
+  });
+
   it("preserves timestamp and playback speed from native position samples", () => {
     const mapped = mapSoloistSnapshot({
       ...baseState(),
@@ -125,6 +146,21 @@ describe("Soloist snapshot mapping", () => {
       timestampMs: 123_456,
       speed: 1.25,
     });
+  });
+
+  it("keeps a known isrc when a later payload describes the same track thinly", async () => {
+    const { engine } = createSoloistEngine();
+    await engine.start();
+    native.listeners[0]({
+      ...baseState(),
+      track: { ...baseState().track, isrc: "GBAYE0000001", discNumber: 2 },
+    });
+    native.listeners[0](baseState());
+    expect((await engine.getSnapshot()).track).toMatchObject({
+      isrc: "GBAYE0000001",
+      discNumber: 2,
+    });
+    await engine.stop();
   });
 
   it("marks another active device as external even if the native payload says local", () => {
