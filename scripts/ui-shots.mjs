@@ -281,6 +281,8 @@ function describe(numbers) {
   if (numbers.searchResults !== null && numbers.searchResults !== undefined) {
     parts.push(`${numbers.searchResults} results, first section ends at ${numbers.searchSectionBottom}`);
   }
+  if (numbers.spineArtBox) parts.push(`spine art: ${numbers.spineArtBox}`);
+  if (numbers.ledgeArtBox) parts.push(`ledge art: ${numbers.ledgeArtBox}`);
   parts.push(`page ${numbers.documentScrollHeight} tall, scrolled ${numbers.documentScrollTop}`);
   return `  [${parts.join(", ")}]`;
 }

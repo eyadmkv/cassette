@@ -535,6 +535,50 @@ const screens: Record<string, () => React.ReactNode> = {
       />
     </Shell>
   ),
+  // The three ways the shelf's art window could behave, side by side at the shelf's real size.
+  // Nothing here is app code: the only difference between the three is the inline style on the
+  // image, which is the point of the picture.
+  "crop-options": () => {
+    const COVER = "./fixtures/cover-word.jpg";
+    const shelf = { width: 107, height: 170 } as const;
+    const frame = (label: string, note: string, style: React.CSSProperties, square = false) => (
+      <figure style={{ margin: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
+        <div className="spine" style={{ ...shelf, position: "relative", display: "flex", flexDirection: "column", justifyContent: "flex-end", borderRadius: 2, overflow: "hidden", background: "#272b2f" }}>
+          <span className="tape-shell" style={{ ["--shell" as string]: "#5a3b2a" }} />
+          <img
+            className="tape-art"
+            src={COVER}
+            alt=""
+            style={square
+              ? { left: 7, right: 7, top: 7, width: 93, height: 93, objectFit: "contain", background: "#1d1b19" }
+              : style}
+          />
+          <span className="spine-label" style={{ ["--spine-bg" as string]: "#2a2622", color: "#efe6da" }}>
+            <span className="spine-title">CASSETTE</span>
+            <span className="spine-artist">Marina Fell</span>
+            <span className="spine-side">SIDE A</span>
+          </span>
+        </div>
+        <figcaption style={{ textAlign: "center", maxWidth: 200 }}>
+          <strong style={{ display: "block", fontSize: 15 }}>{label}</strong>
+          <span style={{ fontSize: 12, lineHeight: "16px", color: "var(--color-text-secondary)" }}>{note}</span>
+        </figcaption>
+      </figure>
+    );
+    return (
+      <Shell>
+        <section className="page" style={{ maxWidth: 760 }}>
+          <h1 style={{ fontSize: 22 }}>The same cover, three ways the art window could behave</h1>
+          <div style={{ display: "flex", gap: 36, alignItems: "flex-start" }}>
+            {frame("a", "Fill the window, cover: the cover fills the tape, top and bottom cropped.", { left: 7, right: 7, top: 7, bottom: 5, width: "calc(100% - 14px)", height: "calc(100% - 12px)", objectFit: "cover" })}
+            {frame("b", "Whole cover, contain: nothing lost, the shell shows as bars at the sides.", { left: 7, right: 7, top: 7, bottom: 5, width: "calc(100% - 14px)", height: "calc(100% - 12px)", objectFit: "contain" })}
+            {frame("c", "Square window: the cover fits whole, no bars, the tape changes shape.", {}, true)}
+            {frame("today", "What it does now: the window is the image's own size, so you see a slice.", {})}
+          </div>
+        </section>
+      </Shell>
+    );
+  },
   app: () => <App />,
   "now-playing-plain": () => deck(undefined, true),
   "album-loading": () => detail("pending", { name: "album", id: "probe" }),
@@ -721,6 +765,22 @@ type Shot = Record<string, number | boolean | null>;
     cassetteWidth: (() => { const rect = box(document.querySelector(".cassette")); return rect ? rect.right - rect.left : null; })(),
     cassetteHeight: box(document.querySelector(".cassette"))?.height ?? null,
     albumSides: document.querySelectorAll(".record-side").length,
+    // What the art window actually does to a cover: the rendered box against the file's own size.
+    spineArtBox: (() => {
+      const img = document.querySelector<HTMLImageElement>(".spine .tape-art");
+      if (!img) return null;
+      const rect = img.getBoundingClientRect();
+      const tape = img.closest(".spine")?.getBoundingClientRect();
+      const css = getComputedStyle(img);
+      return `img ${Math.round(rect.width)}x${Math.round(rect.height)} at x=${Math.round(rect.left)}, natural ${img.naturalWidth}x${img.naturalHeight}, tape ${Math.round(tape?.width ?? 0)}x${Math.round(tape?.height ?? 0)}, css w=${css.width} h=${css.height} left=${css.left} right=${css.right} top=${css.top} bottom=${css.bottom} fit=${css.objectFit} src=${img.currentSrc.split("/").pop()}`;
+    })(),
+    ledgeArtBox: (() => {
+      const img = document.querySelector<HTMLImageElement>(".ledge-spine .tape-art");
+      if (!img) return null;
+      const rect = img.getBoundingClientRect();
+      const tape = img.closest(".ledge-spine")?.getBoundingClientRect();
+      return `img ${Math.round(rect.width)}x${Math.round(rect.height)} at x=${Math.round(rect.left)}, natural ${img.naturalWidth}x${img.naturalHeight}, tape ${Math.round(tape?.width ?? 0)}x${Math.round(tape?.height ?? 0)}`;
+    })(),
     searchQuery: (document.querySelector(".s-input") as HTMLInputElement | null)?.value ?? null,
     searchResults: document.querySelectorAll(".s-row, .s-result").length,
     // The last row of the answer, so the still can end under a whole row instead of slicing the
