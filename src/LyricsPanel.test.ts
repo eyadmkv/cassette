@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
+import type * as ProviderModule from "./lib/lyrics/provider";
 import type { LyricsResult } from "./lib/lyrics/provider";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -17,7 +18,7 @@ const SHEET = [
 ].join("\n");
 
 vi.mock("./lib/lyrics/provider", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./lib/lyrics/provider")>();
+  const actual = await importOriginal<typeof ProviderModule>();
   const base = { source: "lrc.red", sourceHref: "https://lrc.red/s/probe", format: "lrc", lyrics: SHEET };
   const result = { ...base, lines: actual.parseLyrics(base) } as LyricsResult;
   return {
