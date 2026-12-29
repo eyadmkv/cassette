@@ -1368,6 +1368,56 @@ function litTabInk(): { ink: string; face: string; ratio: number } | null {
     documentScrollHeight: document.documentElement.scrollHeight,
     documentScrollTop: Math.round(window.scrollY),
     tapes: shelfWall ? shelfWall.querySelectorAll(".spine").length : null,
+    // Two tapes drawn over each other is a shelf that looks plausible in a still and cannot be
+    // used: the slot the person aims at is not the slot that is painted. Counted as a
+    // relationship between boxes, so the layout can move without the gate going red.
+    overlappingTapes: (() => {
+      if (!shelfWall) return null;
+      const boxes = Array.from(shelfWall.querySelectorAll(".shelf-slot")).map((slot) => slot.getBoundingClientRect());
+      let pairs = 0;
+      for (let i = 0; i < boxes.length; i += 1) {
+        for (let j = i + 1; j < boxes.length; j += 1) {
+          const a = boxes[i];
+          const b = boxes[j];
+          const overlap = Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1
+            && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+          if (overlap) pairs += 1;
+        }
+      }
+      return pairs;
+    })(),
+    // The transport keys, as a relationship to the hand rather than to a pixel count: the
+    // smallest key's height, and whether any two of them overlap.
+    keys: (() => {
+      const keys = Array.from(document.querySelectorAll(".keys .key, .deck .keys .key"));
+      if (!keys.length) return null;
+      const rects = keys.map((key) => key.getBoundingClientRect());
+      let overlaps = 0;
+      for (let i = 0; i < rects.length; i += 1) {
+        for (let j = i + 1; j < rects.length; j += 1) {
+          const a = rects[i];
+          const b = rects[j];
+          if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1
+            && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) overlaps += 1;
+        }
+      }
+      return { count: keys.length, minHeight: Math.round(Math.min(...rects.map((r) => r.height))), overlaps };
+    })(),
+    // The record page's sleeve: the rule is a square box that the art fills, so both are read as
+    // relationships - the box against itself, and the image against the box.
+    sleeve: (() => {
+      const sleeve = document.querySelector(".record-sleeve");
+      if (!sleeve) return null;
+      const rect = sleeve.getBoundingClientRect();
+      const art = sleeve.querySelector("img");
+      return {
+        square: Math.abs(rect.width - rect.height) <= 1,
+        width: Math.round(rect.width),
+        height: Math.round(rect.height),
+        fit: art ? getComputedStyle(art).objectFit : null,
+        artFills: art ? (() => { const a = art.getBoundingClientRect(); return Math.abs(a.width - rect.width) <= 2 && Math.abs(a.height - rect.height) <= 2; })() : null,
+      };
+    })(),
     // The local tapes on the shelf, and the ones printed on a card: a still of the local shelf
     // that has none of either is not showing the thing it exists to show.
     localTapes: shelfWall ? shelfWall.querySelectorAll(".tape-face.is-local").length : null,

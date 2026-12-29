@@ -550,6 +550,30 @@ function expectation(screen, size, shot) {
     const fault = foldFault(shot);
     if (fault) return fault;
   }
+  if (screen === "library") {
+    // The shelf is the screen he looks at most, and its gate is a set of relationships rather than
+    // a pixel count: tapes may not be painted over each other, because a still of overlapping
+    // tapes looks like a shelf and cannot be used. The count floor and the wall checks below are
+    // the rest of it.
+    if (!n) return "the shelf reported nothing";
+    if ((n.overlappingTapes ?? 0) > 0) return `${n.overlappingTapes} pairs of tapes are drawn over each other`;
+  }
+  if (screen === "album-page") {
+    // A record page rests on two relationships: the sleeve is square, and the art fills it. Both
+    // are rules the app holds everywhere, and both broke for real this afternoon - a square box
+    // with the picture inside it letterboxed, and a sleeve whose art was drawn at its own size.
+    if (!n?.sleeve) return "the record page has no sleeve";
+    if (!n.sleeve.square) return `the sleeve is ${n.sleeve.width}x${n.sleeve.height}, which is not square`;
+    if (n.sleeve.fit !== "cover") return `the sleeve's art is drawn ${n.sleeve.fit}, and print fills its label`;
+    if (n.sleeve.artFills === false) return "the sleeve's art does not fill the sleeve";
+  }
+  if (screen === "now-playing") {
+    // The transport is the thing a hand reaches for, so its gate is a relationship to the hand:
+    // every key at least 44px tall, and no two keys drawn over each other.
+    if (!n?.keys) return "the deck has no transport keys";
+    if (n.keys.minHeight < 44) return `the smallest transport key is ${n.keys.minHeight}px tall, under the 44 a hand needs`;
+    if (n.keys.overlaps > 0) return `${n.keys.overlaps} pairs of transport keys are drawn over each other`;
+  }
   if (screen === "local-album") {
     // The record page for a folder: the sleeve draws the cover the files carried, and the rows
     // are the album's tracks, so a page with no sleeve and no rows is the fault this catches.

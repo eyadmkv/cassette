@@ -78,7 +78,7 @@ jobs:
           SHOT_OUT: ${{ runner.temp }}/ui-shots
         run: |
           set -euo pipefail
-          SHOT_SIZES=1440x790 node scripts/ui-shots.mjs crate-return library-artists-count launch-search lyrics-words
+          SHOT_SIZES=1440x790 node scripts/ui-shots.mjs crate-return library-artists-count launch-search lyrics-words library album-page now-playing
 
   rust:
     name: Rust format, clippy and tests
