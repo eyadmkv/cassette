@@ -81,6 +81,9 @@ export async function fetchLyricsProvider(): Promise<LyricsProviderResult | null
         "[00:33.06]<00:33.06>(صوت)",
         "[00:38.20]<00:38.20>تروح <00:40.10>لمين <00:42.40>ولو <00:44.60>حبيت <00:46.90>تقول",
         "[00:49.10]<00:49.10>مين <00:51.30>هيسمعك <00:53.60>وأنت <00:55.80>بعيد",
+        // Opens with a digit and a Latin word and is otherwise Arabic: the case dir="auto" gets
+        // wrong, and the one the gate measures.
+        "[00:56.00]<00:56.00>3 <00:57.00>مرات <00:58.50>Ya Layl <01:00.00>وطول الليل",
       ].join("\n"),
       ...metadata,
       isrc: null,

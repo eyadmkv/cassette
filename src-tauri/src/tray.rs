@@ -14,9 +14,12 @@ use std::path::PathBuf;
 use serde_json::{json, Value};
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 const TRAY_ID: &str = "cassette";
+
+/// Sent to the tray window the moment it is shown, so it asks for the tape it is about to draw.
+const MINI_OPEN_EVENT: &str = "cassette://mini-open";
 
 /// The gap between the strip and the edge of the monitor, and the height it clears
 /// above the click.
@@ -204,6 +207,11 @@ fn toggle_mini(app: &AppHandle, at: Option<tauri::PhysicalPosition<f64>>) {
     }
     let _ = window.show();
     let _ = window.set_focus();
+    // Tell the page it has been opened. A window shown by the OS does not fire the page's own
+    // visibility or focus events - the document was never hidden from its point of view - so
+    // without this the popup draws whatever it asked for at launch, which is the empty deck it
+    // was born with, while the window behind it plays.
+    let _ = window.emit(MINI_OPEN_EVENT, ());
 }
 
 /// Create the icon if it is wanted, remove it if it is not.

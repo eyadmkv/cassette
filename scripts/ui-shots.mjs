@@ -51,6 +51,9 @@ const EXPECT = {
 /** The header's two groups: tabs a fixed distance from the brand, right group on the margin. */
 const HEADER = { navFromBrand: 24, rightGutter: 32, tolerance: 4 };
 
+/** The words on the first line of the word-timed fixture, counted from its source. */
+const WORDS_IN_FIRST_LINE = 7;
+
 const PORT = 5199;
 const DEBUG_PORT = 9333;
 const CHROME = process.env.CHROME_BIN ?? "google-chrome";
@@ -477,6 +480,19 @@ function expectation(screen, size, shot) {
       if (n.crateDividers) return `the count filing still draws ${n.crateDividers} letter tabs`;
       if (n.crateFrontRecords !== 3) return `the front record holds ${n.crateFrontRecords} records, expected the busiest artist's 3`;
     }
+  }
+  if (screen === "lyrics-words") {
+    // Every word boundary in the source has to survive to the screen with a gap at it: in Arabic
+    // two words with no space between them do not read as two words, they read as one wrong one.
+    const words = n?.lyricWords;
+    if (!words) return "the sheet has no line with more than one word";
+    if (words.count !== WORDS_IN_FIRST_LINE) return `${words.count} words on the line, expected ${WORDS_IN_FIRST_LINE}`;
+    const tight = words.gaps.filter((gap) => gap < 3);
+    if (tight.length) return `${tight.length} of ${words.gaps.length} word boundaries have no gap (${words.gaps.join(", ")})`;
+    // Every line of this sheet is Arabic, including the one that opens with a digit and a Latin
+    // word, so every line has to have resolved right to left.
+    const wrong = (n?.lyricDirections ?? []).filter((direction) => direction !== "rtl");
+    if (wrong.length) return `${wrong.length} of ${n.lyricDirections.length} lines did not resolve right to left`;
   }
   if (screen === "lyrics-local") {
     // The words come from the file beside the song, so an empty sheet means the sidecar never

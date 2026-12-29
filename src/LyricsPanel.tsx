@@ -15,6 +15,7 @@ import {
   type LyricsSourceChoice,
 } from "./lib/lyrics/sources";
 import { LyricsSourcePicker } from "./LyricsSourcePicker";
+import { lineDirection } from "./lib/lyrics/direction";
 import { LyricsVerdict } from "./LyricsVerdict";
 import { watchWindowVisibility, windowIsHidden } from "./lib/window-visibility";
 import {
@@ -444,10 +445,12 @@ export function LyricsPanel({ track, anchor, playing, onSeek, open, onSungLine, 
                   id={lineId(index)}
                   role="listitem"
                   className={`lyrics-line${active ? " is-active" : ""}`}
-                  // The line reads in its own direction, so a word gap falls on the side the line
-                  // reads from. Without this an Arabic line is a left-to-right box, and the first
-                  // two words of it have no space between them.
-                  dir="auto"
+                  // The direction comes from the whole line, not from its first strong
+                  // character: a line that opens with a number or a Latin word is still Arabic,
+                  // and dir="auto" would lay it out backwards. Alignment follows the same
+                  // decision, because a line aligned one way and laid out the other is the worst
+                  // version of this.
+                  dir={lineDirection(line.text) ?? "auto"}
                   aria-current={active ? "true" : undefined}
                   aria-label={`${line.text}, ${formatTime(line.startMs)}`}
                   ref={(element) => {
