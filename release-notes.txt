@@ -1,5 +1,5 @@
-0.13.2 is a beta, and it carries the two things you can see.
+0.13.3 is a beta, and it fixes the crate's front.
 
-Stage directions are no longer printed as lyrics. Sheets from lrc.red stamp lines like (صوت) and (Applause) into the file, and the panel drew them as words to sing. A line that is nothing but one bracketed word is dropped now; a backing vocal like (oh oh) stays, and so does a lyric that happens to open with a bracket, because those are words someone sings.
+The crate remembers where you were, so opening a record and coming back lands on the record you left. It was also holding that record at the front when you changed the filing, so the arrangement moved underneath you while the record you were looking at stayed put.
 
-The header readout is legible. "Connected to Spotify" and the version sat in a grey too light for the recess behind them: 3.6 to 1, against the 4.5 that small text needs. It is written in the interface's own ink now, which is 6.6 to 1 in a lit room and 15 to 1 in a dark one. It was wrong in both rooms at once, which is why neither room made it look broken.
+Those are two different events and they now have two different answers. Re-filing the crate starts at the first record of the new arrangement, because a person asking to see the crate filed another way is asking to see it arranged. Coming back from a record still lands where you left.
