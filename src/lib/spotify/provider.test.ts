@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { anchorFor, apiRepeat, mapSdkState, orderFrom } from "./provider";
+import { anchorFor, apiRepeat, mapSdkState, orderFrom, tickPosition } from "./provider";
 import { fillTrackFields } from "../playback";
 import type { SdkState } from "./player";
 
@@ -237,6 +237,39 @@ describe("completing a track the player cannot describe", () => {
   it("leaves a track alone when the API has not described one", () => {
     expect(fillTrackFields(thin, null)).toBe(thin);
     expect(fillTrackFields(null, described)).toBeNull();
+  });
+});
+
+describe("the clock while the window is hidden", () => {
+  const playing = {
+    playing: true,
+    positionMs: 30_000,
+    durationMs: 200_000,
+    positionAnchor: { positionMs: 30_000, atMs: 1_000, speed: 1 },
+  };
+
+  it("does not advance while the window is hidden", () => {
+    // Nothing is drawn, so a tick here would only re-render a window nobody can see.
+    expect(tickPosition(playing, true, 2_000)).toBeNull();
+  });
+
+  it("comes back to where the song actually is, not one second on from where it stopped", () => {
+    // The window was away for a minute: the anchor says the song moved on without it.
+    expect(tickPosition(playing, false, 61_000)).toBe(90_000);
+  });
+
+  it("stops at the end of the track", () => {
+    expect(tickPosition(playing, false, 10_000_000)).toBe(200_000);
+  });
+
+  it("moves a second on when there is no anchor to read", () => {
+    const unanchored = { playing: true, positionMs: 30_000, durationMs: 200_000 };
+    expect(tickPosition(unanchored, false, 5_000)).toBe(31_000);
+  });
+
+  it("does not move when nothing is playing or nothing is timed", () => {
+    expect(tickPosition({ ...playing, playing: false }, false, 61_000)).toBeNull();
+    expect(tickPosition({ ...playing, durationMs: 0 }, false, 61_000)).toBeNull();
   });
 });
 

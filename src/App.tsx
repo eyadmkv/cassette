@@ -15,6 +15,7 @@ import type { PlaybackSnapshot } from "./lib/playback";
 import type { ShelfItem } from "./Shelf";
 import { emptySnapshot, fillTrackFields } from "./lib/playback";
 import { readShelfSettings, writeShelfSettings, type ShelfSettings } from "./lib/shelf-settings";
+import { markWindowHidden, watchWindowVisibility, windowIsHidden } from "./lib/window-visibility";
 import { attachMediaActions, syncMediaSession } from "./lib/media-session";
 import { reportPlaying } from "./lib/tray";
 import { broadcastMiniState, onMiniAction, readThemeTokens } from "./lib/mini-bridge";
@@ -76,6 +77,14 @@ export default function App() {
   );
 
   useEffect(() => session.subscribe(setAuth), [session]);
+
+  // A minimised window keeps its renderer alive, so nothing in it should be animating: the
+  // attribute is what the stylesheet's pause rule watches.
+  useEffect(() => {
+    const root = document.documentElement;
+    markWindowHidden(root.dataset, windowIsHidden());
+    return watchWindowVisibility((hidden) => markWindowHidden(root.dataset, hidden));
+  }, []);
 
   // The system's own media controls read the session, not the window, so they
   // are driven from the snapshot every engine publishes.

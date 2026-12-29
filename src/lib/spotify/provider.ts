@@ -31,6 +31,7 @@ import {
 import { spotifyContentUrl, toTrack } from "./types";
 import { startSdkPlayer, type PlayerErrorKind, type SdkHandle, type SdkState } from "./player";
 import type { TokenSource } from "./auth";
+import { windowIsHidden } from "../window-visibility";
 
 const REPEATS: Repeat[] = ["off", "all", "one"];
 
@@ -173,6 +174,30 @@ export function anchorFor(
   atMs: number,
 ): NonNullable<PlaybackSnapshot["positionAnchor"]> {
   return { positionMs, atMs, speed: playing ? 1 : 0 };
+}
+
+/**
+ * Where the deck's clock goes on the next tick, or null when it should not move.
+ *
+ * While the window is hidden nothing ticks: the position is not being drawn, so advancing it
+ * every second only re-renders a window nobody can see. The snapshot's anchor carries the time
+ * the window was away, so the first tick after it comes back lands where the song actually is
+ * rather than one second on from where it stopped.
+ */
+export function tickPosition(
+  snapshot: Pick<PlaybackSnapshot, "playing" | "positionMs" | "durationMs" | "positionAnchor">,
+  hidden: boolean,
+  now: number,
+): number | null {
+  if (hidden || !snapshot.playing || !snapshot.durationMs) return null;
+  const anchor = snapshot.positionAnchor;
+  // With an anchor the tick lands on the real position; without one it steps a second on, which
+  // is what the counter did before there was an anchor to read.
+  const anchored = anchor
+    ? anchor.positionMs + Math.max(0, now - anchor.atMs) * anchor.speed
+    : snapshot.positionMs + 1000;
+  const next = Math.min(Math.round(Math.max(snapshot.positionMs, anchored)), snapshot.durationMs);
+  return next === snapshot.positionMs ? null : next;
 }
 
 const clampedVolume = (value: number | undefined): number | undefined =>
@@ -406,9 +431,8 @@ export function createSpotifyEngine(options: SpotifyProviderOptions) {
   const startTicker = () => {
     if (ticker !== undefined) return;
     ticker = window.setInterval(() => {
-      if (!snapshot.playing || !snapshot.durationMs) return;
-      const next = Math.min(snapshot.positionMs + 1000, snapshot.durationMs);
-      if (next !== snapshot.positionMs) update({ positionMs: next });
+      const next = tickPosition(snapshot, windowIsHidden(), Date.now());
+      if (next !== null) update({ positionMs: next });
     }, 1000);
   };
 

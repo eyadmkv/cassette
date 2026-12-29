@@ -30,6 +30,8 @@ const player = vi.hoisted(() => ({
   ready: false,
   /** Whether getVolume refuses outright. */
   volumeFails: false,
+  /** The callbacks the engine handed to setInterval, in the order it started them. */
+  intervals: [] as (() => void)[],
 }));
 
 vi.mock("./player", () => ({
@@ -117,8 +119,12 @@ beforeEach(() => {
   player.currentState = null;
   player.ready = false;
   player.volumeFails = false;
+  player.intervals = [];
   vi.stubGlobal("window", {
-    setInterval: () => 0,
+    setInterval: (fn: () => void) => {
+      player.intervals.push(fn);
+      return 0;
+    },
     clearInterval: () => undefined,
     setTimeout: (fn: () => void, ms: number) => realSetTimeout(fn, ms),
     clearTimeout: (id: number) => globalThis.clearTimeout(id),
@@ -740,5 +746,27 @@ describe("completing a track the player cannot describe", () => {
     // The reconcile runs after the coordinator's settle window, not when the command returns.
     await new Promise((resolve) => realSetTimeout(resolve, 700));
     expect((await built.engine.getSnapshot()).track?.isrc).toBe("GBAYE0000001");
+  });
+});
+
+describe("the clock while the window is hidden", () => {
+  it("stops while the window is hidden and moves again when it is back", async () => {
+    const { built } = await ready();
+    player.handlers?.onState(playing("spotify:track:1", "Window Seat"));
+    // The engine's first interval is the one second ticker; the poller is the second.
+    const tick = player.intervals[0];
+    expect(typeof tick).toBe("function");
+    const before = (await built.engine.getSnapshot()).positionMs;
+
+    // Long enough that a tick which ignored visibility would move the clock.
+    await new Promise((resolve) => realSetTimeout(resolve, 20));
+
+    vi.stubGlobal("document", { hidden: true });
+    tick();
+    expect((await built.engine.getSnapshot()).positionMs).toBe(before);
+
+    vi.stubGlobal("document", { hidden: false });
+    tick();
+    expect((await built.engine.getSnapshot()).positionMs).toBeGreaterThan(before);
   });
 });

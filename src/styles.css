@@ -526,3 +526,11 @@ nav button:active, nav button[aria-current] { transform: translateY(3px); --rest
 
   .artist-hero-text h2 { font-size: 30px; line-height: 36px; }
 }
+
+/* A minimised window paints nothing, so every animation it is running stops until it is back.
+   App sets the attribute on visibilitychange; see lib/window-visibility.ts. */
+html[data-window-hidden="true"] *,
+html[data-window-hidden="true"] *::before,
+html[data-window-hidden="true"] *::after {
+  animation-play-state: paused !important;
+}

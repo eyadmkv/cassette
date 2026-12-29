@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Track } from "./lib/playback";
 import { formatTime } from "./lib/format";
 import { fetchLyricsOutcome, type LyricsResult } from "./lib/lyrics/provider";
+import { watchWindowVisibility, windowIsHidden } from "./lib/window-visibility";
 import {
   activeLineIndex,
   followIndex,
@@ -184,6 +185,12 @@ export function LyricsPanel({ track, anchor, playing, onSeek, open, onSungLine, 
     }
     let frame = 0;
     const step = () => {
+      // A hidden window draws nothing. The loop stops instead of running sixty frame callbacks a
+      // second for a panel nobody can see, and the anchor carries the time it was away.
+      if (windowIsHidden()) {
+        frame = 0;
+        return;
+      }
       const positionMs = livePosition();
       const seeked = isSeek(lastPosition.current, positionMs);
       lastPosition.current = positionMs;
@@ -195,7 +202,16 @@ export function LyricsPanel({ track, anchor, playing, onSeek, open, onSungLine, 
       frame = requestAnimationFrame(step);
     };
     frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
+    // Back from minimised: put the highlight where the song actually is, then carry on.
+    const stopWatching = watchWindowVisibility((hidden) => {
+      if (hidden || frame !== 0) return;
+      sync(livePosition(), true);
+      frame = requestAnimationFrame(step);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      stopWatching();
+    };
   }, [livePosition, playing, result, startWords, starts, sync, timed]);
 
   // The tape's label prints the line being sung, so the panel hands it up. This is the callback
