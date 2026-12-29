@@ -1,9 +1,7 @@
-0.13.0 is a beta. The thing you will notice is the tape.
+0.13.1 is a beta, and it is one fix: the tab you are on has its name back.
 
-The reels now behave like a tape instead of a picture of one. The pack on each hub follows the tape actually wound there - the radius comes from the tape's area, so it fills and empties the way a real cassette does, and near the end of a side one hub is nearly bare while the other is nearly full. The hubs turn at the speed the tape runs, fast on the small pack and slow on the full one, and they stop when the tape stops. Pressing Next or Back no longer cuts to the new position: the tape winds there in about a fifth of a second, and pressing twice in quick succession extends the same wind rather than starting it again.
+In light mode the active tab drew a dark pill and then wrote the name on it in dark ink, so the pill looked empty. It was the same at the top of the window and in the library's row of sub-tabs, because both rows are the same control. The writing on that pill is white again, in both themes, which is what it was before 0.12.0.
 
-Two things underneath, neither of which you can see:
+The same mistake was in one more place. A local album with no cover art was drawn as a paper card in light mode and as a dark square in a dark room, with dark ink on it either way, so in the dark room the album's name disappeared. That card is paper in both themes now.
 
-A sheet with line timing but no word timing now says so. It used to look like a stuck emphasis - the words never lit one at a time and nothing explained why. A plain LRC is most lyric files, so this is worth saying rather than leaving to be guessed at.
-
-The type check in CI now proves it read the source. The command a person types by hand, `tsc --noEmit`, checks nothing in this repository and exits 0 whatever the code says, which is how a branch was reported typecheck-clean today with two required props missing. CI counts the files it checked and fails if the count is too low.
+Neither was visible in a still of the dark room, which is why the dark shots looked right. Both were found by measuring every colour against the surface it is written on, and that measurement is now a test that runs in both themes: a colour that reads in one and not the other fails the build instead of reaching you.
