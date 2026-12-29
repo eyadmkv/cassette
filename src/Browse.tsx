@@ -357,6 +357,7 @@ export function Browse({
   shelfSettings,
   onUnavailable,
   initialTab,
+  canModifyLibrary = false,
 }: {
   route: Route;
   catalog: Catalog;
@@ -374,6 +375,8 @@ export function Browse({
   shelfSettings: ShelfSettings;
   /** The tab the library opens on, so a route restore can bring someone back where they were. */
   initialTab?: LibraryTab;
+  /** Whether this grant can change what is saved. False draws a heart it cannot press. */
+  canModifyLibrary?: boolean;
 }) {
   const [tab, setTab] = useState<LibraryTab>(initialTab ?? "Albums");
 
@@ -429,7 +432,14 @@ export function Browse({
 
       {tab === "Artists" && <ArtistCrate catalog={catalog} onOpen={onOpen} />}
       {tab === "Liked" && (
-        <LikedTracks catalog={catalog} currentUri={currentUri} onOpen={onOpen} onPlayTracks={onPlayTracks} onQueue={onQueue} />
+        <LikedTracks
+          catalog={catalog}
+          currentUri={currentUri}
+          onOpen={onOpen}
+          onPlayTracks={onPlayTracks}
+          onQueue={onQueue}
+          canModifyLibrary={canModifyLibrary}
+        />
       )}
     </section>
   );
@@ -754,14 +764,37 @@ function LikedTracks({
   onOpen,
   onPlayTracks,
   onQueue,
+  canModifyLibrary,
 }: {
   catalog: Catalog;
   currentUri?: string;
   onOpen: (route: Route) => void;
   onPlayTracks: (uris: string[], startUri?: string) => void;
   onQueue: (uri: string) => void;
+  canModifyLibrary: boolean;
 }) {
   const loaded = usePagedLoad("library:liked", (offset, signal) => catalog.likedTracks(offset, signal));
+  // A song taken off this page leaves it, because this page is what is saved. The row goes as soon
+  // as Spotify accepts; a refusal puts it back and says why, rather than leaving a list that
+  // disagrees with the library.
+  const [removed, setRemoved] = useState<readonly string[]>([]);
+  const [busy, setBusy] = useState<readonly string[]>([]);
+  const [failure, setFailure] = useState<string | null>(null);
+  const toggleSave = (id: string, next: boolean) => {
+    if (!canModifyLibrary || busy.includes(id)) return;
+    setFailure(null);
+    setBusy((current) => [...current, id]);
+    const request = next ? catalog.saveTrack(id) : catalog.unsaveTrack(id);
+    void request
+      .then(
+        () =>
+          setRemoved((current) =>
+            next ? current.filter((other) => other !== id) : [...current, id],
+          ),
+        (error: Error) => setFailure(error.message),
+      )
+      .finally(() => setBusy((current) => current.filter((other) => other !== id)));
+  };
   // How far down the list the reader is. The tape's spools wind with this, not with a timer.
   const [progress, setProgress] = useState(0);
   useEffect(() => {
@@ -779,7 +812,7 @@ function LikedTracks({
   }, []);
   if (loaded.state === "loading") return <p role="status">Loading your saved songs…</p>;
   if (loaded.state === "error") return <PageError loaded={loaded} onOpenSettings={() => onOpen({ name: "settings" })} />;
-  const songs = loaded.data.items;
+  const songs = loaded.data.items.filter((song) => !removed.includes(song.id));
   return (
     <>
       <TopTape
@@ -788,13 +821,20 @@ function LikedTracks({
         progress={progress}
         spinning={Boolean(currentUri && songs.some((song) => song.id === currentUri))}
       />
+      {failure ? <p role="alert">{failure}</p> : null}
       <TrackList
-        tracks={loaded.data.items}
+        tracks={songs}
 
         empty={loaded.data.next === null ? undefined : "Nothing to show yet. Load more."}
         currentUri={currentUri}
         onPlay={(tracks, startUri) => onPlayTracks(tracks.map((t) => t.id), startUri)}
         onQueue={onQueue}
+        like={{
+          // Every song on this page is saved; that is what the page is.
+          saved: (id) => !removed.includes(id),
+          canModify: canModifyLibrary,
+          onToggle: toggleSave,
+        }}
       />
       <PageControls loaded={loaded} label="saved songs" />
     </>

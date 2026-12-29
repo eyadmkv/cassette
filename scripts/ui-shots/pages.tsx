@@ -455,6 +455,31 @@ const screens: Record<string, () => React.ReactNode> = {
           currentUri={undefined}
           onPlay={() => undefined}
           onQueue={() => undefined}
+          like={{ saved: () => true, canModify: true, onToggle: () => undefined }}
+        />
+      </section>
+    </Shell>
+  ),
+  // The same page on a grant made before Cassette asked to save songs: every heart is filled,
+  // because these songs are saved, and none of them can be pressed.
+  "liked-readonly": () => (
+    <Shell>
+      <section className="page">
+        <h1>Library</h1>
+        <div className="tabs" role="tablist" aria-label="Library section">
+          {(["Playlists", "Albums", "Artists", "Liked"] as const).map((name) => (
+            <button key={name} role="tab" aria-selected={name === "Liked"} aria-pressed={name === "Liked"}>
+              {name === "Liked" ? "Liked songs" : name}
+            </button>
+          ))}
+        </div>
+        <TopTape count={likedSongs.length} total={248} progress={0.34} spinning={false} />
+        <TrackList
+          tracks={likedSongs}
+          currentUri={undefined}
+          onPlay={() => undefined}
+          onQueue={() => undefined}
+          like={{ saved: () => true, canModify: false, onToggle: () => undefined }}
         />
       </section>
     </Shell>

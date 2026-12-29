@@ -1,0 +1,42 @@
+/* The heart beside a song: a control with a real hit area, in the row's rhythm,
+   rather than a small badge floating after the duration. */
+.like-button {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition:
+    color 120ms ease,
+    background 120ms ease,
+    border-color 120ms ease,
+    transform 90ms ease;
+}
+.like-button svg { display: block; width: 16px; height: 16px; }
+.like-button .like-heart { fill: none; stroke: currentColor; stroke-width: 1.8; }
+
+/* Saved is the album's own accent, not a fixed red: the heart belongs to the record. */
+.like-button.is-saved,
+.like-button.is-saved-readonly {
+  color: var(--color-accent);
+  border-color: color-mix(in srgb, var(--color-accent) 45%, transparent);
+}
+.like-button.is-saved .like-heart,
+.like-button.is-saved-readonly .like-heart { fill: currentColor; }
+
+.like-button:hover:not(:disabled) {
+  color: var(--color-accent);
+  background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+  border-color: color-mix(in srgb, var(--color-accent) 45%, transparent);
+}
+.like-button:active:not(:disabled) { transform: scale(0.92); }
+.like-button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+
+/* A state this grant cannot change says so by looking unfinished, not by looking empty. */
+.like-button:disabled { cursor: default; opacity: 0.55; }
+.like-button.is-unknown { border-style: dashed; }

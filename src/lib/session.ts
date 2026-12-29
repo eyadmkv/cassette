@@ -264,6 +264,14 @@ export function createSession() {
       return catalog;
     },
 
+    /**
+     * Whether this grant can change what is saved, rather than only read it. A grant made
+     * before Cassette asked for `user-library-modify` cannot, until the person signs in again.
+     */
+    getCanModifyLibrary(): boolean {
+      return tokens?.canModifyLibrary() ?? false;
+    },
+
     /** Save the Client ID. A changed ID starts from a clean session. */
     async saveClientId(raw: string) {
       const clientId = raw.trim();

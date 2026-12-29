@@ -493,6 +493,7 @@ export default function App() {
         onPlayTracks={(uris, startUri) => void run(engine?.playTracks(uris, startUri))}
         onPlayContext={(uri) => void run(engine?.playContext(uri))}
         onQueue={(uri) => void run(engine?.enqueue(uri))}
+        canModifyLibrary={session.getCanModifyLibrary()}
         shelfSettings={shelfSettings}
         onUnavailable={onUnavailable}
         onShelfTrack={(item: ShelfItem) => setShelfPreview({

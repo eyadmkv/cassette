@@ -2,8 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import {
   AuthError,
   buildAuthorizeUrl,
+  canModifyLibrary,
   createTokenSource,
   isExpired,
+  LIBRARY_MODIFY_SCOPE,
   parseCallback,
   readTokenResponse,
   redirectUri,
@@ -231,5 +233,74 @@ describe("a token service that is limiting or down", () => {
 
     await expect(restored.restore()).rejects.toThrow("busy");
     expect(request).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("what a grant is allowed to do", () => {
+  it("asks for the permission that saving a song needs", () => {
+    expect(SCOPES).toContain(LIBRARY_MODIFY_SCOPE);
+    const url = new URL(
+      buildAuthorizeUrl({ clientId: "c", state: STATE, challenge: "ch" }),
+    );
+    expect(url.searchParams.get("scope")?.split(" ")).toContain(LIBRARY_MODIFY_SCOPE);
+  });
+
+  it("keeps the scopes Spotify says it granted, not the ones it was asked for", () => {
+    const tokens = readTokenResponse({
+      access_token: "a",
+      refresh_token: "r",
+      expires_in: 3600,
+      scope: "streaming user-library-read",
+    });
+    expect(tokens.scopes).toEqual(["streaming", "user-library-read"]);
+    // The permission was asked for and refused: the heart has to know that.
+    expect(canModifyLibrary(tokens)).toBe(false);
+  });
+
+  it("says yes only when the grant actually carries the permission", () => {
+    const tokens = readTokenResponse({
+      access_token: "a",
+      refresh_token: "r",
+      expires_in: 3600,
+      scope: `streaming ${LIBRARY_MODIFY_SCOPE}`,
+    });
+    expect(canModifyLibrary(tokens)).toBe(true);
+  });
+
+  it("assumes nothing when Spotify does not say which scopes were granted", () => {
+    const tokens = readTokenResponse({ access_token: "a", refresh_token: "r", expires_in: 3600 });
+    expect(tokens.scopes).toBeUndefined();
+    expect(canModifyLibrary(tokens)).toBe(false);
+  });
+
+  it("carries the scopes through a refresh that does not repeat them", () => {
+    // A refresh response only carries `scope` when the grant changed, so an absent
+    // one means the same grant, not an empty one.
+    const tokens = readTokenResponse(
+      { access_token: "b", expires_in: 3600 },
+      "r",
+      Date.now(),
+      ["streaming", LIBRARY_MODIFY_SCOPE],
+    );
+    expect(tokens.scopes).toEqual(["streaming", LIBRARY_MODIFY_SCOPE]);
+    expect(canModifyLibrary(tokens)).toBe(true);
+  });
+
+  it("answers for the session, so the interface can draw the difference", async () => {
+    const request = vi.fn(async () => ({
+      access_token: "a",
+      refresh_token: "r",
+      expires_in: 3600,
+      scope: `streaming ${LIBRARY_MODIFY_SCOPE}`,
+    }));
+    const source = createTokenSource({
+      clientId: "c",
+      storage: memoryStorage(null),
+      request,
+      now: () => 0,
+    });
+    expect(source.canModifyLibrary()).toBe(false);
+    await source.exchangeCode("code", "verifier");
+    expect(source.canModifyLibrary()).toBe(true);
   });
 });
