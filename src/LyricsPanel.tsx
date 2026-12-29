@@ -164,6 +164,14 @@ export function LyricsPanel({ track, anchor, playing, onSeek, open, onSungLine, 
         word.style.removeProperty("--word-delay");
         return;
       }
+      if (timing.startMs > positionMs) {
+        // Not this word's turn yet: it waits with the words still to come rather than wearing the
+        // emphasis early, which is what made a line read as one colour.
+        word.classList.remove("is-current", "is-sung");
+        word.style.removeProperty("--word-duration");
+        word.style.removeProperty("--word-delay");
+        return;
+      }
       word.classList.add("is-current");
       word.style.setProperty("--word-duration", `${Math.max(1, timing.endMs - timing.startMs)}ms`);
       word.style.setProperty("--word-delay", `${timing.startMs - positionMs}ms`);
@@ -436,6 +444,10 @@ export function LyricsPanel({ track, anchor, playing, onSeek, open, onSungLine, 
                   id={lineId(index)}
                   role="listitem"
                   className={`lyrics-line${active ? " is-active" : ""}`}
+                  // The line reads in its own direction, so a word gap falls on the side the line
+                  // reads from. Without this an Arabic line is a left-to-right box, and the first
+                  // two words of it have no space between them.
+                  dir="auto"
                   aria-current={active ? "true" : undefined}
                   aria-label={`${line.text}, ${formatTime(line.startMs)}`}
                   ref={(element) => {

@@ -174,6 +174,45 @@ export default function App() {
   );
   const catalog = session.getCatalog();
 
+  // The heart on the deck is the same control as the one on a row: the same state, the same two
+  // calls, the same message when a save is refused. A file on this computer has no saved state to
+  // ask about, so it gets no heart rather than a disabled one.
+  const nowId = snapshot.track?.id;
+  const nowIsSpotify = Boolean(nowId && nowId.startsWith("spotify:track:"));
+  const [savedNow, setSavedNow] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!catalog || !nowId || !nowIsSpotify) {
+      setSavedNow(null);
+      return;
+    }
+    let live = true;
+    setSavedNow(null);
+    void catalog
+      .savedTracks([nowId])
+      .then((flags) => {
+        if (live) setSavedNow(flags[0] === true);
+      })
+      .catch(() => {
+        // A failed read is "not known", which the heart already knows how to say.
+        if (live) setSavedNow(null);
+      });
+    return () => {
+      live = false;
+    };
+  }, [catalog, nowId, nowIsSpotify]);
+  const toggleSavedNow = useCallback(
+    (next: boolean) => {
+      if (!catalog || !nowId || !nowIsSpotify) return;
+      setSavedNow(next);
+      const request = next ? catalog.saveTrack(nowId) : catalog.unsaveTrack(nowId);
+      void request.catch((error: Error) => {
+        setSavedNow(!next);
+        setNotice(actionErrorMessage(error));
+      });
+    },
+    [catalog, nowId, nowIsSpotify],
+  );
+
   const updateShelfSettings = useCallback((next: ShelfSettings) => {
     setShelfSettings(next);
     writeShelfSettings(next);
@@ -589,6 +628,11 @@ export default function App() {
         {...deck}
         snapshot={snapshot}
         engine={engine}
+        like={
+          nowIsSpotify
+            ? { saved: savedNow, canModify: session.getCanModifyLibrary(), onToggle: toggleSavedNow }
+            : undefined
+        }
         draft={draft}
         setDraft={setDraft}
         run={run}

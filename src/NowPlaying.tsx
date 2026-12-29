@@ -5,6 +5,7 @@ import { formatTime } from "./lib/format";
 import { throttle } from "./lib/throttle";
 import { SpineArt } from "./SpineArt";
 import { LyricsPanel } from "./LyricsPanel";
+import { LikeButton } from "./LikeButton";
 import { useTrackTransition } from "./useTrackTransition";
 import "./shelf.css";
 import "./deck.css";
@@ -13,6 +14,7 @@ import { shouldOfferPlayHere, type PlaybackEngine, type PlaybackSnapshot, type T
 /** The deck. It reads its own palette from the cover on the label. */
 export function NowPlaying({
   pulled, track, playing, pausable, position, duration, snapshot, engine, draft, setDraft, run, toggle,
+  like,
 }: {
   /** A shelf tape on show that the engine has not taken. */
   pulled: boolean;
@@ -29,6 +31,8 @@ export function NowPlaying({
   setDraft: (value: number | null) => void;
   run: (action: Promise<unknown> | undefined) => Promise<void>;
   toggle: () => void;
+  /** The record's saved state and the one control that changes it. Absent for a file on disk. */
+  like?: { saved: boolean | null; canModify: boolean; onToggle: (next: boolean) => void };
 }) {
   const deck = useRef<HTMLElement>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -55,8 +59,8 @@ export function NowPlaying({
             nothing to stand on it the ledge takes no height at all: an empty band with a
             hairline under it reads as a layout that failed, not as nothing playing. */}
         {(current || previous) && (
-        <div className="ledge" aria-hidden="true">
-          <div className="ledge-case">
+        <div className="ledge">
+          <div className="ledge-case" aria-hidden="true">
             {[previous, current].map((side, index) => {
               // The spine is the widest this cover is ever drawn on the deck, at 159px, and it
               // is drawn twice from one URL: the picture and the palette. The 300 variant
@@ -83,8 +87,18 @@ export function NowPlaying({
                 <span dir="auto">{current.artist}</span>
               </>
             )}
+            {/* The record's own heart, here rather than in the transport row: that row belongs to
+                the machine, and a seventh key would unbalance it. */}
+            {current && like ? (
+              <LikeButton
+                title={current.title}
+                saved={like.saved}
+                canModify={like.canModify}
+                onToggle={like.onToggle}
+              />
+            ) : null}
           </div>
-          <div className="ledge-plank wood" />
+          <div className="ledge-plank wood" aria-hidden="true" />
         </div>
         )}
 
