@@ -37,6 +37,10 @@ export function TopTape({
   total,
   progress,
   spinning,
+  shell = LIKED_SHELL,
+  shellDeep = LIKED_SHELL_DEEP,
+  title = "Liked songs",
+  subtitle,
 }: {
   /** How many songs are on the tape as far as the page knows. */
   count: number;
@@ -46,6 +50,17 @@ export function TopTape({
   progress: number;
   /** True only while a song from this collection is playing. */
   spinning: boolean;
+  /**
+   * The two ends of the shell's gradient. They belong together: passing one and leaving the other
+   * at the collection's gold gives a tape that runs from a cover's colour into gold, which reads
+   * as two tapes stacked rather than one record.
+   */
+  shell?: string;
+  shellDeep?: string;
+  /** What the label is a label for. The collection, until a record is standing for it. */
+  title?: string;
+  /** The line under the title. Defaults to the count. */
+  subtitle?: string;
 }) {
   const [reduced, setReduced] = useState(false);
   useEffect(() => {
@@ -90,8 +105,8 @@ export function TopTape({
   );
 
   return (
-    <div className="top-tape" style={{ "--liked-shell": LIKED_SHELL, "--liked-shell-deep": LIKED_SHELL_DEEP } as React.CSSProperties}>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Liked songs, ${label}${spinning ? ", playing" : ""}`}>
+    <div className="top-tape" style={{ "--liked-shell": shell, "--liked-shell-deep": shellDeep } as React.CSSProperties}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${title}, ${subtitle ?? label}${spinning ? ", playing" : ""}`}>
         <defs>
           <linearGradient id="top-shell" x1="0" y1="0" x2="0.15" y2="1">
             <stop offset="0" style={{ stopColor: "var(--liked-shell)" }} />
@@ -110,8 +125,8 @@ export function TopTape({
 
         {/* The paper label across the top of the shell, where the writing goes on a real one. */}
         <rect x="26" y="18" width={W - 52} height="124" rx="5" className="top-tape-label" />
-        <text x="42" y="44" className="top-tape-title">Liked songs</text>
-        <text x="42" y="62" className="top-tape-count">{label}</text>
+        <text x="42" y="44" className="top-tape-title">{title}</text>
+        <text x="42" y="62" className="top-tape-count">{subtitle ?? label}</text>
         {reduced
           ? <text x={W - 42} y="62" textAnchor="end" className="top-tape-side">{readout.toUpperCase()}</text>
           : <text x={W - 42} y="62" textAnchor="end" className="top-tape-side">SIDE A</text>}

@@ -4,7 +4,7 @@ import "../../src/styles.css";
 import "../../src/shelf.css";
 import "../../src/deck.css";
 import "../../src/lyrics.css";
-import App from "../../src/App";
+import App, { type Route } from "../../src/App";
 import { NowPlaying } from "../../src/NowPlaying";
 import { MiniPlayer } from "../../src/MiniPlayer";
 import { Shelf, type ShelfItem } from "../../src/Shelf";
@@ -12,11 +12,9 @@ import { emptySnapshot, type Track } from "../../src/lib/playback";
 import { setLyricsMode } from "./stub-native";
 import { Browse } from "../../src/Browse";
 import { Search } from "../../src/Search";
-import { TopTape } from "../../src/TopTape";
 import { Crate } from "../../src/Crate";
 import { buildCrate } from "../../src/lib/crate";
 import type { Album } from "../../src/lib/spotify/types";
-import { TrackList } from "../../src/TrackList";
 import { DEFAULT_SHELF_SETTINGS } from "../../src/lib/shelf-settings";
 import type { Catalog } from "../../src/lib/spotify/catalog";
 
@@ -231,6 +229,32 @@ const likedSongs: Track[] = libraryRecords.slice(0, 12).map((record, index) => (
   artworkUrl: coverFor(index + 3, index % 5 === 3),
 }));
 
+/** A catalog that answers the Liked tab: one page of saved songs, and nothing else asked. */
+const likedCatalog = {
+  likedTracks: async () => ({ items: likedSongs, total: likedSongs.length, next: null }),
+  saveTrack: async () => undefined,
+  unsaveTrack: async () => undefined,
+} as unknown as Catalog;
+
+/** The Liked tab, rendered by the real Browse, on either kind of grant. */
+const likedTab = ({ canSave }: { canSave: boolean }) => (
+  <Shell>
+    <Browse
+      route={{ name: "library" } as Route}
+      initialTab="Liked"
+      catalog={likedCatalog}
+      canGoBack={false}
+      onBack={() => undefined}
+      onOpen={() => undefined}
+      onPlayTracks={() => undefined}
+      onPlayContext={() => undefined}
+      onQueue={() => undefined}
+      shelfSettings={DEFAULT_SHELF_SETTINGS}
+      canModifyLibrary={canSave}
+    />
+  </Shell>
+);
+
 /** The same library as records, for the crate and the artist page: real photographs, several
  *  records each, filed by artist. */
 const crateAlbums: Album[] = LIBRARY.flatMap(({ artist, albums: records }, artistIndex) =>
@@ -441,53 +465,15 @@ const screens: Record<string, () => React.ReactNode> = {
       </section>
     </Shell>
   ),
-  // The cassette from above, at the head of the list it belongs to.
-  liked: () => (
-    <Shell>
-      <section className="page">
-        <h1>Library</h1>
-        <div className="tabs" role="tablist" aria-label="Library section">
-          {(["Playlists", "Albums", "Artists", "Liked"] as const).map((name) => (
-            <button key={name} role="tab" aria-selected={name === "Liked"} aria-pressed={name === "Liked"}>
-              {name === "Liked" ? "Liked songs" : name}
-            </button>
-          ))}
-        </div>
-        <TopTape count={likedSongs.length} total={248} progress={0.34} spinning={false} />
-        <TrackList
-          tracks={likedSongs}
-          currentUri={undefined}
-          onPlay={() => undefined}
-          onQueue={() => undefined}
-          like={{ saved: () => true, canModify: true, onToggle: () => undefined }}
-        />
-      </section>
-    </Shell>
-  ),
-  // The same page on a grant made before Cassette asked to save songs: every heart is filled,
-  // because these songs are saved, and none of them can be pressed.
-  "liked-readonly": () => (
-    <Shell>
-      <section className="page">
-        <h1>Library</h1>
-        <div className="tabs" role="tablist" aria-label="Library section">
-          {(["Playlists", "Albums", "Artists", "Liked"] as const).map((name) => (
-            <button key={name} role="tab" aria-selected={name === "Liked"} aria-pressed={name === "Liked"}>
-              {name === "Liked" ? "Liked songs" : name}
-            </button>
-          ))}
-        </div>
-        <TopTape count={likedSongs.length} total={248} progress={0.34} spinning={false} />
-        <TrackList
-          tracks={likedSongs}
-          currentUri={undefined}
-          onPlay={() => undefined}
-          onQueue={() => undefined}
-          like={{ saved: () => true, canModify: false, onToggle: () => undefined }}
-        />
-      </section>
-    </Shell>
-  ),
+  // The real Liked tab: the cassette, then the record under the hand on the left and the list on
+  // the right. Only the catalog's answer is faked, so the still shows the page that ships.
+  liked: () => likedTab({ canSave: true }),
+  // The same page with the hand on the third row: the panel fills, and the tape and its label
+  // take the hovered record's colours and name.
+  "liked-hover": () => likedTab({ canSave: true }),
+  // A grant made before Cassette asked to save songs: every heart is filled, because these songs
+  // are saved, and none of them can be pressed.
+  "liked-readonly": () => likedTab({ canSave: false }),
   "now-playing": () => deck(),
   library: () => (
     <Shell>
@@ -859,6 +845,20 @@ type Shot = Record<string, number | boolean | null>;
     wallClientWidth: shelfWall ? shelfWall.clientWidth : null,
     wallScrollHeight: shelfWall ? shelfWall.scrollHeight : null,
     topTapeHeight: box(document.querySelector(".top-tape"))?.height ?? null,
+    // What the tape's label says, and the two ends of its shell. On the hovered still these have
+    // to be the hovered record's: the label reading the collection while the panel shows another
+    // record is the defect this measures.
+    tapeTitle: document.querySelector(".top-tape-title")?.textContent ?? null,
+    tapeSubtitle: document.querySelector(".top-tape-count")?.textContent ?? null,
+    tapeShell: (() => {
+      const tape = document.querySelector(".top-tape");
+      return tape ? getComputedStyle(tape).getPropertyValue("--liked-shell").trim() || null : null;
+    })(),
+    tapeShellDeep: (() => {
+      const tape = document.querySelector(".top-tape");
+      return tape ? getComputedStyle(tape).getPropertyValue("--liked-shell-deep").trim() || null : null;
+    })(),
+    panelTitle: document.querySelector(".detail-panel .detail-title")?.textContent ?? null,
     rows: shelfWall
       ? new Set(Array.from(shelfWall.querySelectorAll(".shelf-slot")).map((slot) => Math.round(slot.getBoundingClientRect().top / 16))).size
       : null,
