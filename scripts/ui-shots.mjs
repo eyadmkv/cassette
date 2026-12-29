@@ -31,7 +31,7 @@ const SIZES = process.env.SHOT_SIZES
       { width: 900, height: 640 },
       { width: 1280, height: 800 },
     ];
-const SCREENS = ["now-playing", "library", "local-shelf", "local-album", "crate-return", "crate", "crate-loading", "crate-empty", "crate-failed", "library-artists", "library-artists-count", "artist-page", "album-page", "album-failed", "album-missing", "liked", "liked-hover", "liked-readonly", "lyrics", "lyrics-local", "lyrics-plain", "lyrics-empty", "lyrics-error", "settings", "lyrics-dark", "source-open-dark", "verdict-win-dark", "app", "launch-shelf", "launch-crate", "launch-album", "launch-deck-a", "launch-deck-b", "launch-search"];
+const SCREENS = ["now-playing", "library", "local-shelf", "local-album", "crate-return", "crate", "crate-loading", "crate-empty", "crate-failed", "library-artists", "library-artists-count", "artist-page", "album-page", "album-failed", "album-missing", "liked", "liked-hover", "liked-readonly", "lyrics", "lyrics-local", "lyrics-plain", "lyrics-empty", "lyrics-error", "lyrics-words", "settings", "lyrics-dark", "source-open-dark", "verdict-win-dark", "app", "launch-shelf", "launch-crate", "launch-album", "launch-deck-a", "launch-deck-b", "launch-search"];
 
 /**
  * What each screen must hold once it has settled, per content area.
@@ -522,8 +522,18 @@ function expectation(screen, size, shot) {
     const words = n?.lyricWords;
     if (!words) return "the sheet has no line with more than one word";
     if (words.count !== WORDS_IN_FIRST_LINE) return `${words.count} words on the line, expected ${WORDS_IN_FIRST_LINE}`;
-    const tight = words.gaps.filter((gap) => gap < 3);
-    if (tight.length) return `${tight.length} of ${words.gaps.length} word boundaries have no gap (${words.gaps.join(", ")})`;
+    // A boundary is measured against the line it is on, not against a number copied from another
+    // screen. The bug this exists for: on a real Arabic sheet every healthy boundary measured 11 to
+    // 13px and the collapsed one measured 7, which is 0.58 of the line's own median - a gap you can
+    // see, wide enough to pass a `< 3` check, and still one wrong word on screen. This sheet's line
+    // measures a uniform 5px at this size, which is healthy for its font, so an absolute floor
+    // borrowed from the other measurement would fail a good line and say nothing about a bad one.
+    const sorted = [...words.gaps].sort((a, b) => a - b);
+    const median = sorted[Math.floor(sorted.length / 2)];
+    const tight = words.gaps.filter((gap) => gap < 2 || gap < median * 0.75);
+    if (tight.length) {
+      return `${tight.length} of ${words.gaps.length} word boundaries are collapsed (${words.gaps.join(", ")}; the line's median is ${median}px)`;
+    }
     // Every line of this sheet is Arabic, including the one that opens with a digit and a Latin
     // word, so every line has to have resolved right to left.
     const wrong = (n?.lyricDirections ?? []).filter((direction) => direction !== "rtl");
