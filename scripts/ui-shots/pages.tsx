@@ -314,6 +314,25 @@ const artistCatalog = {
   }),
 } as unknown as Catalog;
 
+// The crate's catalog answers the artist page too, so a record pulled out of the crate can be
+// opened and come back from: a crate whose catalog cannot answer the page it opens proves
+// nothing about coming back.
+Object.assign(crateCatalog as object, {
+  artist: () => Promise.resolve({
+    id: "artist-0",
+    uri: "spotify:artist:artist-0",
+    name: "Marina Fell",
+    image: coverFor(0),
+    genres: ["ambient"],
+    popularity: 52,
+  }),
+  artistAlbums: () => Promise.resolve({
+    items: crateAlbums.filter((album) => album.artists === "Marina Fell"),
+    next: null,
+  }),
+  album: () => Promise.resolve(crateAlbums[0]),
+});
+
 /** A catalog that answers one album page: the record and its tracks, nothing else. */
 const albumFixture: Album = {
   id: "album-0",
@@ -416,6 +435,28 @@ const playlistsCatalog = {
   }),
 } as unknown as Catalog;
 
+/** The Library page with its own route, so a record can be opened and come back from. */
+function CrateReturn() {
+  const [route, setRoute] = React.useState<Route>({ name: "library" });
+  return (
+    <Shell>
+      <Browse
+        route={route}
+        catalog={crateCatalog}
+        canGoBack={route.name !== "library"}
+        onBack={() => setRoute({ name: "library" })}
+        onOpen={setRoute}
+        onPlayTracks={() => undefined}
+        onPlayContext={() => undefined}
+        onQueue={() => undefined}
+        onRememberLocalTracks={() => undefined}
+        shelfSettings={DEFAULT_SHELF_SETTINGS}
+        initialTab="Artists"
+      />
+    </Shell>
+  );
+}
+
 const screens: Record<string, () => React.ReactNode> = {
   // The album page, reached the way the crate reaches it.
   "album-page": () => (
@@ -489,6 +530,11 @@ const screens: Record<string, () => React.ReactNode> = {
       />
     </Shell>
   ),
+  // The crate, flipped, opened and come back from. The shooter drives this one: it flips a few
+  // records in, opens the record at the front, presses Back, and reads which record is at the
+  // front again. A crate that forgot where you were lands on the first record, which is the
+  // fault this screen exists to catch.
+  "crate-return": () => <CrateReturn />,
   // The same Artists tab filed by record count, reached the way a person reaches it: the shooter
   // presses the sort control and picks the second option.
   "library-artists-count": () => (

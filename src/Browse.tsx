@@ -10,6 +10,7 @@ import { ConnectionNotice } from "./ConnectionNotice";
 import { pageFailure } from "./lib/page-failure";
 import { Crate } from "./Crate";
 import { buildCrate, type CrateOrder } from "./lib/crate";
+import { readCrateFront, writeCrateFront } from "./lib/crate-front";
 import { crateRun } from "./lib/crate-layout";
 import { TopTape } from "./TopTape";
 import { tapeCount } from "./lib/tape-count";
@@ -697,11 +698,13 @@ function AlbumShelf({
  */
 function ArtistCrate({ catalog, onOpen }: { catalog: Catalog; onOpen: (route: Route) => void }) {
   const loaded = usePagedLoad("library:artist-crate", (offset, signal) => catalog.savedAlbums(offset, signal));
-  const [order, setOrder] = useState<CrateOrder>("artist");
-  // The front record is held by identity, not by index: sorting the crate must not shuffle the
-  // record you were reading out from under the caption.
+  // What the crate was showing when it was last on screen. Opening a record takes the crate off
+  // the page and its own state with it, so the front is remembered outside the component: by
+  // identity, because filing the crate differently moves every index.
+  const [remembered] = useState(() => readCrateFront());
+  const [order, setOrder] = useState<CrateOrder>(remembered?.order ?? "artist");
   const [front, setFront] = useState(0);
-  const [frontKey, setFrontKey] = useState<string | null>(null);
+  const [frontKey, setFrontKey] = useState<string | null>(remembered?.key ?? null);
   // The crate keeps its box, its caption block and its band in all four states, so the page
   // never jumps between them; only what stands inside the box changes.
   if (loaded.state === "error") {
@@ -718,14 +721,24 @@ function ArtistCrate({ catalog, onOpen }: { catalog: Catalog; onOpen: (route: Ro
       {/* Two orders, because the data supports two. Nothing records a last-played time, so
           "recently played" would be a control over data that does not exist. */}
       <div className="crate-toolbar">
-        <CrateSort order={order} onChange={setOrder} />
+        <CrateSort
+          order={order}
+          onChange={(next) => {
+            setOrder(next);
+            // The record at the front keeps its place if the new filing holds it, and the
+            // remembered order follows, so the two are never remembered apart.
+            if (frontKey) writeCrateFront({ order: next, key: frontKey });
+          }}
+        />
       </div>
       <Crate
         crate={crate}
         front={frontKey ? (held >= 0 ? held : 0) : front}
         onFrontChange={(index) => {
           setFront(index);
-          setFrontKey(run[index]?.key ?? null);
+          const key = run[index]?.key ?? null;
+          setFrontKey(key);
+          if (key) writeCrateFront({ order, key });
         }}
         railOff={order === "records"}
         onPull={(album, index) => {
