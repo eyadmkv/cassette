@@ -29,7 +29,7 @@ const SIZES = process.env.SHOT_SIZES
       { width: 900, height: 640 },
       { width: 1280, height: 800 },
     ];
-const SCREENS = ["now-playing", "library", "local-shelf", "local-album", "crate", "crate-loading", "crate-empty", "crate-failed", "library-artists", "library-artists-count", "artist-page", "album-page", "album-failed", "album-missing", "liked", "liked-hover", "liked-readonly", "lyrics", "lyrics-plain", "lyrics-empty", "lyrics-error", "lyrics-dark", "source-open-dark", "verdict-win-dark", "app", "launch-shelf", "launch-crate", "launch-album", "launch-deck-a", "launch-deck-b", "launch-search"];
+const SCREENS = ["now-playing", "library", "local-shelf", "local-album", "crate-return", "crate", "crate-loading", "crate-empty", "crate-failed", "library-artists", "library-artists-count", "artist-page", "album-page", "album-failed", "album-missing", "liked", "liked-hover", "liked-readonly", "lyrics", "lyrics-plain", "lyrics-empty", "lyrics-error", "lyrics-dark", "source-open-dark", "verdict-win-dark", "app", "launch-shelf", "launch-crate", "launch-album", "launch-deck-a", "launch-deck-b", "launch-search"];
 
 /**
  * What each screen must hold once it has settled, per content area.
@@ -134,6 +134,7 @@ async function devtools() {
  */
 async function shoot(client, screen, size) {
   const file = path.join(OUT, `${screen}-${size.width}x${size.height}.png`);
+  let probe = "";
   const created = await client.send("Target.createTarget", { url: "about:blank" });
   const attached = await client.send("Target.attachToTarget", { targetId: created.result.targetId, flatten: true });
   const session = attached.result.sessionId;
@@ -237,7 +238,59 @@ async function shoot(client, screen, size) {
       if (!chosen) return { file, ok: false, settled: false, state: "", numbers: null, note: "the sort menu never offered Most records" };
     }
 
+    if (screen === "crate-return") {
+      const front = () => evaluate("document.querySelector('.crate-caption strong')?.textContent ?? ''");
+      const press = (key) =>
+        evaluate(`(() => {
+          const box = document.querySelector('.crate-box');
+          if (!box) return false;
+          box.focus();
+          box.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}', bubbles: true }));
+          return true;
+        })()`);
+      const waitFor = async (expression, tries = 40) => {
+        for (let attempt = 0; attempt < tries; attempt += 1) {
+          if (await evaluate(expression)) return true;
+          await delay(150);
+        }
+        return false;
+      };
+
+      if (!(await waitFor("Boolean(document.querySelector('.crate-caption strong'))"))) {
+        return { file, ok: false, settled: false, state: "", numbers: null, note: "the Artists tab drew no crate front" };
+      }
+      const first = await front();
+      for (let flips = 0; flips < 3; flips += 1) {
+        if (!(await press("ArrowRight"))) return { file, ok: false, settled: false, state: "", numbers: null, note: "the crate has no box to flip" };
+        await delay(120);
+      }
+      const flipped = await front();
+      if (!flipped || flipped === first) {
+        return { file, ok: false, settled: false, state: "", numbers: null, note: `the crate stayed on "${first}" through three flips` };
+      }
+      if (!(await press("Enter"))) return { file, ok: false, settled: false, state: "", numbers: null, note: "the crate has no box to open" };
+      if (!(await waitFor("Boolean(document.querySelector('.detail-head .key'))"))) {
+        return { file, ok: false, settled: false, state: "", numbers: null, note: `Enter on "${flipped}" opened no record` };
+      }
+      const pressed = await evaluate(`(() => {
+        const back = Array.from(document.querySelectorAll('.detail-head .key')).find((button) => button.textContent.trim() === 'Back');
+        if (!back) return false;
+        back.click();
+        return true;
+      })()`);
+      if (!pressed) return { file, ok: false, settled: false, state: "", numbers: null, note: "the record page has no Back button" };
+      if (!(await waitFor("Boolean(document.querySelector('.crate-caption strong'))"))) {
+        return { file, ok: false, settled: false, state: "", numbers: null, note: "Back did not return to the crate" };
+      }
+      const returned = await front();
+      if (returned !== flipped) {
+        return { file, ok: false, settled: false, state: "", numbers: null, note: `left on "${flipped}", came back to "${returned}"` };
+      }
+      probe = `left on ${flipped}, came back to ${returned}`;
+    }
+
     const numbers = await evaluate("window.__settle()");
+    if (probe && numbers) numbers.probe = probe;
     if (!numbers) return { file, ok: false, settled: false, state: "", numbers: null, note: "the page never reported that it stopped moving" };
 
     const state = describe(numbers);
@@ -308,6 +361,7 @@ function describe(numbers) {
   if (numbers.searchResults !== null && numbers.searchResults !== undefined) {
     parts.push(`${numbers.searchResults} results, first section ends at ${numbers.searchSectionBottom}`);
   }
+  if (numbers.probe) parts.push(String(numbers.probe));
   if (numbers.spineArtBox) parts.push(`spine art: ${numbers.spineArtBox}`);
   if (numbers.ledgeArtBox) parts.push(`ledge art: ${numbers.ledgeArtBox}`);
   parts.push(`page ${numbers.documentScrollHeight} tall, scrolled ${numbers.documentScrollTop}`);
