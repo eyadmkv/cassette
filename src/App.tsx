@@ -18,6 +18,7 @@ import { emptySnapshot, fillTrackFields } from "./lib/playback";
 import { readShelfSettings, writeShelfSettings, type ShelfSettings } from "./lib/shelf-settings";
 import { markWindowHidden, watchWindowVisibility, windowIsHidden } from "./lib/window-visibility";
 import { attachMediaActions, syncMediaSession } from "./lib/media-session";
+import { shortcutFor } from "./lib/shortcuts";
 import { reportPlaying } from "./lib/tray";
 import { broadcastMiniState, onMiniAction, readThemeTokens, type MiniAction } from "./lib/mini-bridge";
 import { onTaskbarAction, publishTaskbarRow, sameTaskbarRow, taskbarRow, type TaskbarRow } from "./lib/taskbar";
@@ -340,16 +341,20 @@ export default function App() {
         target instanceof HTMLElement &&
         target.closest("input, textarea, select, button, [contenteditable='true'], [role='slider']");
       if (busy) return;
-      if (event.code === "Space") {
-        event.preventDefault();
+      // The keys are a table, and Settings prints that same table, so a key cannot change in one
+      // place and be described wrongly in the other.
+      const shortcut = shortcutFor(event);
+      if (!shortcut) return;
+      event.preventDefault();
+      if (shortcut.id === "toggle") {
         if (!event.repeat) toggle();
-      } else if (event.ctrlKey && event.key === "ArrowLeft") {
-        event.preventDefault();
-        void run(engine?.previous());
-      } else if (event.ctrlKey && event.key === "ArrowRight") {
-        event.preventDefault();
-        void run(engine?.next());
+        return;
       }
+      if (shortcut.id === "previous") {
+        void run(engine?.previous());
+        return;
+      }
+      void run(engine?.next());
     };
     window.addEventListener("keydown", onKey);
 
