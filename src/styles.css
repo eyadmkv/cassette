@@ -555,4 +555,3 @@ html[data-window-hidden="true"] *::after {
 .local-skips { margin-top: 12px; max-width: 560px; }
 .local-skips ul { margin: 6px 0 0; padding: 0 0 0 18px; max-height: 180px; overflow-y: auto; }
 .local-skips li { margin-bottom: 4px; color: var(--color-text-secondary); font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
-.local-skips code { color: var(--color-ink); }

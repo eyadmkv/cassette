@@ -7,6 +7,15 @@
  */
 import type { AlbumSummary, LocalTrack, ScanReport } from "./types";
 
+/*
+ * These are the filing rules, kept as documentation with tests.
+ *
+ * Nothing in the app calls them any more: the album view and the crate go through `local_albums`,
+ * and one album's tracks come from `local_tracks`, both answered by the Rust side. They stay
+ * because a rule that exists only in Rust is a rule no TypeScript reviewer will ever read, and
+ * these tests are the only place the ordering is written down in the language the interface is
+ * written in. If they are ever wired back in, that is a decision, not a tidy-up.
+ */
 /** Is this path inside that folder? Compared as a path, not as a string: `/music` does not own
  *  `/musicology`. */
 export function isInside(folder: string, path: string): boolean {

@@ -87,8 +87,10 @@ export function LocalFolder() {
     : null;
   const missing = Boolean(folder) && status !== null && !status.present;
   const skipped = report?.unreadable ?? [];
-  const read = report ? report.added + report.changed + report.reused : 0;
-  const seen = report ? read + skipped.length : 0;
+  // What this scan put in the index: files added plus files it already knew were good. The
+  // skipped ones are counted separately, so the two always add up to what the scan saw.
+  const added = report ? report.added + report.reused : 0;
+  const seen = report ? added + skipped.length : 0;
 
   return (
     <div className="panel local-folder">
@@ -122,7 +124,7 @@ export function LocalFolder() {
 
       {report && (
         <div className="record-state" role="status">
-          {report.tracks.length === 0 && report.unreadable.length === 0 && (
+          {added === 0 && report.unreadable.length === 0 && (
             <>
               <h3>That folder has no music in it.</h3>
               <p>
@@ -131,7 +133,7 @@ export function LocalFolder() {
               </p>
             </>
           )}
-          {report.tracks.length === 0 && report.unreadable.length > 0 && (
+          {added === 0 && report.unreadable.length > 0 && (
             <>
               <h3>
                 Cassette found {seen} {seen === 1 ? "file" : "files"} and could not read one of them.
@@ -142,10 +144,10 @@ export function LocalFolder() {
               </p>
             </>
           )}
-          {report.tracks.length > 0 && report.unreadable.length > 0 && (
+          {added > 0 && report.unreadable.length > 0 && (
             <>
               <h3>
-                Cassette added {report.tracks.length} of {seen} files.
+                Cassette added {added} of {seen} files.
               </h3>
               <p>
                 {skipped.length} {skipped.length === 1 ? "was" : "were"} skipped. They are listed
@@ -154,10 +156,9 @@ export function LocalFolder() {
             </>
           )}
           {age && <p className="fine">Last scanned {age}.</p>}
-          {report.tracks.length > 0 && report.unreadable.length === 0 && (
+          {added > 0 && report.unreadable.length === 0 && (
             <p className="fine">
-              Cassette added {report.tracks.length}{" "}
-              {report.tracks.length === 1 ? "file" : "files"} from{" "}
+              Cassette added {added} {added === 1 ? "file" : "files"} from{" "}
               <span dir="auto">{report.folder}</span>.
             </p>
           )}
