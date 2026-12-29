@@ -36,6 +36,10 @@
      the machine's printing. Fixed in both themes, so they are defined here and not in the
      dark block below. */
   --on-object: #15171a; --on-object-muted: #3d434a;
+  /* The stock a home-taped cassette's sticker is cut from. It is paper on the object, not a level
+     of the interface, so it does not invert either: in a dark room the sticker is still pale and
+     the writing on it is still dark ink. Same value as the light surface, so nothing moves. */
+  --object-paper: #e9ebec;
   /* A chip and its label sit on metal, which does not invert, so neither do they. */
   --color-chip: #15171a; --on-chip: #ffffff;
   /* Ink with alpha, for shadows only. A dark theme redefines these, not the rules. */
@@ -199,7 +203,9 @@ nav button[aria-current] { background: var(--color-chip); color: var(--on-chip);
   font-size: 13px;
   line-height: 18px;
   font-weight: 600;
-  color: var(--color-ink);
+  /* The label's own ink, not the interface's: this line is written on paper that does not invert,
+     so the ink that reads on it cannot invert either. */
+  color: var(--on-object);
   text-align: inherit;
   overflow: hidden;
   text-overflow: ellipsis;

@@ -46,6 +46,14 @@ export const DECK_STRIP = "#2b2f35";
 export const ACCENT_MIN_CONTRAST = 3;
 /** The darkest paper text is read on, --color-surface, and the floor for any words. */
 export const TEXT_PAPER = "#e9ebec";
+/**
+ * The paper the words are read on once the room is dark.
+ *
+ * The sheet is 88% of the dark surface with 12% white mixed in, which lands on #43484c. The ink
+ * that leads the words is chosen against this paper in the dark theme, because no single colour
+ * clears 5.8:1 on both this and #e9ebec: what reads on one is invisible on the other.
+ */
+export const TEXT_PAPER_DARK = "#43484c";
 export const TEXT_MIN_CONTRAST = 4.5;
 /** Sung words sit well above the floor, so the quieter inks have room under them. */
 export const SUNG_CONTRAST = 5.8;
@@ -170,8 +178,8 @@ export function accentOn(
 }
 
 /** Three to one is enough for a band or an outline, not for the words being sung. */
-export function accentAsText(accent: string): string {
-  return accentOn(accent, TEXT_PAPER, SUNG_CONTRAST, 0);
+export function accentAsText(accent: string, paper: string = TEXT_PAPER): string {
+  return accentOn(accent, paper, SUNG_CONTRAST, 0);
 }
 
 /** Grey enough, or light enough, to say nothing about the cover's colour. */

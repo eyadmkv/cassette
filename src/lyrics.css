@@ -1,13 +1,20 @@
 /* The deck repaints this from the cover; this is its value until then. */
 :root { --color-accent-text: #a5291a; }
 /* The accent taken up rather than down. Measured against the panel it is read on, not the
-   surface: surface 88% with white 12% is #43484c in this set, and this clears 4.5:1 there. */
-:root[data-theme="dark"] { --color-accent-text: #ffa595; }
+   surface: surface 88% with white 12% is #43484c in this set, and this clears 4.5:1 there.
+   The two quiet inks are raised for the same reason: 63% of a light ink over a dark panel is
+   4.10:1, so the sheet keeps its promise by asking for more ink rather than by thinning it. They
+   stop where they do because the sung words still have to lead them by a visible margin. */
+:root[data-theme="dark"] {
+  --color-accent-text: #ffa595;
+  --lyric-upcoming-share: 73%;
+  --lyric-credit-share: 70%;
+}
 .lyrics-panel {
   /* Read in this order: sung words in the accent, then upcoming lines, then credits.
      Both inks hold 4.5:1; thinning either further breaks it. */
-  --lyric-upcoming: color-mix(in srgb, var(--color-ink) 63%, transparent);
-  --lyric-credit: color-mix(in srgb, var(--color-ink) 61%, transparent);
+  --lyric-upcoming: color-mix(in srgb, var(--color-ink) var(--lyric-upcoming-share, 63%), transparent);
+  --lyric-credit: color-mix(in srgb, var(--color-ink) var(--lyric-credit-share, 61%), transparent);
   width: min(100%, 820px);
   margin: 26px auto 0;
   padding: 18px 22px 14px;

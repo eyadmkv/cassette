@@ -207,10 +207,11 @@
    so bare case shows above it. The mixtape is card to the edge because a card has no case. */
 .tape-face.is-local { background: var(--color-surface-inset); }
 .tape-face.is-local .tape-art { top: 13px; left: 7px; right: 7px; bottom: auto; }
-.tape-face.is-local .spine-label.is-paper { inset: 13px 7px 5px; background: var(--color-surface); color: var(--on-object, var(--color-ink)); }
+.tape-face.is-local .spine-label.is-paper { inset: 13px 7px 5px; background: var(--object-paper); color: var(--on-object, var(--color-ink)); }
 .tape-face.is-local .spine-label.is-paper .spine-side { color: var(--on-object-muted, var(--color-ink)); }
-/* A paper sticker, not a printed J-card: the band is stock, and its ink comes from the object. */
-.tape-face.is-local .spine-label { background: var(--color-surface); color: var(--on-object, var(--color-ink)); }
+/* A paper sticker, not a printed J-card: the band is stock, and its ink comes from the object.
+   Stock is paper, so it keeps its own colour in the dark rather than following the interface. */
+.tape-face.is-local .spine-label { background: var(--object-paper); color: var(--on-object, var(--color-ink)); }
 .tape-face.is-local .spine-label .spine-artist,
 .tape-face.is-local .spine-label .spine-side { color: var(--on-object-muted, var(--color-ink)); }
 /* A name a person wrote is not printed in heavy type: at 800 a filename reads as a shout. */
