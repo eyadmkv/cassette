@@ -1,11 +1,9 @@
-0.11.0 is a beta. Cassette plays your Spotify library through Spotify's own playback SDK and draws it as tapes.
+0.11.1 is a beta, and it is a small one: two things you reported, and one thing under the floor.
 
-Your own music: a folder you choose, tags and artwork read properly, lyrics files beside a track, and everything playable offline - currently implemented but chosen to be off temporarily. It is built, and it is switched off while it is being finished, so Settings does not offer a folder yet.
+The popup on the Windows taskbar thumbnail works now. Its window had no permission file of its own, so every command it sent was refused before it left the app - which is why its transport keys did nothing and the tape inside it stayed blank. It is allowed exactly what it needs and nothing more, and a test fails if any window in the config is left with no permissions at all.
 
-In the lyric sheet an Arabic line keeps its spaces, a line reads in the direction of its own words rather than its first character, and only the word being sung is at full strength. The heart that saves a track now sits on the record strip on the deck as well as on every row, and the panel beside a row no longer closes while you are reaching for it.
+In the lyric sheet, the word being sung moves on with the song. It used to be set once when the line changed, so the first word of a line held the emphasis until the line ended and the rest of the line never took its turn. It is now taken from the same clock that moves the highlight, every frame.
 
-The transport row is on the Windows taskbar thumbnail, and the popup that thumbnail opens now shows the tape instead of an empty shell. Scrollbars are drawn by the app, so no panel shows a raw Windows bar beside a themed one. Liked songs is a record on the left with its list on the right; the art window is square, so a cover shows whole; the crate remembers the record you left; the version pill opens the release page.
+The sheet also has a resting position. Before a track's first line there is nothing being sung, and the sheet used to stay wherever the last track had left it, which put a short sheet at the bottom of the panel with its last line cut off. The first line now sits just under the heading, and every other line sits a little above the middle so the line before it stays whole above it.
 
-Fixes: the tape counts the songs a collection really holds, the playlists rack scrolls, the mini player opens on the monitor the click came from, small labels are readable, the retry after a sign-in waits for the rate limit instead of failing on it, and Discord replies are read.
-
-The README and the roadmap were rewritten to say what the app is, that it is a beta, and what is next.
+Under the floor: the test suite now fails loudly when a test file's environment cannot be loaded, instead of dropping the file and still reporting a green run. The release gate is "the binary that was tested", and a suite that quietly loses a file cannot promise that.
