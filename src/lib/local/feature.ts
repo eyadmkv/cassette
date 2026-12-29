@@ -6,8 +6,10 @@
  * where it is - a feature that has been deleted has to be rebuilt, and this one is coming back as
  * soon as he has heard a track play - so turning it on is this line and nothing else.
  *
- * Off is the shipped state while it is off: no greyed-out control, no empty row. A disabled button
- * invites a bug report; an absent one does not.
+ * On is the shipped state from 0.14.0. While it was off, off was the shipped state and the rule was
+ * that there is no greyed-out control and no empty row: a disabled button invites a bug report, an
+ * absent one does not. Both halves are the same rule read in the other direction, and the flag is
+ * what the two builds disagree about, not what the screens do.
  */
 /** The build's answer. The app's own build leaves it undefined, which is off; the screenshot
     harness defines it true, because a still of a feature nobody can reach is not evidence about
