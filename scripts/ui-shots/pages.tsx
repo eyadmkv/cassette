@@ -17,7 +17,6 @@ import { writeTheme } from "../../src/lib/theme";
 import { Browse } from "../../src/Browse";
 import { Search } from "../../src/Search";
 import { Crate } from "../../src/Crate";
-import { LocalFolder } from "../../src/LocalFolder";
 import { Settings } from "../../src/Settings";
 import { DEFAULT_DISCORD_SETTINGS } from "../../src/lib/discord-presence";
 import { buildCrate } from "../../src/lib/crate";
@@ -654,16 +653,6 @@ const screens: Record<string, () => React.ReactNode> = {
           letterIndex={{ A: 0, B: 6, C: 12, D: 18, E: 24, F: 30, G: 36 }}
           letterIndexStatus="complete"
         />
-      </section>
-    </Shell>
-  ),
-  // The Settings panel for a folder of the person's own music, answered from fixtures: a folder
-  // chosen, 312 files in it, three that could not be read.
-  "settings-local": () => (
-    <Shell>
-      <section className="page settings">
-        <h1>Settings</h1>
-        <LocalFolder />
       </section>
     </Shell>
   ),

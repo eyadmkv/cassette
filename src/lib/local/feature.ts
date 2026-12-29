@@ -9,7 +9,12 @@
  * Off is the shipped state while it is off: no greyed-out control, no empty row. A disabled button
  * invites a bug report; an absent one does not.
  */
-export const LOCAL_LIBRARY_ENABLED = false;
+/** The build's answer. The app's own build leaves it undefined, which is off; the screenshot
+    harness defines it true, because a still of a feature nobody can reach is not evidence about
+    the build that ships. */
+declare const __LOCAL_LIBRARY__: boolean | undefined;
+
+export const LOCAL_LIBRARY_ENABLED = typeof __LOCAL_LIBRARY__ === "undefined" ? false : __LOCAL_LIBRARY__;
 
 /** Read through this rather than the constant, so a screen cannot capture a stale value. */
 export function localLibraryEnabled(): boolean {

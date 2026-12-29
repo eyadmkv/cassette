@@ -11,7 +11,9 @@ const { version } = JSON.parse(readFileSync(path.resolve(import.meta.dirname, ".
 export default defineConfig({
   root: path.resolve(import.meta.dirname),
   plugins: [react()],
-  define: { __APP_VERSION__: JSON.stringify(version) },
+  // The harness shoots the build a person can reach, so the local library is on here. A still of
+  // a feature the shipped build hides is a still of a configuration nobody runs.
+  define: { __APP_VERSION__: JSON.stringify(version), __LOCAL_LIBRARY__: "true" },
   resolve: {
     // Every importer of the Tauri bridge, whichever relative path it uses.
     alias: [
