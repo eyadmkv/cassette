@@ -1,0 +1,35 @@
+name: Landing page on release
+
+# The version in the page is the version a visitor can download, so the page follows the release.
+#
+# It cannot follow the tag: the github-pages environment allows deployments from main and nothing
+# else, so a run whose ref is a tag is refused before its first step runs. That is not a theory -
+# the tag runs for v0.11.0 (52477489756) and v0.11.1 (52485275343) both failed that way, and the
+# page was only ever right because a docs commit had deployed the bumped number earlier, or
+# because someone dispatched it by hand.
+#
+# So this hangs off the release being published rather than off the tag, which also keeps the page
+# from advertising a build that is still a draft, and it asks the page workflow to publish main,
+# where the deploy is allowed.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  redeploy:
+    name: Ask the page to publish main again
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dispatch the page workflow on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          gh workflow run pages.yml --ref main
+          echo "asked pages.yml to publish main, for release ${RELEASE:-manual}"
