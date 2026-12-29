@@ -315,7 +315,11 @@ export function createApi(options: {
     }
     const error = failure(response, init.method ?? "GET", path, errorPayload, errorText);
     if (response.status === 401 && attempt === 0) {
-      return request(path, init, 1, true, true, signal);
+      // A refresh may have happened while the request was in flight, so one retry is
+      // worth making. It is still an ordinary request: if another call parked the client
+      // on a rate limit in the meantime, it waits with everyone else instead of spending
+      // the budget that is left.
+      return request(path, init, 1, true, false, signal);
     }
     // A rate limit says nothing about the token, so the retry must not refresh it.
     // Only a wait short enough to be worth sitting through is retried here; a longer

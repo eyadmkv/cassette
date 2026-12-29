@@ -48,6 +48,43 @@ describe("api client", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 
+  it("does not retry a 401 while another request has parked a rate limit", async () => {
+    // The 401's body is held open, so another call can hit a limit while it is being read:
+    // that is the window the retry used to jump.
+    let openGate = () => {};
+    const gate = new Promise<void>((resolve) => {
+      openGate = resolve;
+    });
+    const unauthorized = {
+      ok: false,
+      status: 401,
+      headers: new Headers(),
+      text: async () => {
+        await gate;
+        return "";
+      },
+    } as unknown as Response;
+    const limited = {
+      ok: false,
+      status: 429,
+      headers: new Headers({ "Retry-After": "30" }),
+      text: async () => "",
+    } as unknown as Response;
+    const fetchImpl = vi.fn(async (url: string) =>
+      url.endsWith("/me") ? unauthorized : limited,
+    );
+    const api = createApi({ getToken: async () => "t", fetchImpl });
+
+    const pending = api.get("/me").catch((error: unknown) => error);
+    await api.get("/me/player/recently-played").catch(() => undefined);
+    openGate();
+
+    const error = (await pending) as SpotifyApiError;
+    expect(error.kind).toBe("rate-limit");
+    // The 401 and the limited call, and no retry of the first one.
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
   it("gives up on a second 401 with an auth error", async () => {
     const fetchImpl = vi.fn(async () => new Response(null, { status: 401 }));
     const api = createApi({ getToken: async () => "t", fetchImpl });
