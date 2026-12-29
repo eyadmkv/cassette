@@ -1254,6 +1254,10 @@ type Shot = Record<string, number | boolean | null>;
     sleeveBox: box(document.querySelector(".record-sleeve"))?.height ?? null,
     // What the lyric sheet is showing: how many lines, and whether any of them carry timing.
     lyricLines: document.querySelectorAll(".lyrics-line").length,
+    // What each line actually resolved to, so a line laid out the wrong way cannot pass.
+    lyricDirections: Array.from(document.querySelectorAll(".lyrics-line")).map(
+      (line) => getComputedStyle(line).direction,
+    ),
     // The first line that has words: how many, and the empty space between each pair. A lost space
     // between two Arabic words is not a typo, it is a different word, so this is measured rather
     // than eyeballed.
