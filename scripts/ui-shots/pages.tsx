@@ -350,13 +350,16 @@ const albumCatalog = {
  * A catalog that answers one search. The query is typed into the real search box by the shooter,
  * so the still shows the page a person gets, not a page handed its results as a prop.
  */
-const searchAlbum = { ...albumFixture, id: "search-album-0" };
+// The lead sleeve is the whole frame of the photograph the deck's J-card shows, so one record
+// wears the same cover in both stills. On the tight crop it used to use, the search still showed
+// a different-looking sleeve for the same album, next to a page that promises whole covers.
+const searchAlbum = { ...albumFixture, id: "search-album-0", image: "./fixtures/cover-1.jpg" };
 const searchCatalog = {
   searchTracks: () => Promise.resolve({
     items: [
-      { ...track, id: "spotify:track:s1", title: "Low Tide", artist: "Marina Fell", album: "Low Tide", albumId: searchAlbum.id, artworkUrl: albumFixture.image, durationMs: 214_000 },
-      { ...track, id: "spotify:track:s2", title: "Tidewater", artist: "Marina Fell", album: "Low Tide", albumId: searchAlbum.id, artworkUrl: albumFixture.image, durationMs: 216_000 },
-      { ...track, id: "spotify:track:s3", title: "Salt Air", artist: "Marina Fell", album: "Low Tide", albumId: searchAlbum.id, artworkUrl: albumFixture.image, durationMs: 223_000 },
+      { ...track, id: "spotify:track:s1", title: "Low Tide", artist: "Marina Fell", album: "Low Tide", albumId: searchAlbum.id, artworkUrl: searchAlbum.image, durationMs: 214_000 },
+      { ...track, id: "spotify:track:s2", title: "Tidewater", artist: "Marina Fell", album: "Low Tide", albumId: searchAlbum.id, artworkUrl: searchAlbum.image, durationMs: 216_000 },
+      { ...track, id: "spotify:track:s3", title: "Salt Air", artist: "Marina Fell", album: "Low Tide", albumId: searchAlbum.id, artworkUrl: searchAlbum.image, durationMs: 223_000 },
       { ...track, id: "spotify:track:s4", title: "Low Tide (Reprise)", artist: "The Ferrymen", album: "Saltmarsh", albumId: "search-album-1", artworkUrl: coverFor(30), durationMs: 189_000 },
     ],
     next: null,

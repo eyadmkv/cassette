@@ -15,7 +15,7 @@ export const SHOT_TRACKS: Record<string, Track> = {
     artist: "Marina Fell",
     album: "Low Tide",
     albumId: "spotify:album:low-tide",
-    artworkUrl: "./fixtures/cover-2.jpg",
+    artworkUrl: "./fixtures/cover-1.jpg",
     durationMs: 214_000,
   },
   b: {
