@@ -39,6 +39,13 @@ jobs:
           echo "source_tree=$tree" >> "$GITHUB_OUTPUT"
           echo "Recorded tagged source $commit (tree $tree)."
 
+  # TAG AFTER THE VERSION COMMIT'S CHECKS ARE GREEN, NOT AFTER YOU PUSH IT.
+  #
+  # This job looks for a successful Checks run on the tagged commit and refuses without one: on
+  # 0.13.1 the version and notes commits went to main and the tag followed forty seconds later, so
+  # this job found nothing that had built that commit and the release failed with "no tested
+  # installer to release". The tag cannot be moved once it is pushed, so the order is: push the
+  # version commit, wait for Checks on that commit to finish green, and only then tag it.
   version:
     name: Check the version against its commits
     needs: verify

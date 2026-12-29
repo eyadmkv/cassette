@@ -1,7 +1,5 @@
-0.13.1 is a beta, and it is one fix: the tab you are on has its name back.
+0.13.2 is a beta, and it carries the two things you can see.
 
-In light mode the active tab drew a dark pill and then wrote the name on it in dark ink, so the pill looked empty. It was the same at the top of the window and in the library's row of sub-tabs, because both rows are the same control. The writing on that pill is white again, in both themes, which is what it was before 0.12.0.
+Stage directions are no longer printed as lyrics. Sheets from lrc.red stamp lines like (صوت) and (Applause) into the file, and the panel drew them as words to sing. A line that is nothing but one bracketed word is dropped now; a backing vocal like (oh oh) stays, and so does a lyric that happens to open with a bracket, because those are words someone sings.
 
-The same mistake was in one more place. A local album with no cover art was drawn as a paper card in light mode and as a dark square in a dark room, with dark ink on it either way, so in the dark room the album's name disappeared. That card is paper in both themes now.
-
-Neither was visible in a still of the dark room, which is why the dark shots looked right. Both were found by measuring every colour against the surface it is written on, and that measurement is now a test that runs in both themes: a colour that reads in one and not the other fails the build instead of reaching you.
+The header readout is legible. "Connected to Spotify" and the version sat in a grey too light for the recess behind them: 3.6 to 1, against the 4.5 that small text needs. It is written in the interface's own ink now, which is 6.6 to 1 in a lit room and 15 to 1 in a dark one. It was wrong in both rooms at once, which is why neither room made it look broken.
