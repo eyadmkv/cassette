@@ -78,6 +78,9 @@ export function LyricsPanel({ track, anchor, playing, onSeek, open, onSungLine, 
   const trackAlbum = track?.album;
   const trackDurationMs = track?.durationMs;
   const trackIsrc = track?.isrc;
+  // The words beside a local file are part of the request: without this the panel asks the
+  // providers about a song whose lyrics are sitting next to it on disk.
+  const trackLyricsPath = track?.lyricsPath;
   const requestTrack = useMemo(() => trackId && trackTitle && trackArtist ? {
     id: trackId,
     title: trackTitle,
@@ -86,7 +89,8 @@ export function LyricsPanel({ track, anchor, playing, onSeek, open, onSungLine, 
     album: trackAlbum ?? "",
     durationMs: trackDurationMs ?? 0,
     isrc: trackIsrc,
-  } : null, [trackId, trackTitle, trackArtist, trackPrimaryArtist, trackAlbum, trackDurationMs, trackIsrc]);
+    ...(trackLyricsPath ? { lyricsPath: trackLyricsPath } : {}),
+  } : null, [trackId, trackTitle, trackArtist, trackPrimaryArtist, trackAlbum, trackDurationMs, trackIsrc, trackLyricsPath]);
 
   useEffect(() => {
     setResult(null);

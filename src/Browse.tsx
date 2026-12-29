@@ -1104,6 +1104,7 @@ function LocalAlbumView({
     ...(track.discNumber === undefined ? {} : { discNumber: track.discNumber }),
     durationMs: track.durationMs,
     ...(track.artwork ? { artworkUrl: artworkUrl(track.artwork) } : {}),
+    ...(track.lyrics ? { lyricsPath: track.lyrics } : {}),
   }));
 
   return (

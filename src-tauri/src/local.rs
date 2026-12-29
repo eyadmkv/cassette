@@ -192,6 +192,20 @@ pub fn local_tracks(app: tauri::AppHandle, album_key: String) -> Result<Vec<Loca
     Ok(pure::album_tracks(&index.tracks, &album_key))
 }
 
+/// The words beside a track, as the scan found them: a `.lrc` first, a `.txt` after it.
+///
+/// Read here rather than in the interface, because the interface has no business opening a path
+/// the scan chose. A file that cannot be read is `None` and not an error: the song plays either
+/// way, and a missing lyric sheet is the ordinary case rather than a fault.
+#[tauri::command]
+pub fn local_lyrics(path: String) -> Result<Option<String>, String> {
+    let file = std::path::Path::new(&path);
+    if !file.is_file() {
+        return Ok(None);
+    }
+    Ok(std::fs::read_to_string(file).ok())
+}
+
 /// The cached cover for an album, if the scan pulled one out.
 #[tauri::command]
 pub fn local_artwork(app: tauri::AppHandle, album_key: String) -> Result<Option<String>, String> {
