@@ -21,6 +21,7 @@ import { attachMediaActions, syncMediaSession } from "./lib/media-session";
 import { shortcutFor } from "./lib/shortcuts";
 import { reportPlaying } from "./lib/tray";
 import { broadcastMiniState, onMiniAction, readThemeTokens, type MiniAction } from "./lib/mini-bridge";
+import { holdChannel } from "./lib/shell-actions";
 import { applyTheme, readTheme, resolveTheme, systemPrefersDark, watchSystemTheme, writeTheme, type ThemeChoice } from "./lib/theme";
 import { onTaskbarAction, publishTaskbarRow, sameTaskbarRow, taskbarRow, type TaskbarRow } from "./lib/taskbar";
 import { createLocalEngine, toLocalId } from "./lib/local/engine";
@@ -495,23 +496,23 @@ export default function App() {
     }
   }, [sendMiniState, toggle, run, engine]);
 
-  // Presses from the tray window are answered here, because the engine is here.
+  // Presses from the tray window and from the taskbar thumbnail row are answered here, because
+  // the engine is here. Both channels are opened once: the handler below changes identity with the
+  // deck several times a second, and re-subscribing on every change tore the channel down under a
+  // press and could leave the old listener answering for good - which is what made a press arrive
+  // twice, the second toggle submit a pause, and the pause cancel the command the first had just
+  // started. See src/lib/shell-actions.ts.
+  const shellHandler = useRef(applyShellAction);
+  shellHandler.current = applyShellAction;
   useEffect(() => {
-    let stop: (() => void) | undefined;
-    void onMiniAction(applyShellAction)
-      .then((unlisten) => { stop = unlisten; })
-      .catch(() => undefined);
-    return () => stop?.();
-  }, [applyShellAction]);
-
-  // Presses from the taskbar thumbnail row arrive the same way, and get the same answer.
-  useEffect(() => {
-    let stop: (() => void) | undefined;
-    void onTaskbarAction(applyShellAction)
-      .then((unlisten) => { stop = unlisten; })
-      .catch(() => undefined);
-    return () => stop?.();
-  }, [applyShellAction]);
+    const latest = () => shellHandler.current;
+    const mini = holdChannel(onMiniAction, latest);
+    const taskbar = holdChannel(onTaskbarAction, latest);
+    return () => {
+      mini.close();
+      taskbar.close();
+    };
+  }, []);
 
   // The row is told what to draw when its shape changes, never once a second with the clock.
   const taskbar = useMemo(() => taskbarRow(snapshot), [snapshot]);
