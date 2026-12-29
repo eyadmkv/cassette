@@ -68,22 +68,21 @@ const metadata = (() => {
 export async function fetchLyricsProvider(): Promise<LyricsProviderResult | null> {
   if (lyricsMode === "error") throw new Error("provider unreachable");
   if (lyricsMode === "none") return null;
-  // Enhanced LRC, the shape lrc.red actually answers with: a mark per word inside the line. The
-  // deck sits at 0:42, so the third word of the line below is the one being sung.
+  // Enhanced LRC, the shape lrc.red actually answers with: a mark per word inside the line. These
+  // are the first six lines of the real lrc.red sheet for EGA252500250, timings and all, so the
+  // gate measures the sheet a person is actually served rather than a copy written to look like it.
   if (lyricsMode === "words") {
     return {
       source: "lrc.red",
       sourceHref: "https://lrc.red/s/EGA252500250",
       format: "lrc",
       lyrics: [
-        "[00:24.01]<00:24.01>الدنيا <00:24.70>مش <00:25.01>فاكراك، <00:25.94>وش <00:26.50>الطيبة <00:27.01>مش <00:27.48>نافع",
-        "[00:29.44]<00:29.44>جواك <00:30.00>كتير <00:30.38>يتقال <00:31.19>لكن <00:31.80>ما <00:32.12>حدش <00:32.67>سامع",
-        "[00:33.06]<00:33.06>(صوت)",
-        "[00:38.20]<00:38.20>تروح <00:40.10>لمين <00:42.40>ولو <00:44.60>حبيت <00:46.90>تقول",
-        "[00:49.10]<00:49.10>مين <00:51.30>هيسمعك <00:53.60>وأنت <00:55.80>بعيد",
-        // Opens with a digit and a Latin word and is otherwise Arabic: the case dir="auto" gets
-        // wrong, and the one the gate measures.
-        "[00:56.00]<00:56.00>3 <00:57.00>مرات <00:58.50>Ya Layl <01:00.00>وطول الليل",
+        "[00:24.01]<00:24.01>الدنيا <00:24.70>مش <00:25.01>فاكراك، <00:25.94>وش <00:26.50>الطيبة <00:27.01>مش <00:27.48>نافع <00:28.61>",
+        "[00:29.44]<00:29.44>جواك <00:30.00>كتير <00:30.38>يتقال <00:31.19>لكن <00:31.80>ما <00:32.12>حدش <00:32.67>سامع <00:33.43>",
+        "[00:33.06]<00:33.06>(صوت) <00:34.76>",
+        "[00:35.07]<00:35.07>جوايا <00:35.63>بيقُلي <00:36.15>إن <00:36.48>كل <00:36.99>إللي <00:37.48>راح <00:38.13>مش <00:38.60>راجع <00:39.28>",
+        "[00:39.97]<00:39.97>بس <00:40.42>أنا <00:40.71>باقي <00:41.17>مش <00:41.43>بايع، <00:42.41>إيه <00:43.22>",
+        "[00:42.61]<00:42.61>كان <00:43.12>نفسي <00:43.44>تتحل <00:43.85>بالمعروف <00:44.51>",
       ].join("\n"),
       ...metadata,
       isrc: null,
