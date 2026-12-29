@@ -342,6 +342,14 @@ export function Card({
   );
 }
 
+/**
+ * The Library tab someone left. The shell keys the whole view by route (App.tsx), so a detail
+ * page unmounts the Library and it mounts again on the way back; without this, Back from a
+ * record pulled out of the Artists crate always landed on the Albums shelf. It is remembered
+ * for the run, not across launches, and the tab passed in by a route restore still wins.
+ */
+let lastLibraryTab: LibraryTab = "Albums";
+
 export function Browse({
 
   route,
@@ -375,7 +383,7 @@ export function Browse({
   /** The tab the library opens on, so a route restore can bring someone back where they were. */
   initialTab?: LibraryTab;
 }) {
-  const [tab, setTab] = useState<LibraryTab>(initialTab ?? "Albums");
+  const [tab, setTab] = useState<LibraryTab>(initialTab ?? lastLibraryTab);
 
   if (route.name === "explore") {
     return (
@@ -418,7 +426,10 @@ export function Browse({
             role="tab"
             aria-selected={tab === name}
             aria-pressed={tab === name}
-            onClick={() => setTab(name)}
+            onClick={() => {
+              lastLibraryTab = name;
+              setTab(name);
+            }}
           >
             {name === "Liked" ? "Liked songs" : name}
           </button>
@@ -820,6 +831,7 @@ function AlbumView({
   currentUri,
   canGoBack,
   onBack,
+  onOpen,
   onPlayContext,
   onPlayTracks,
   onQueue,
@@ -873,7 +885,7 @@ function AlbumView({
     if (albumMissing) onUnavailable?.();
   }, [albumMissing, onUnavailable]);
 
-  const header = <Header canGoBack={canGoBack} onBack={onBack} label={album.state === "ready" ? album.data?.artists : undefined} />;
+  const header = <Header canGoBack={canGoBack} onBack={onBack} onOpen={onOpen} label={album.state === "ready" ? album.data?.artists : undefined} />;
 
   // Nothing about the record is known yet, so the page shows the shape it will take
   // rather than a sentence on an empty screen.
@@ -1064,7 +1076,7 @@ function ArtistView({ id, catalog, canGoBack, onBack, onOpen, onPlayContext, onU
   if (artist.state === "loading" || albums.state === "loading") {
     return (
       <section className="page detail artist-page">
-        <Header canGoBack={canGoBack} onBack={onBack} label="Artists" />
+        <Header canGoBack={canGoBack} onBack={onBack} onOpen={onOpen} label="Artists" />
         <div className="artist-hero" aria-busy="true">
           <div className="skeleton artist-sleeve" />
           <div className="artist-hero-text">
@@ -1080,7 +1092,7 @@ function ArtistView({ id, catalog, canGoBack, onBack, onOpen, onPlayContext, onU
   if (artist.state === "error") {
     return (
       <section className="page detail artist-page">
-        <Header canGoBack={canGoBack} onBack={onBack} label="Artists" />
+        <Header canGoBack={canGoBack} onBack={onBack} onOpen={onOpen} label="Artists" />
         <div className="detail-card">
           <p role="alert">Couldn't open this artist</p>
           <p className="muted">{artist.message}</p>
@@ -1094,7 +1106,7 @@ function ArtistView({ id, catalog, canGoBack, onBack, onOpen, onPlayContext, onU
   if (!data) {
     return (
       <section className="page detail artist-page">
-        <Header canGoBack={canGoBack} onBack={onBack} label="Artists" />
+        <Header canGoBack={canGoBack} onBack={onBack} onOpen={onOpen} label="Artists" />
         <div className="detail-card">
           <p>This artist isn't in the crate</p>
           <button className="key" onClick={() => onOpen({ name: "library" })}>Back to artists</button>
@@ -1106,7 +1118,7 @@ function ArtistView({ id, catalog, canGoBack, onBack, onOpen, onPlayContext, onU
   const records = albums.data.items;
   return (
     <section className="page detail artist-page">
-      <Header canGoBack={canGoBack} onBack={onBack} label="Artists" />
+      <Header canGoBack={canGoBack} onBack={onBack} onOpen={onOpen} label="Artists" />
       <div className="artist-hero">
         <Artwork className="artist-sleeve" src={data.image} fallback={<div className="artist-sleeve is-empty" />} />
         <div className="artist-hero-text">
@@ -1158,18 +1170,18 @@ function PlaylistView({ id, catalog, currentUri, canGoBack, onBack, onOpen, onPl
   }, [playlistMissing, onUnavailable]);
 
   if (playlist.state === "loading" || tracks.state === "loading") {
-    return <Stranded canGoBack={canGoBack} onBack={onBack}><p role="status">Loading the playlist…</p></Stranded>;
+    return <Stranded canGoBack={canGoBack} onBack={onBack} onOpen={onOpen}><p role="status">Loading the playlist…</p></Stranded>;
   }
-  if (playlist.state === "error") return <Stranded canGoBack={canGoBack} onBack={onBack}><p role="alert">{playlist.message}</p></Stranded>;
+  if (playlist.state === "error") return <Stranded canGoBack={canGoBack} onBack={onBack} onOpen={onOpen}><p role="alert">{playlist.message}</p></Stranded>;
   if (tracks.state === "error") {
     return (
-      <Stranded canGoBack={canGoBack} onBack={onBack}>
+      <Stranded canGoBack={canGoBack} onBack={onBack} onOpen={onOpen}>
         <PageError loaded={tracks} onOpenSettings={() => onOpen({ name: "settings" })} />
       </Stranded>
     );
   }
   const data = playlist.data;
-  if (!data) return <Stranded canGoBack={canGoBack} onBack={onBack}><p>That playlist is not available.</p></Stranded>;
+  if (!data) return <Stranded canGoBack={canGoBack} onBack={onBack} onOpen={onOpen}><p>That playlist is not available.</p></Stranded>;
   const shuffle = () => {
     const uris = tracks.data.items.map((track) => track.id);
     for (let i = uris.length - 1; i > 0; i -= 1) {
@@ -1181,7 +1193,7 @@ function PlaylistView({ id, catalog, currentUri, canGoBack, onBack, onOpen, onPl
 
   return (
     <section className="page detail">
-      <Header canGoBack={canGoBack} onBack={onBack} />
+      <Header canGoBack={canGoBack} onBack={onBack} onOpen={onOpen} />
       <div className="detail-grid">
         <aside>
           {/* A playlist without a cover has no sleeve at all, so a cover that fails leaves the same nothing. */}
@@ -1219,21 +1231,50 @@ function PlaylistView({ id, catalog, currentUri, canGoBack, onBack, onOpen, onPl
   );
 }
 
-function Stranded({ canGoBack, onBack, children }: { canGoBack: boolean; onBack: () => void; children: ReactNode }) {
+function Stranded({
+  canGoBack,
+  onBack,
+  onOpen,
+  children,
+}: {
+  canGoBack: boolean;
+  onBack: () => void;
+  onOpen: (route: Route) => void;
+  children: ReactNode;
+}) {
   return (
     <section className="page">
-      <Header canGoBack={canGoBack} onBack={onBack} />
+      <Header canGoBack={canGoBack} onBack={onBack} onOpen={onOpen} />
       {children}
     </section>
   );
 }
 
-function Header({ canGoBack, onBack, label }: { canGoBack: boolean; onBack: () => void; label?: string }) {
+function Header({
+  canGoBack,
+  onBack,
+  onOpen,
+  label,
+}: {
+  canGoBack: boolean;
+  onBack: () => void;
+  onOpen: (route: Route) => void;
+  label?: string;
+}) {
   return (
     <div className="detail-head">
-      <button className="key small" onClick={onBack} disabled={!canGoBack}>
-        Back
-      </button>
+      {canGoBack ? (
+        <button className="key small" onClick={onBack}>
+          Back
+        </button>
+      ) : (
+        // A page restored from the last run has no history behind it, and a disabled Back is a
+        // page with no way out. Library is where an album, an artist and a playlist are all
+        // reached from, so it is the way out of one that has nothing behind it.
+        <button className="key small" onClick={() => onOpen({ name: "library" })}>
+          Library
+        </button>
+      )}
       {label ? <span className="detail-head-label">{label}</span> : null}
     </div>
   );

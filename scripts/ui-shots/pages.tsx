@@ -198,13 +198,17 @@ function strandedCatalog(answer: "pending" | "failed" | "missing"): Catalog {
   } as unknown as Catalog;
 }
 
-function detail(answer: "pending" | "failed" | "missing", route: { name: "album" | "artist"; id: string }) {
+function detail(
+  answer: "pending" | "failed" | "missing",
+  route: { name: "album" | "artist"; id: string },
+  canGoBack = true,
+) {
   return (
     <Shell>
     <Browse
       route={route}
       catalog={strandedCatalog(answer)}
-      canGoBack
+      canGoBack={canGoBack}
       onBack={() => undefined}
       onOpen={() => undefined}
       onPlayTracks={() => undefined}
@@ -583,6 +587,8 @@ const screens: Record<string, () => React.ReactNode> = {
   app: () => <App />,
   "now-playing-plain": () => deck(undefined, true),
   "album-loading": () => detail("pending", { name: "album", id: "probe" }),
+  // Restored from the last run: a detail page with no history behind it.
+  "album-nohistory": () => detail("pending", { name: "album", id: "probe" }, false),
 
   "artist-missing": () => detail("missing", { name: "artist", id: "probe" }),
   // The album answers, its track list never does: the case where a page used to sit on

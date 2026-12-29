@@ -104,6 +104,13 @@ const playlistEntry = (playlist: Playlist): Entry => ({
   image: playlist.image,
 });
 
+/**
+ * The last search that was committed. A result opens as its own route, so this page unmounts
+ * and mounts again on the way back; without this the field came back empty and the results
+ * were gone. The term is re-run on return, so the answer is current rather than restored.
+ */
+let lastQuery = "";
+
 export function Search({
   catalog,
   currentUri,
@@ -118,10 +125,10 @@ export function Search({
   onPlayContext: (uri: string) => void;
   onOpen: (route: Route) => void;
 }) {
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(lastQuery);
   const [draftRevision, setDraftRevision] = useState(0);
   const [queryRevision, setQueryRevision] = useState(0);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(lastQuery);
   const [filter, setFilter] = useState<Filter>("all");
   const [sort, setSort] = useState<SortKey>("relevance");
   const [results, setResults] = useState<Results>(emptyResults);
@@ -153,7 +160,8 @@ export function Search({
   // answer can never replace a newer one.
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      setQuery(draft.trim());
+      lastQuery = draft.trim();
+      setQuery(lastQuery);
       setQueryRevision(draftRevision);
     }, 350);
 
