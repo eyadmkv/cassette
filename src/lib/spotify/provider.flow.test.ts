@@ -371,6 +371,50 @@ describe("a command pressed before the device exists", () => {
   });
 });
 
+describe("a player Spotify names no active device for", () => {
+  // The state a reconnect leaves: the SDK is ready and hands back a device id, and
+  // Spotify's own read of the player names nothing. The play used to go out anyway,
+  // take a 404 "no active device", and show the notice that tells the listener to
+  // press Play again - which is the press that had just failed.
+  it("claims the device before a pull reaches the player", async () => {
+    const { built, calls, plan } = await ready();
+    calls.length = 0;
+    plan("GET /me/player", { value: null });
+
+    await built.engine.playTracks(["spotify:track:1", "spotify:track:2"]);
+
+    expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([
+      "GET /me/player",
+      "PUT /me/player",
+      "PUT /me/player/play?device_id=dev-1",
+    ]);
+    expect(calls[1].body).toEqual({ device_ids: ["dev-1"], play: true });
+    expect(calls[2].body).toEqual({ uris: ["spotify:track:1", "spotify:track:2"] });
+  });
+
+  it("retries a context that comes back with no active device, and plays", async () => {
+    const { built, calls, plan } = await ready();
+    calls.length = 0;
+    plan(
+      "GET /me/player",
+      { value: null },
+      { value: { device: { id: "dev-1", name: "Cassette" }, is_playing: true } },
+    );
+    plan("PUT /me/player/play", { error: deviceError() }, { value: null });
+
+    await built.engine.playContext("spotify:album:2");
+
+    expect(calls.filter((call) => call.path.startsWith("/me/player/play")).map((call) => call.path)).toEqual([
+      "/me/player/play?device_id=dev-1",
+      "/me/player/play?device_id=dev-1",
+    ]);
+    expect(calls.filter((call) => call.method === "PUT" && call.path === "/me/player")).toHaveLength(2);
+    expect(calls.filter((call) => call.path.startsWith("/me/player/play"))[1].body).toEqual({
+      context_uri: "spotify:album:2",
+    });
+  });
+});
+
 describe("a skip while something is playing", () => {
   it("transfers with the playing intent instead of landing the device paused", async () => {
     const { built, calls, plan } = await ready();
