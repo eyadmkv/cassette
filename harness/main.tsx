@@ -27,6 +27,7 @@ const track: Track = {
   title: "A track",
   artist: "An artist",
   album: "An album",
+  durationMs: 180_000,
 };
 
 function Shell({ children }: { children: React.ReactNode }) {
