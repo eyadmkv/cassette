@@ -1,7 +1,7 @@
-0.14.0 is a beta, and it turns on the thing that has been sitting in the tree: your own music.
+0.14.1 is a beta, and it fixes the thing 0.14.0 could not do: play a file from your own folder.
 
-Settings now has a folder panel. Point it at a folder of your own files and they stand on the shelf beside the Spotify albums as tapes: Cassette reads the tags, takes the artwork out of the files, and keeps an index on this computer. Nothing is uploaded and nothing is renamed, and a file it cannot read is listed with the reason rather than dropped quietly.
+0.14.0 could scan your folder and put your files on the shelf as tapes, and then fail to play every one of them. The app was asking the window for a file in a way the build never switched on, and the window refused, so the player reported that the file could not be played. The message was wrong about the cause, which is the worst kind of wrong.
 
-Nothing about your Spotify library changes. The folder is a second place to look, not a replacement, and if you never open that panel you will not notice this release at all.
+A file from your folder now plays, and its cover art draws. The window is allowed to read the folder you chose and nothing else: the permission starts empty, it is granted when you pick the folder, and it is granted again when the app starts, so a restart does not take it away.
 
-This has been off until now for one reason: no file had ever been played from a folder on a real Windows machine. The feature was finished and hidden. It is on now because the build you are holding is the first one where the screenshots and the shipped app are the same configuration, which means the evidence finally describes what you have. If a file does not play, that is the thing to tell me about, with the file's extension.
+If you already pointed 0.14.0 at a folder, everything is still there. Press play.
