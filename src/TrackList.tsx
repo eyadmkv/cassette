@@ -31,12 +31,18 @@ export function TrackList({
     canModify: boolean;
     onToggle: (id: string, next: boolean) => void;
   };
-  /** Which row the hand or the keyboard is on, so a panel beside the list can follow it. */
+  /**
+   * Which row the hand or the keyboard is on, so a panel beside the list can follow it.
+   *
+   * Only arriving is reported here. Leaving belongs to the caller, because the panel this drives
+   * usually sits outside the list: a list that closed the panel the moment the pointer left it
+   * made the panel unreachable, which is how a heart inside it became unclickable.
+   */
   onHover?: (id: string | null) => void;
 }) {
   if (!tracks.length) return <p>{empty}</p>;
   return (
-    <ol className="tracklist" aria-label="Tracks" onMouseLeave={onHover ? () => onHover(null) : undefined}>
+    <ol className="tracklist" aria-label="Tracks">
       {tracks.map((track, index) => {
         const current = track.id === currentUri;
         return (

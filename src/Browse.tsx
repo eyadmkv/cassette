@@ -978,7 +978,16 @@ function LikedTracks({
         subtitle={hoveredTrack?.artist}
       />
       {failure ? <p role="alert">{failure}</p> : null}
-      <div className="liked-panes">
+      {/* The panel and the list are one region: the pointer may cross from a row into the panel,
+          and only leaving both closes it. No timer - a panel that lingers after you have left is
+          its own kind of broken. Leaving while the keyboard is inside keeps it open as well. */}
+      <div
+        className="liked-panes"
+        onMouseLeave={(event) => {
+          if (event.currentTarget.contains(document.activeElement)) return;
+          setHovered(null);
+        }}
+      >
         <LikedDetail
           track={hoveredTrack}
           covers={covers}
