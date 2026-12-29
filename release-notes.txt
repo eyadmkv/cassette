@@ -1,1 +1,11 @@
-The mini player in the tray now opens with the tape already on it: the popup asks the window that owns playback for its state as it opens, so it no longer comes up blank, and an empty one draws the same charcoal shell the shelf does instead of a grey hole. Back from an album, artist or playlist you opened out of the Artists crate returns to the tab you left, and a page with nothing behind it offers Library rather than a disabled Back. Every artist on an album is now a link to their page; a credit whose names cannot be matched to ids stays plain text.
+0.11.0 is a beta. Cassette plays your Spotify library through Spotify's own playback SDK and draws it as tapes.
+
+Your own music: a folder you choose, tags and artwork read properly, lyrics files beside a track, and everything playable offline - currently implemented but chosen to be off temporarily. It is built, and it is switched off while it is being finished, so Settings does not offer a folder yet.
+
+In the lyric sheet an Arabic line keeps its spaces, a line reads in the direction of its own words rather than its first character, and only the word being sung is at full strength. The heart that saves a track now sits on the record strip on the deck as well as on every row, and the panel beside a row no longer closes while you are reaching for it.
+
+The transport row is on the Windows taskbar thumbnail, and the popup that thumbnail opens now shows the tape instead of an empty shell. Scrollbars are drawn by the app, so no panel shows a raw Windows bar beside a themed one. Liked songs is a record on the left with its list on the right; the art window is square, so a cover shows whole; the crate remembers the record you left; the version pill opens the release page.
+
+Fixes: the tape counts the songs a collection really holds, the playlists rack scrolls, the mini player opens on the monitor the click came from, small labels are readable, the retry after a sign-in waits for the rate limit instead of failing on it, and Discord replies are read.
+
+The README and the roadmap were rewritten to say what the app is, that it is a beta, and what is next.

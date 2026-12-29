@@ -43,7 +43,10 @@ What a person gets in the download:
 - A heart that saves the playing track, on a list row and on the deck.
 - A square art window that shows the whole cover.
 - A crate that remembers the record you left.
-- Lyrics with a source picker and word-by-word timing, Arabic lines included.
+- Lyrics with a source picker and word-by-word timing: Arabic lines keep their spaces, and a line reads in the direction of its own words.
+- The hover panel beside a song row stays open while you reach for the heart, and the deck carries the same heart.
+- The taskbar popup shows the tape rather than an empty shell.
+- Scrollbars drawn by the app.
 - Fixes: real collection counts, the scrolling playlists rack, the mini player on the monitor the click came from, readable small labels, the retry after a sign-in waiting for the rate limit, Discord replies read.
 
 Built, and off by choice: **your own music**. In his words: "Your own music: a folder you choose, tags and artwork read properly, lyrics files beside a track, and everything playable offline - currently implemented but chosen to be off temporarily." The feature is implemented in the tree and read through `LOCAL_LIBRARY_ENABLED` in `src/lib/local/feature.ts`, where the flag is false. It is off because no track has been played from a local folder on a real Windows machine yet; turning it on is one line, once that has happened.
