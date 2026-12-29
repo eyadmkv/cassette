@@ -64,6 +64,11 @@ impl Store {
         self.base.join("manifest.json")
     }
 
+    /// The last scan's report, kept so Settings can say what it found after a restart.
+    fn report(&self) -> PathBuf {
+        self.base.join("report.json")
+    }
+
     fn artwork(&self) -> PathBuf {
         self.base.join("artwork")
     }
@@ -142,6 +147,18 @@ pub async fn local_scan(app: tauri::AppHandle) -> Result<ScanReport, String> {
         },
     )?;
     manifest::save(&store.manifest(), &report.seen)?;
+    // The report outlives the window it was produced in: the skipped list is the only place a
+    // person finds out which files did not import, and it has to survive a restart to be useful.
+    manifest::save(
+        &store.report(),
+        &StoredReport {
+            scanned_at: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|elapsed| elapsed.as_secs())
+                .unwrap_or(0),
+            report: report.clone(),
+        },
+    )?;
     Ok(report)
 }
 
@@ -218,6 +235,18 @@ pub struct LocalStatus {
     pub tracks: usize,
     /// How many albums those tracks make, which is the unit the shelf pages over.
     pub albums: usize,
+    /// When the stored report was written, in seconds since the Unix epoch.
+    pub scanned_at: Option<u64>,
+    /// What the last scan found, if one has run since the folder was chosen.
+    pub report: Option<ScanReport>,
+}
+
+/// A scan report with the moment it was written, so the screen can say how old it is.
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoredReport {
+    pub scanned_at: u64,
+    pub report: ScanReport,
 }
 
 /// The chosen folder and what the index holds, read without scanning.
@@ -244,10 +273,15 @@ pub fn local_status(app: tauri::AppHandle) -> Result<LocalStatus, String> {
         .map(|track| track.album_key.as_str())
         .collect::<std::collections::BTreeSet<_>>()
         .len();
+    let stored: Option<StoredReport> = manifest::load(&store.report());
+    let scanned_at = stored.as_ref().map(|held| held.scanned_at);
+    let report = stored.map(|held| held.report);
     Ok(LocalStatus {
         folder,
         present,
         tracks: index.tracks.len(),
         albums,
+        scanned_at,
+        report,
     })
 }

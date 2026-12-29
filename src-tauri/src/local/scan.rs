@@ -54,7 +54,7 @@ pub struct Index {
 }
 
 /// What one scan did.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ScanReport {
     pub folder: String,
