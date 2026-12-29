@@ -1,7 +1,7 @@
-0.14.1 is a beta, and it fixes the thing 0.14.0 could not do: play a file from your own folder.
+0.14.2 is a beta, and it fixes the tray popup, whose buttons did nothing.
 
-0.14.0 could scan your folder and put your files on the shelf as tapes, and then fail to play every one of them. The app was asking the window for a file in a way the build never switched on, and the window refused, so the player reported that the file could not be played. The message was wrong about the cause, which is the worst kind of wrong.
+Pressing play, pause or next in the popup answered "A newer press replaced this one" and the music did not change. The app was listening to that popup twice. The first listener started what you asked for; the second read the same press a moment later, decided the opposite, and cancelled the first. The message you saw was the app correctly reporting that race. The fault was that it made one, not that it noticed it.
 
-A file from your folder now plays, and its cover art draws. The window is allowed to read the folder you chose and nothing else: the permission starts empty, it is granted when you pick the folder, and it is granted again when the app starts, so a restart does not take it away.
+One press now arrives once. The thumbnail row on the taskbar had the same double listening and is fixed with it, and the popup's other two channels now open the same way: once, and held.
 
-If you already pointed 0.14.0 at a folder, everything is still there. Press play.
+Nothing else changes. If you use the tray icon, this is the build that makes it answer.
