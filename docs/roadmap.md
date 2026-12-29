@@ -25,7 +25,7 @@ On the branch today:
 - SVG cassette player with live track label, reel animation, and progress.
 - First-run setup for a user-supplied Spotify Client ID.
 - Authorization Code with PKCE, loopback callback, token refresh, and Windows DPAPI refresh-token storage.
-- Legacy Web Playback SDK player registered as Cassette's own Spotify Connect device; Spotify Soloist is the selected replacement, but is not integrated yet (ADR-010).
+- Web Playback SDK player registered as Cassette's own Spotify Connect device. Soloist was selected as a replacement and then withdrawn; it is dormant in the tree (ADR-010, withdrawn in cdcc8c1).
 - Playback controls for play, pause, previous, next, seek, volume, shuffle, repeat, and queue insertion.
 - Search for tracks, artists, albums, and playlists, with filters, local sorting, and pagination.
 - Explore and Library views, plus album, artist, and playlist detail pages.
@@ -42,7 +42,7 @@ These decide the architecture and whether a public release is possible at all. P
 
 ### 0.1 Choose the playback engine
 
-The decision is recorded in [ADR-010](TECHNICAL_DECISIONS.md#adr-010-spotify-soloist-is-the-playback-engine): Option B, Spotify Soloist, is selected. The existing code still runs the legacy Web Playback SDK. This item remains open until the Soloist integration spike is implemented and verified. Keep Option A as the comparison baseline in the decision record.
+The decision is recorded in [ADR-010](TECHNICAL_DECISIONS.md#adr-010-spotify-soloist-is-the-playback-engine-withdrawn): Option B, Spotify Soloist, was selected on 28 Dec 2026 and withdrawn the same day by cdcc8c1, which left Soloist dormant and kept the SDK path. The app ships Option A, and the engine question is closed unless someone reopens it. Option B's analysis stays in the record as the comparison baseline.
 
 **Option A: Keep the Web Playback SDK**
 

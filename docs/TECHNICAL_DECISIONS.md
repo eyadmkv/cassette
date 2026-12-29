@@ -54,7 +54,7 @@ On Windows, Rust encrypts the refresh token with the Data Protection API and wri
 
 Non-Windows builds write a plain file, because they exist for development and nothing else. That path is not a release target.
 
-## ADR-008: Commands go to Cassette's own device (superseded)
+## ADR-008: Commands go to Cassette's own device
 
 The original implementation used the Web Playback SDK to register Cassette as a Connect device, and every command carried that device ID.
 
@@ -62,7 +62,7 @@ When Spotify answered that no device was active, the app transferred playback to
 
 State came from SDK events. A local timer moved the progress between them, and a slower poll noticed when playback had moved elsewhere.
 
-**Status:** this describes the legacy Web Playback SDK implementation currently present in the codebase. ADR-010 selects Spotify Soloist as the replacement playback engine. The legacy path remains in the repository until the Soloist integration is implemented and verified.
+**Status:** current. ADR-010 selected Soloist as a replacement for this path, and cdcc8c1 (28 Dec 2026) reversed that decision and left Soloist dormant, so what this ADR describes is what ships. The Soloist analysis in ADR-010 is kept as the record of a decision that was made and then withdrawn.
 
 ## ADR-009: Search results are sorted here
 
@@ -70,9 +70,9 @@ Spotify's search has no sorting. Cassette sorts what it has already received and
 
 Pages are ten items per type, advanced by offset, because that is the limit Spotify left us in February 2026. Sorting a page does not fetch another one, which is why a sort can only ever reorder what is loaded.
 
-## ADR-010: Spotify Soloist is the playback engine
+## ADR-010: Spotify Soloist is the playback engine (withdrawn)
 
-**Status:** accepted architecture decision. The implementation spike and packaged Windows verification are still outstanding.
+**Status:** withdrawn. cdcc8c1 (28 Dec 2026, "Play through Spotify's own player, and leave Soloist dormant") put playback back on the Web Playback SDK and left Soloist dormant, and 5c49d4e removed the engine that only a hand-set flag could start. No build starts Soloist, and the installer neither offers it nor fetches it. The branch that would have removed the SDK, `feat/remove-sdk-engine`, is unmerged and older than the reversal. The analysis below is the record of the decision as it was made; it does not describe the app that ships.
 
 **Decision:** use Spotify Soloist as Cassette's playback engine on the current Windows x64 target. Soloist runs as a separate headless Spotify Connect device and sends audio to the computer's normal audio output. Cassette owns the Soloist process and consumes its local WebSocket API through the native Rust layer.
 
