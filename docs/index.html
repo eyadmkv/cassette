@@ -53,6 +53,13 @@ Error generating stack: `+A.message+`
    blur-[120px] is carried by those two nodes and nothing else. */
 [class*="blur-[120px]"]{display:none}
 
+/* ---- design audit: the eyebrow label above each section heading is gone ---- */
+/* Six paragraphs sat directly above an h2 ("The shelf", "Real screens", "What it
+   leaves out", "What's inside", "How it works", "The fine print, up front").
+   The heading stays; the label above it does not. Card labels inside cards
+   (Lyrics, Playback, Discord, and so on) sit above h3s and are untouched. */
+p:has(+ h2){display:none}
+
 </style>
   </head>
   <body>
