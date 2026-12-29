@@ -66,6 +66,22 @@ p:has(+ h2){display:none}
    a section is drawn before it is scrolled to. The hero keeps its entrance. */
 .reveal:not(#top *){opacity:1!important;transform:none!important;transition:none!important}
 
+/* ---- audit rules 4 and 9: one secondary grey on dark, at a readable contrast ---- */
+/* The dark surfaces carried nine near-greys for text (white at 35, 40, 45, 50, 55,
+   60, 65, 70, 75, 80 and 85 percent). The two smallest steps measured 3.1:1 and
+   3.6:1 at 11 and 12px, under the 4.5:1 floor. Secondary text is now one value,
+   65 percent, which measures 6.6:1 on the card surface and 7.3:1 on the page ink.
+   25 and 30 percent stay for genuinely disabled states: letters with no tapes on
+   them, sources that did not answer. */
+[class~="text-white/35"],[class~="text-white/40"],[class~="text-white/50"],
+[class~="text-white/55"],[class~="text-white/60"],[class~="text-white/65"],
+[class~="text-white/70"],[class~="text-white/75"],[class~="text-white/80"],
+[class~="text-white/85"]{color:rgb(255 255 255/.65)}
+/* The dimmed second line of a display heading keeps its own 45 percent step: it is
+   83px type at 4.3:1, which clears the 3:1 floor for large text, and the two-tone
+   heading is a deliberate device rather than body copy. */
+[class~="text-white/45"]:not(h2 *){color:rgb(255 255 255/.65)}
+
 </style>
   </head>
   <body>
