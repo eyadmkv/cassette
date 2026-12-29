@@ -946,6 +946,7 @@ pub fn run() {
             local::local_tracks,
             local::local_artwork,
             local::local_forget,
+            local::local_status,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Cassette");
