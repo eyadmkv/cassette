@@ -18,7 +18,8 @@ import { readShelfSettings, writeShelfSettings, type ShelfSettings } from "./lib
 import { markWindowHidden, watchWindowVisibility, windowIsHidden } from "./lib/window-visibility";
 import { attachMediaActions, syncMediaSession } from "./lib/media-session";
 import { reportPlaying } from "./lib/tray";
-import { broadcastMiniState, onMiniAction, readThemeTokens } from "./lib/mini-bridge";
+import { broadcastMiniState, onMiniAction, readThemeTokens, type MiniAction } from "./lib/mini-bridge";
+import { onTaskbarAction, publishTaskbarRow, sameTaskbarRow, taskbarRow, type TaskbarRow } from "./lib/taskbar";
 import {
   createDiscordPresence,
   readDiscordSettings,
@@ -380,40 +381,63 @@ export default function App() {
     };
   }, [sendMiniState]);
 
+  // One answer to a press, whichever shell it came from: the tray window and the taskbar's
+  // thumbnail row both speak this vocabulary, so they cannot drift apart from the window.
+  const applyShellAction = useCallback((action: MiniAction) => {
+    switch (action.kind) {
+      case "sync":
+        // A popup that has just opened has no state: events are not replayed, and a session
+        // playing steadily may not change again for minutes. Answer it now.
+        sendMiniState();
+        break;
+      case "toggle":
+        toggle();
+        break;
+      case "next":
+        void run(engine?.next());
+        break;
+      case "previous":
+        void run(engine?.previous());
+        break;
+      case "seek":
+        void run(engine?.seek(action.positionMs));
+        break;
+      case "shuffle":
+        void run(engine?.setShuffle(action.value));
+        break;
+      case "repeat":
+        void run(engine?.setRepeat(action.value));
+        break;
+    }
+  }, [sendMiniState, toggle, run, engine]);
+
   // Presses from the tray window are answered here, because the engine is here.
   useEffect(() => {
     let stop: (() => void) | undefined;
-    void onMiniAction((action) => {
-      switch (action.kind) {
-        case "sync":
-          // A popup that has just opened has no state: events are not replayed, and a session
-          // playing steadily may not change again for minutes. Answer it now.
-          sendMiniState();
-          break;
-        case "toggle":
-          toggle();
-          break;
-        case "next":
-          void run(engine?.next());
-          break;
-        case "previous":
-          void run(engine?.previous());
-          break;
-        case "seek":
-          void run(engine?.seek(action.positionMs));
-          break;
-        case "shuffle":
-          void run(engine?.setShuffle(action.value));
-          break;
-        case "repeat":
-          void run(engine?.setRepeat(action.value));
-          break;
-      }
-    })
+    void onMiniAction(applyShellAction)
       .then((unlisten) => { stop = unlisten; })
       .catch(() => undefined);
     return () => stop?.();
-  }, [toggle, run, engine, sendMiniState]);
+  }, [applyShellAction]);
+
+  // Presses from the taskbar thumbnail row arrive the same way, and get the same answer.
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    void onTaskbarAction(applyShellAction)
+      .then((unlisten) => { stop = unlisten; })
+      .catch(() => undefined);
+    return () => stop?.();
+  }, [applyShellAction]);
+
+  // The row is told what to draw when its shape changes, never once a second with the clock.
+  const taskbar = useMemo(() => taskbarRow(snapshot), [snapshot]);
+  const lastTaskbar = useRef<TaskbarRow | null>(null);
+  useEffect(() => {
+    if (!isTauri()) return;
+    if (lastTaskbar.current && sameTaskbarRow(lastTaskbar.current, taskbar)) return;
+    lastTaskbar.current = taskbar;
+    void publishTaskbarRow(taskbar);
+  }, [taskbar]);
 
   const needsSetup = auth.phase === "unconfigured";
 
