@@ -311,7 +311,7 @@ header { position: relative; padding: 26px 32px 0; }
   border-radius: 4px;
   background: var(--color-surface-inset);
   box-shadow: inset 0 2px 4px #00000033, 0 1px 0 #ffffffcc;
-  color: var(--color-text-secondary);
+  color: var(--color-ink);
 }
 .readout p { margin: 0; }
 .readout-seam { width: 1px; height: 14px; background: var(--color-border); }

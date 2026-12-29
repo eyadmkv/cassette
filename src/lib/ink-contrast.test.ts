@@ -176,6 +176,18 @@ describe("the ink a face is written in", () => {
     }
   });
 
+  it("writes the header readout in ink that clears the floor on its own recess", () => {
+    // The readout is small text on --color-surface-inset. Secondary ink is 3.60:1 there in a lit
+    // room: wrong in both rooms at once, because both tokens move together.
+    for (const room of rooms) {
+      const measured = pairFor(".readout", "--color-ink", "--color-surface-inset", room.vars);
+      expect(
+        measured.ratio,
+        `${room.name}: the readout ${measured.ink} on ${measured.face} is ${measured.ratio.toFixed(2)}:1`,
+      ).toBeGreaterThanOrEqual(WORDS);
+    }
+  });
+
   it("can go red: the room's own ink on the pressed face is the bug", () => {
     for (const room of rooms.filter((candidate) => candidate.name === "light")) {
       const roomInk = resolve("var(--color-ink)", room.vars)!;
