@@ -23,7 +23,9 @@
 /* Saved is the album's own accent, not a fixed red: the heart belongs to the record. */
 .like-button.is-saved,
 .like-button.is-saved-readonly {
-  color: var(--color-accent);
+  /* The record's accent where the deck has published one, and the text accent where it has not:
+     the heart on the ledge sits outside the palette the song rows do. */
+  color: var(--color-accent, var(--color-accent-text));
   border-color: color-mix(in srgb, var(--color-accent) 45%, transparent);
 }
 .like-button.is-saved .like-heart,

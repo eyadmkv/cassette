@@ -166,6 +166,7 @@ function deck(extra?: React.ReactNode, plain = false) {
         setDraft={() => undefined}
         run={() => Promise.resolve()}
         toggle={() => undefined}
+        like={{ saved: true, canModify: true, onToggle: () => undefined }}
       />
       {extra}
     </Shell>
