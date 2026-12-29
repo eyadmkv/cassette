@@ -35,9 +35,6 @@ const HEADER_LEN: usize = 8;
 /// anything past this is not Discord, and the reader stops rather than allocate for it.
 const MAX_REPLY_LEN: u32 = 64 * 1024;
 
-trait ReadWrite: Read + Write {}
-impl<T: Read + Write> ReadWrite for T {}
-
 /// One open socket to Discord, split in two: the half the worker writes to, and the
 /// half a reader thread drains so the pipe never fills.
 struct Stream {

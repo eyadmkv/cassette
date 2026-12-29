@@ -146,7 +146,8 @@ fn soloist_manual_key_info(app: tauri::AppHandle) -> Result<serde_json::Value, S
 }
 
 /// Use the key that is already in Soloist's data folder instead of
-/// provisioning again, then restart the engine so it takes effect now.
+/// provisioning again, and stop the engine so nothing keeps running on the key
+/// it had before.
 #[tauri::command]
 fn soloist_use_existing_key(
     app: tauri::AppHandle,
@@ -803,7 +804,6 @@ pub fn run_key_change_probe() -> i32 {
     }
 }
 
-/// Record a declined download, for the dormant Soloist path. The app then leaves the
 /// Take the one lock that says this is the only copy of Cassette running.
 ///
 /// Two copies share `engine.pid`, the engine's data folder and its socket
@@ -901,6 +901,7 @@ pub fn run_single_instance_probe() -> i32 {
     }
 }
 
+/// Record a declined download, for the dormant Soloist path. The app then leaves the
 /// engine on the SDK and offers the download in Settings instead.
 pub fn decline_soloist_headless() -> i32 {
     match app_data_directory() {
@@ -1118,6 +1119,58 @@ mod tests {
             query_of("GET /callback?error=access_denied&state=xyz HTTP/1.1").as_deref(),
             Some("error=access_denied&state=xyz")
         );
+    }
+
+    /// A folder in the system temp directory that no other test uses.
+    fn temp_dir(name: &str) -> std::path::PathBuf {
+        let path =
+            std::env::temp_dir().join(format!("cassette-lib-test-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&path);
+        path
+    }
+
+    #[test]
+    fn the_instance_lock_is_taken_once_and_released_when_dropped() {
+        let directory = temp_dir("lock");
+        let first = claim_single_instance(&directory);
+        assert!(first.is_some(), "the first copy takes the lock");
+        // The second copy waits out the retry window before deciding, which is the point:
+        // a copy that is closing needs a moment to let go.
+        assert!(
+            claim_single_instance(&directory).is_none(),
+            "a second copy must not take a held lock"
+        );
+        drop(first);
+        assert!(
+            claim_single_instance(&directory).is_some(),
+            "the lock is free once the holder drops it"
+        );
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn no_lock_is_taken_when_the_folder_cannot_be_made() {
+        let file = std::env::temp_dir().join(format!(
+            "cassette-lib-test-{}-not-a-folder",
+            std::process::id()
+        ));
+        std::fs::write(&file, b"not a folder").unwrap();
+        // A path whose parent is a file cannot be created, so there is nothing to lock.
+        assert!(claim_single_instance(&file.join("app-data")).is_none());
+        let _ = std::fs::remove_file(&file);
+    }
+
+    #[test]
+    fn a_chosen_executable_has_to_be_a_file() {
+        let missing = std::path::PathBuf::from("cassette-no-such-file/soloist.exe");
+        let error = verify_executable_choice(&missing).unwrap_err();
+        assert!(error.contains("There is no file at"), "error was {error}");
+
+        let directory = temp_dir("exe-directory");
+        std::fs::create_dir_all(&directory).unwrap();
+        let error = verify_executable_choice(&directory).unwrap_err();
+        assert!(error.contains("is not a file"), "error was {error}");
+        let _ = std::fs::remove_dir_all(&directory);
     }
 
     #[test]
