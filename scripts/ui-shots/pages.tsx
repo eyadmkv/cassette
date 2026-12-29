@@ -593,6 +593,35 @@ const screens: Record<string, () => React.ReactNode> = {
   "artist-missing": () => detail("missing", { name: "artist", id: "probe" }),
   // The album answers, its track list never does: the case where a page used to sit on
   // "Loading the album…" for ever with no way out.
+  // A loaded album, so the artist credit can be looked at: two artists, two links.
+  "album-detail": () => (
+    <Shell>
+      <Browse
+        route={{ name: "album", id: "probe" }}
+        catalog={{
+          album: () => Promise.resolve({
+            id: "probe",
+            uri: "spotify:album:probe",
+            name: "Untilted",
+            artists: "Autechre, Boards of Canada",
+            artistIds: ["artist-autechre", "artist-boc"],
+            totalTracks: 8,
+            image: coverFor(1),
+          }),
+          albumTracks: () => Promise.resolve({ items: [], next: null }),
+          artist: () => Promise.resolve(null),
+          artistAlbums: () => Promise.resolve({ items: [], next: null }),
+        } as unknown as Catalog}
+        canGoBack
+        onBack={() => undefined}
+        onOpen={() => undefined}
+        onPlayTracks={() => undefined}
+        onPlayContext={() => undefined}
+        onQueue={() => undefined}
+        shelfSettings={DEFAULT_SHELF_SETTINGS}
+      />
+    </Shell>
+  ),
   "album-slow": () => (
     <Shell>
       <Browse

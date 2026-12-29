@@ -308,6 +308,20 @@ function PageControls<T extends { id: string }, C extends Cursor>({
   );
 }
 
+/**
+ * The album's artists as something you can walk to. Spotify sends the names joined into one
+ * string and the ids as a separate list; they are only paired when the counts agree, because a
+ * name with a comma in it (Earth, Wind & Fire) would otherwise be split into two links that go
+ * to the wrong artist. Nothing pairs, nothing links: the name is then printed as plain text.
+ */
+export function artistCredits(album: { artists: string; artistIds?: string[] }): { id: string; name: string }[] | null {
+  const ids = album.artistIds ?? [];
+  if (!ids.length) return null;
+  const names = album.artists.split(", ").filter(Boolean);
+  if (names.length !== ids.length) return null;
+  return ids.map((id, index) => ({ id, name: names[index] }));
+}
+
 /** An empty first page is only an empty collection when nothing follows it. */
 
 const isEmpty = (data: { items: unknown[]; next: Cursor | null }) => !data.items.length && data.next === null;
@@ -825,6 +839,31 @@ type DetailProps = {
   onQueue: (uri: string) => void;
 };
 
+/** The artist line on an album: each artist opens their page, or the plain name if it cannot. */
+function ArtistCredit({
+  artists,
+  credits,
+  onOpen,
+}: {
+  artists: string;
+  credits: { id: string; name: string }[] | null;
+  onOpen: (route: Route) => void;
+}) {
+  if (!credits) return <>{artists}</>;
+  return (
+    <>
+      {credits.map((credit, index) => (
+        <span key={credit.id}>
+          {index > 0 ? ", " : ""}
+          <button type="button" className="text" onClick={() => onOpen({ name: "artist", id: credit.id })}>
+            {credit.name}
+          </button>
+        </span>
+      ))}
+    </>
+  );
+}
+
 function AlbumView({
   id,
   catalog,
@@ -972,7 +1011,9 @@ function AlbumView({
 
           <div className="record-notes">
             <h2 dir="auto">{data.name}</h2>
-            <p className="record-artist" dir="auto">{data.artists}</p>
+            <p className="record-artist" dir="auto">
+              <ArtistCredit artists={data.artists} credits={artistCredits(data)} onOpen={onOpen} />
+            </p>
             <p className="record-print">
               {[data.albumType, formatRelease(data.releaseDate, data.releasePrecision), data.totalTracks ? plural(data.totalTracks, "track") : undefined]
                 .filter(Boolean)

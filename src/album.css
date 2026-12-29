@@ -20,6 +20,10 @@
 .record-notes { margin-top: 14px; max-width: min(440px, 42vh); }
 .record-notes h2 { margin: 0; font-size: 26px; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
 .record-artist { margin-top: 4px; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+/* A credit is a link inside a sentence, not a key: the text button's own padding would print
+   "Autechre , Boards of Canada" with a gap before every comma. */
+.record-artist .text { padding: 0; font-size: inherit; font-weight: inherit; }
+.record-artist .text:hover { text-decoration-thickness: 2px; }
 .record-print {
   margin-top: 10px;
   padding-top: 8px;
