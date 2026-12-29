@@ -50,6 +50,24 @@ type Props = {
 /** What the sheet is showing, and the difference between nothing found and nothing asked. */
 type Status = "idle" | "loading" | "found" | "none" | "failed";
 
+/**
+ * Where the line being sung sits on the paper, as a fraction of the scroller's height.
+ *
+ * Above the middle on purpose. Measured at 1440x790 the scroller is 487px, and this puts the sung
+ * line's centre 178px below its top edge and 256px above its bottom: the line before it stays
+ * whole above it instead of being sliced at the top edge, which is what centring produced.
+ */
+const SUNG_LINE_ANCHOR = 0.42;
+
+/**
+ * How far under the heading the sheet starts, in pixels, before anything is sung.
+ *
+ * The first line has nothing above it, so putting it on the anchor left a viewport's worth of
+ * blank paper under the heading and read as a block pinned low. It goes just under the heading
+ * instead, which is where the resting position and the start of a track both belong.
+ */
+const FIRST_LINE_GAP = 8;
+
 export function LyricsPanel({ track, anchor, playing, onSeek, open, onSungLine, onTiming }: Props) {
   const [result, setResult] = useState<LyricsResult | null>(null);
   const [status, setStatus] = useState<Status>("idle");
@@ -149,7 +167,14 @@ export function LyricsPanel({ track, anchor, playing, onSeek, open, onSungLine, 
     return positionAt(current, Date.now(), durationMs);
   }, [durationMs]);
 
-  /** Word fill is a CSS animation per word: the browser runs it, this only starts it. */
+  /**
+   * The three weights inside the line being sung, applied to the words whose state changed.
+   *
+   * Called every frame while a song plays, not only when the line changes: the words of one line
+   * have to take their turn as the clock reaches them, and a word that is set once at the start of
+   * its line stays where it was put. That is what parked the emphasis on the first word of every
+   * line. The class writes are guarded so a frame that changes nothing touches nothing.
+   */
   const startWords = useCallback((index: number, positionMs: number) => {
     const line = result?.lines[index];
     const element = lineElements.current.get(index);
@@ -158,24 +183,33 @@ export function LyricsPanel({ track, anchor, playing, onSeek, open, onSungLine, 
     words.forEach((word, wordIndex) => {
       const timing = line.words[wordIndex];
       if (!timing) return;
-      if (wordProgress(timing, positionMs) >= 1) {
-        word.classList.remove("is-current");
-        word.classList.add("is-sung");
-        word.style.removeProperty("--word-duration");
-        word.style.removeProperty("--word-delay");
+      const sung = wordProgress(timing, positionMs) >= 1;
+      const current = !sung && timing.startMs <= positionMs;
+      if (sung) {
+        if (!word.classList.contains("is-sung")) {
+          word.classList.remove("is-current");
+          word.classList.add("is-sung");
+          word.style.removeProperty("--word-duration");
+          word.style.removeProperty("--word-delay");
+        }
         return;
       }
-      if (timing.startMs > positionMs) {
+      if (!current) {
         // Not this word's turn yet: it waits with the words still to come rather than wearing the
         // emphasis early, which is what made a line read as one colour.
-        word.classList.remove("is-current", "is-sung");
-        word.style.removeProperty("--word-duration");
-        word.style.removeProperty("--word-delay");
+        if (word.classList.contains("is-current") || word.classList.contains("is-sung")) {
+          word.classList.remove("is-current", "is-sung");
+          word.style.removeProperty("--word-duration");
+          word.style.removeProperty("--word-delay");
+        }
         return;
       }
-      word.classList.add("is-current");
-      word.style.setProperty("--word-duration", `${Math.max(1, timing.endMs - timing.startMs)}ms`);
-      word.style.setProperty("--word-delay", `${timing.startMs - positionMs}ms`);
+      if (!word.classList.contains("is-current")) {
+        word.classList.remove("is-sung");
+        word.classList.add("is-current");
+        word.style.setProperty("--word-duration", `${Math.max(1, timing.endMs - timing.startMs)}ms`);
+        word.style.setProperty("--word-delay", `${timing.startMs - positionMs}ms`);
+      }
     });
   }, [result]);
 
@@ -184,7 +218,11 @@ export function LyricsPanel({ track, anchor, playing, onSeek, open, onSungLine, 
     const line = lineElements.current.get(index);
     if (!container || !line) return;
     const top = container.scrollTop + line.getBoundingClientRect().top - container.getBoundingClientRect().top;
-    const target = Math.max(0, top + line.offsetHeight / 2 - container.clientHeight / 2);
+    const wanted = index === 0
+      ? top - FIRST_LINE_GAP
+      : top + line.offsetHeight / 2 - container.clientHeight * SUNG_LINE_ANCHOR;
+    const furthest = Math.max(0, container.scrollHeight - container.clientHeight);
+    const target = Math.min(furthest, Math.max(0, wanted));
     programmaticUntil.current = Date.now() + SCROLL_SETTLE_MS;
     const still = instant || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     container.scrollTo({ top: target, behavior: still ? "auto" : "smooth" });
@@ -198,8 +236,11 @@ export function LyricsPanel({ track, anchor, playing, onSeek, open, onSungLine, 
       activeRef.current = index;
       setActiveIndex(index);
     }
-    const target = followIndex(starts, positionMs);
-    if (followingRef.current && target >= 0 && target !== scrolledTo.current) {
+    // The resting position is the first line. Before a song's first line there is no active line,
+    // and leaving the sheet wherever the last track left it is what pinned a short sheet to the
+    // bottom of the panel.
+    const target = Math.max(0, followIndex(starts, positionMs));
+    if (followingRef.current && target !== scrolledTo.current) {
       scrolledTo.current = target;
       scrollToLine(target, instant);
     }
@@ -210,7 +251,9 @@ export function LyricsPanel({ track, anchor, playing, onSeek, open, onSungLine, 
   useEffect(() => {
     if (!timed || !result) return;
     if (!playing) {
-      sync(livePosition(), true);
+      const still = livePosition();
+      startWords(activeLineIndex(starts, still), still);
+      sync(still, true);
       return;
     }
     let frame = 0;
@@ -224,10 +267,9 @@ export function LyricsPanel({ track, anchor, playing, onSeek, open, onSungLine, 
       const positionMs = livePosition();
       const seeked = isSeek(lastPosition.current, positionMs);
       lastPosition.current = positionMs;
-      if (seeked) {
-        scrolledTo.current = -1;
-        startWords(activeLineIndex(starts, positionMs), positionMs);
-      }
+      if (seeked) scrolledTo.current = -1;
+      // Every frame, not once per line: a word's turn comes between line changes.
+      startWords(activeLineIndex(starts, positionMs), positionMs);
       sync(positionMs, seeked);
       frame = requestAnimationFrame(step);
     };
@@ -280,6 +322,19 @@ export function LyricsPanel({ track, anchor, playing, onSeek, open, onSungLine, 
     });
     return () => cancelAnimationFrame(frame);
   }, [open, result]);
+
+  // New words, new sheet: the resting position is the first line, put there before anything
+  // scrolls on its own. Without this the sheet keeps the scroll offset of the previous track,
+  // and a short sheet lands at the bottom of the panel with its last line cut off.
+  useEffect(() => {
+    scrolledTo.current = -1;
+    activeRef.current = -1;
+    const container = viewport.current;
+    if (container) container.scrollTop = 0;
+    if (!result?.lines.length) return;
+    const frame = requestAnimationFrame(() => scrollToLine(0, true));
+    return () => cancelAnimationFrame(frame);
+  }, [result, scrollToLine]);
 
   const resumeFollowing = useCallback(() => {
     if (resumeTimer.current !== null) {
