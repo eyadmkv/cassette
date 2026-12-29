@@ -6,6 +6,17 @@ import { describe, expect, it } from "vitest";
  * auto it is drawn at its own pixel size, not into the space its insets leave. A 300px cover in a
  * 90px spine was painted at 300px and clipped to its top-left corner, which on a bright cover
  * reads as a blank white square in the Now Playing header. The box has to be sized.
+ *
+ * The box is square and the print fills it. That is the same rule as the album page, the artist
+ * page, the detail grid, the crate and the deck's own label: a sleeve in a square box is drawn
+ * `cover`. A cassette's artwork is cut to the window rather than the window sized to the artwork,
+ * so a cover that is not square has to fill the print area instead of sitting inside it with paper
+ * above and below.
+ *
+ * On the app as it stands this is unobservable: every box is square and every Spotify cover is
+ * square, so `cover` and `contain` draw the same picture. The input that tells them apart is a
+ * local file's embedded art, which can be any shape - and that is the only reason this rule is
+ * worth pinning.
  */
 const css = readFileSync(new URL("../shelf.css", import.meta.url), "utf8");
 
@@ -35,11 +46,11 @@ describe("the cover on a tape", () => {
     expect(art.height).toBe("auto");
   });
 
-  it("fills that box with the picture instead of stretching it", () => {
-    // The box is square and the cover is drawn whole inside it. The pre-square rule filled a
-    // taller box with `cover`, which cropped; a square window shows the whole cover, so `contain`
-    // is what makes both true at once: a sized box, and nothing cut off.
-    expect(art["object-fit"]).toBe("contain");
+  it("fills that box with the picture instead of letterboxing it", () => {
+    // Print on a label fills the label. A square box with `cover` is the same rule every other
+    // sleeve in the app follows, and on square art it draws exactly what `contain` drew - which
+    // is why the two rules could sit side by side for so long without anyone seeing a difference.
+    expect(art["object-fit"]).toBe("cover");
     expect(art["aspect-ratio"]).toBe("1");
   });
 
