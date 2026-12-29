@@ -93,21 +93,88 @@
 .lyrics-source {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
   margin: 0 0 8px;
   font-size: 12px;
 }
-.lyrics-source label { display: flex; align-items: center; gap: 6px; }
-.lyrics-source select {
-  font: inherit;
-  padding: 2px 4px;
+.lyrics-source-label { color: var(--lyric-credit); font-weight: 600; }
+
+/* A picker drawn in the app's own language: the trigger is a tab, the list is a sheet of paper,
+   and the chosen row is the ink the tab row uses for the thing you are on. */
+.source-picker { position: relative; }
+.source-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
   border: 1px solid var(--color-border);
-  border-radius: 3px;
+  border-radius: 4px;
   background: var(--color-surface);
   color: var(--color-ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
 }
-.lyrics-compare { font-size: 12px; }
+.source-trigger::after {
+  content: "";
+  width: 0;
+  height: 0;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 5px solid currentColor;
+}
+.source-trigger:hover { border-color: var(--color-ink); }
+/* Open and chosen states are a tint of the panel's own ink rather than an inverted button: the
+   sheet's palette has no second paper to put white text on. */
+.source-trigger[aria-expanded="true"] {
+  border-color: var(--color-ink);
+  background: color-mix(in srgb, var(--color-ink) 12%, transparent);
+}
+.source-list {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 190px;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  box-shadow: 0 10px 22px #00000033;
+}
+.source-list li {
+  padding: 5px 8px;
+  border-radius: 3px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.source-list li.is-active { background: color-mix(in srgb, var(--color-ink) 12%, transparent); }
+.source-list li[aria-selected="true"] { font-weight: 700; }
+.source-list li[aria-selected="true"]::before { content: "· "; }
+
+.lyrics-compare {
+  padding: 5px 10px;
+  border: 1px solid color-mix(in srgb, var(--color-ink) 25%, transparent);
+  border-radius: 999px;
+  background: none;
+  color: var(--color-ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+.lyrics-compare:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-ink) 12%, transparent);
+  border-color: var(--color-ink);
+}
+.lyrics-compare:disabled { opacity: .55; cursor: default; }
 
 .lyrics-verdict {
   margin: 0 0 10px;
@@ -118,5 +185,6 @@
   line-height: 18px;
 }
 .lyrics-verdict p { margin: 0 0 4px; }
-.lyrics-verdict ul { margin: 0; padding-left: 16px; }
+.lyrics-verdict ul { margin: 0 0 4px; padding-left: 16px; }
 .lyrics-verdict li { margin: 2px 0; }
+.lyrics-verdict .fine { color: var(--lyric-credit); }

@@ -14,6 +14,8 @@ import {
   type LyricsRecommendation,
   type LyricsSourceChoice,
 } from "./lib/lyrics/sources";
+import { LyricsSourcePicker } from "./LyricsSourcePicker";
+import { LyricsVerdict } from "./LyricsVerdict";
 import { watchWindowVisibility, windowIsHidden } from "./lib/window-visibility";
 import {
   activeLineIndex,
@@ -356,25 +358,18 @@ export function LyricsPanel({ track, anchor, playing, onSeek, open, onSungLine, 
           The choice is kept between songs; the judgement is made again for every track, because
           a source that has the best sheet for one record may not have it for the next. */}
       <div className="lyrics-source">
-        <label>
-          <span>Source</span>
-          <select
-            value={choice}
-            onChange={(event) => {
-              const next = event.target.value as LyricsSourceChoice;
-              setChoice(next);
-              writeLyricsSourceChoice(next);
-              setRecommendation(null);
-            }}
-          >
-            <option value="auto">Automatic</option>
-            {LYRICS_PROVIDER_ORDER.map((provider) => (
-              <option key={provider} value={provider}>{provider}</option>
-            ))}
-          </select>
-        </label>
+        <span className="lyrics-source-label">Source</span>
+        <LyricsSourcePicker
+          choice={choice}
+          providers={LYRICS_PROVIDER_ORDER}
+          onChange={(next) => {
+            setChoice(next);
+            writeLyricsSourceChoice(next);
+            setRecommendation(null);
+          }}
+        />
         <button
-          className="text lyrics-compare"
+          className="lyrics-compare"
           disabled={!requestTrack || comparing}
           onClick={() => {
             if (!requestTrack) return;
@@ -389,25 +384,7 @@ export function LyricsPanel({ track, anchor, playing, onSeek, open, onSungLine, 
         </button>
       </div>
 
-      {recommendation ? (
-        <div className="lyrics-verdict">
-          <p role="status">{recommendation.summary}</p>
-          {recommendation.ranked.length > 1 ? (
-            <ul>
-              {recommendation.ranked.map((entry) => (
-                <li key={entry.provider}>
-                  <strong>{entry.source}</strong> {entry.reason}
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          {recommendation.best && recommendation.best.provider !== choice && choice !== "auto" ? (
-            <p className="fine">
-              You have {choice} chosen. It answered with a sheet that scores {recommendation.best.score > 0 ? "lower" : "the same or lower"} than {recommendation.best.source} for this track.
-            </p>
-          ) : null}
-        </div>
-      ) : null}
+      {recommendation ? <LyricsVerdict recommendation={recommendation} choice={choice} /> : null}
 
       {choice !== "auto" && result && result.provider && result.provider !== choice ? (
         <p className="lyrics-status">

@@ -84,15 +84,16 @@ describe("judging a lyrics source", () => {
 });
 
 describe("recommending one", () => {
-  it("names the source and the reason in a sentence", () => {
+  it("names the winner in one sentence and keeps the reasons in the list under it", () => {
     const verdict = recommendSource(TRACK, [
       candidate("Unison", { format: "plain" }, lines(30).map((line) => ({ ...line, startMs: 0, endMs: 0, words: [] }))),
       candidate("LRCLIB"),
     ]);
 
     expect(verdict.best?.provider).toBe("LRCLIB");
-    expect(verdict.summary).toContain("LRCLIB");
-    expect(verdict.summary).toContain("timed");
+    expect(verdict.summary).toBe("LRCLIB has the better sheet for this track.");
+    // The reason is not repeated in the sentence: it is the row's job.
+    expect(verdict.ranked.find((entry) => entry.provider === "LRCLIB")?.reason).toContain("timed");
   });
 
   it("says when two sources are equally good rather than inventing a winner", () => {

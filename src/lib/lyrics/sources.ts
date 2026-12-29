@@ -77,8 +77,8 @@ export type LyricsJudgement = {
   reason: string;
 };
 
-const CLOSE_ENOUGH_MS = 3_000;
-const DIFFERENT_VERSION_MS = 10_000;
+export const CLOSE_ENOUGH_MS = 3_000;
+export const DIFFERENT_VERSION_MS = 10_000;
 
 function formatDelta(deltaMs: number): string {
   const seconds = Math.round(Math.abs(deltaMs) / 1000);
@@ -178,13 +178,15 @@ export function recommendSource(track: Track, candidates: LyricsCandidate[]): Ly
   }
   const runnerUp = ranked[1];
   if (!runnerUp || runnerUp.score < best.score) {
-    return { ranked, best, summary: `${best.source}: ${best.reason}.` };
+    // The headline is the answer, and the reasons live in the list under it. Saying the reason
+    // twice, once in the sentence and once in the row, reads as a stutter.
+    return { ranked, best, summary: `${best.source} has the better sheet for this track.` };
   }
   // A tie is worth saying out loud: two sources that are equally good for this track means the
   // choice is about which name they would rather see, not about which sheet is better.
   return {
     ranked,
     best,
-    summary: `${best.source} and ${runnerUp.source} are equally good here: ${best.reason}.`,
+    summary: `${best.source} and ${runnerUp.source} are equally good here.`,
   };
 }

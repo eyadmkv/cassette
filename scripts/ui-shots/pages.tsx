@@ -7,6 +7,9 @@ import "../../src/lyrics.css";
 import App, { type Route } from "../../src/App";
 import { NowPlaying } from "../../src/NowPlaying";
 import { MiniPlayer } from "../../src/MiniPlayer";
+import { LyricsVerdict } from "../../src/LyricsVerdict";
+import { recommendSource, type LyricsCandidate } from "../../src/lib/lyrics/sources";
+import { LyricsSourcePicker } from "../../src/LyricsSourcePicker";
 import { Shelf, type ShelfItem } from "../../src/Shelf";
 import { emptySnapshot, type Track } from "../../src/lib/playback";
 import { setLyricsMode } from "./stub-native";
@@ -741,6 +744,96 @@ screens["mini-tray-empty"] = () => (
       duration={0}
       repeat="off"
     />
+  </div>
+);
+
+// The verdict, in the two shapes it takes: one source winning, and two that cannot be told
+// apart. The tie is the one worth looking at, because "equally good" is the answer most likely
+// to read as the app shrugging.
+function verdictCandidate(
+  provider: LyricsCandidate["provider"],
+  durationSeconds: number,
+  sheetLines: number,
+  timed = true,
+): LyricsCandidate {
+  const sheet = Array.from({ length: sheetLines }, (_, index) => ({
+    text: `line ${index + 1}`,
+    startMs: timed ? index * 4000 : 0,
+    endMs: timed ? index * 4000 + 4000 : 0,
+    words: [],
+  }));
+  return {
+    provider,
+    result: {
+      source: provider,
+      sourceHref: "https://example.com",
+      format: timed ? "lrc" : "plain",
+      lyrics: "",
+      durationSeconds,
+      provider,
+      lines: sheet,
+    },
+    lines: sheet,
+  };
+}
+
+const verdictTrack = { ...track, durationMs: 264_000, isrc: "USUM70912345" };
+
+const verdictPanel = (body: React.ReactNode) => (
+  <section className="lyrics-panel is-open" aria-label="Lyrics">
+    <div className="lyrics-heading"><h2>Lyrics</h2></div>
+    <div className="lyrics-source">
+      <span className="lyrics-source-label">Source</span>
+      <LyricsSourcePicker choice="auto" providers={["LRCLIB", "lrc.red", "Unison"]} onChange={() => undefined} />
+      <button className="lyrics-compare">Which source is better?</button>
+    </div>
+    {body}
+    <p className="lyrics-line is-active">Ooh, I can't go any further than this</p>
+    <p className="lyrics-line">Ooh, I want you so badly, it's my biggest wish</p>
+  </section>
+);
+
+// The list as it opens, which is the part a still cannot reach by clicking.
+screens["source-open"] = () => (
+  <div style={{ padding: 16, width: 420 }}>
+    <div className="lyrics-source">
+      <span className="lyrics-source-label">Source</span>
+      <LyricsSourcePicker
+        choice="auto"
+        providers={["LRCLIB", "lrc.red", "BiniLyrics", "LyricsPlus", "Unison", "BetterLyrics", "BetterLyrics Portato"]}
+        onChange={() => undefined}
+        defaultOpen
+      />
+    </div>
+  </div>
+);
+
+screens["verdict-win"] = () => (
+  <div style={{ padding: 16, width: 560 }}>
+    {verdictPanel(
+      <LyricsVerdict
+        choice="auto"
+        recommendation={recommendSource(verdictTrack, [
+          verdictCandidate("LRCLIB", 264, 64),
+          verdictCandidate("Unison", 264, 64, false),
+          verdictCandidate("lrc.red", 312, 64),
+        ])}
+      />,
+    )}
+  </div>
+);
+
+screens["verdict-tie"] = () => (
+  <div style={{ padding: 16, width: 560 }}>
+    {verdictPanel(
+      <LyricsVerdict
+        choice="lrc.red"
+        recommendation={recommendSource(verdictTrack, [
+          verdictCandidate("LRCLIB", 264, 64),
+          verdictCandidate("lrc.red", 264, 64),
+        ])}
+      />,
+    )}
   </div>
 );
 
