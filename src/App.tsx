@@ -328,9 +328,9 @@ export default function App() {
     trackAnnouncement.current = track.id;
   }, [track]);
 
-  // The tray window draws what is playing, so it is told whenever that changes. The anchor goes
-  // with it: the tray runs the position forward itself, so nothing has to be sent per second.
-  useEffect(() => {
+  // What the tray window is told. One function, because it answers two callers: the change that
+  // just happened, and a popup that has opened and missed everything that came before it.
+  const sendMiniState = useCallback(() => {
     void broadcastMiniState({
       track: deck.track,
       playing: deck.playing,
@@ -343,7 +343,13 @@ export default function App() {
       ready: snapshot.connection === "ready",
       theme: readThemeTokens(),
     });
-  }, [deck, snapshot.positionAnchor, snapshot.shuffle, snapshot.repeat, snapshot.connection]);
+  }, [deck, snapshot]);
+
+  // The tray window draws what is playing, so it is told whenever that changes. The anchor goes
+  // with it: the tray runs the position forward itself, so nothing has to be sent per second.
+  useEffect(() => {
+    sendMiniState();
+  }, [sendMiniState]);
 
   // The theme is repainted from the cover, and that happens after the track changes rather than
   // with it. Watching the root's attributes catches the repaint itself, so the tray window does
@@ -352,18 +358,7 @@ export default function App() {
     let pending: number | null = null;
     const send = () => {
       pending = null;
-      void broadcastMiniState({
-        track: deck.track,
-        playing: deck.playing,
-        pausable: deck.pausable,
-        positionMs: deck.position,
-        anchor: snapshot.positionAnchor ?? null,
-        durationMs: deck.duration,
-        shuffle: snapshot.shuffle,
-        repeat: snapshot.repeat,
-        ready: snapshot.connection === "ready",
-        theme: readThemeTokens(),
-      });
+      sendMiniState();
     };
     const observer = new MutationObserver(() => {
       if (pending !== null) window.clearTimeout(pending);
@@ -374,13 +369,18 @@ export default function App() {
       observer.disconnect();
       if (pending !== null) window.clearTimeout(pending);
     };
-  }, [deck, snapshot]);
+  }, [sendMiniState]);
 
   // Presses from the tray window are answered here, because the engine is here.
   useEffect(() => {
     let stop: (() => void) | undefined;
     void onMiniAction((action) => {
       switch (action.kind) {
+        case "sync":
+          // A popup that has just opened has no state: events are not replayed, and a session
+          // playing steadily may not change again for minutes. Answer it now.
+          sendMiniState();
+          break;
         case "toggle":
           toggle();
           break;
@@ -404,7 +404,7 @@ export default function App() {
       .then((unlisten) => { stop = unlisten; })
       .catch(() => undefined);
     return () => stop?.();
-  }, [toggle, run, engine]);
+  }, [toggle, run, engine, sendMiniState]);
 
   const needsSetup = auth.phase === "unconfigured";
 

@@ -41,6 +41,15 @@ export type MiniState = {
 };
 
 export type MiniAction =
+  /**
+   * The tray window opened and has nothing to draw.
+   *
+   * Events are fire and forget: a broadcast that happened before this window's listener existed
+   * is gone, and a session that is playing steadily may not change again for minutes. Without
+   * this, the popup opens on a born-empty snapshot and says "Nothing on the tape" while music is
+   * playing in the window behind it. That was the bug.
+   */
+  | { kind: "sync" }
   | { kind: "toggle" }
   | { kind: "next" }
   | { kind: "previous" }
@@ -84,4 +93,9 @@ export function readThemeTokens(): Record<string, string> {
 export function applyThemeTokens(tokens: Record<string, string>): void {
   const root = document.documentElement;
   for (const [name, value] of Object.entries(tokens)) root.style.setProperty(name, value);
+}
+
+/** Ask the window that owns playback to send its state again. */
+export async function requestMiniState(): Promise<void> {
+  await sendMiniAction({ kind: "sync" });
 }

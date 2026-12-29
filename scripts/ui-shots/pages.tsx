@@ -656,6 +656,48 @@ screens["mini-player-paused"] = () => (
   </div>
 );
 
+// The tray popup as the window draws it: the page at 380x164 with nothing else on it, so a
+// still shows what a person sees when the main window is closed.
+const trayProps = {
+  track,
+  playing: true,
+  pausable: true,
+  position: 42_000,
+  duration: 240_000,
+  shuffle: false,
+  repeat: "all" as const,
+  ready: true,
+  draft: null,
+  setDraft: () => undefined,
+  onSeek: () => undefined,
+  onToggle: () => undefined,
+  onPrevious: () => undefined,
+  onNext: () => undefined,
+  onShuffle: () => undefined,
+  onRepeat: () => undefined,
+};
+
+screens["mini-tray"] = () => (
+  <div className="tray-body" style={{ width: 380, height: 164 }}>
+    <MiniPlayer {...trayProps} />
+  </div>
+);
+
+screens["mini-tray-empty"] = () => (
+  <div className="tray-body" style={{ width: 380, height: 164 }}>
+    <MiniPlayer
+      {...trayProps}
+      track={null}
+      playing={false}
+      pausable={false}
+      ready={false}
+      position={0}
+      duration={0}
+      repeat="off"
+    />
+  </div>
+);
+
 const screen = new URLSearchParams(location.search).get("screen") ?? "now-playing";
 const render = screens[screen];
 const root = ReactDOM.createRoot(document.getElementById("root")!);

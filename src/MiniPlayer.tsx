@@ -49,23 +49,41 @@ export function MiniPlayer({
             onError={() => setFailedCover(track.artworkUrl ?? null)}
           />
         ) : (
-          <span className="mini-cover-empty" aria-hidden="true" />
+          // Nothing to show is still a cassette: the same charcoal shell the shelf draws, so an
+          // empty popup reads as a deck with no tape on it rather than as a grey hole.
+          <span className="mini-tape" aria-hidden="true">
+            <svg viewBox="0 0 56 56" focusable="false">
+              <rect x="4" y="10" width="48" height="36" rx="3" fill="#2b3036" stroke="#0e1012" strokeWidth="1.5" />
+              <rect x="8" y="14" width="40" height="14" rx="1.5" fill="#f7f8f8" opacity=".92" />
+              <circle cx="18" cy="34" r="6" fill="#0e1012" opacity=".55" />
+              <circle cx="38" cy="34" r="6" fill="#0e1012" opacity=".55" />
+              <circle cx="18" cy="34" r="2.4" fill="#c5c9cc" />
+              <circle cx="38" cy="34" r="2.4" fill="#c5c9cc" />
+              <rect x="24" y="31.5" width="8" height="5" rx="1" fill="#c5c9cc" opacity=".7" />
+            </svg>
+          </span>
         )}
         {/* Over the cover, not at the end of the title: a long name truncates, and a state
-            label that truncates with it is a state label nobody sees. */}
-        {playing ? null : <span className="mini-state">Paused</span>}
+            label that truncates with it is a state label nobody sees. Only when there is a tape
+            to be paused: "PAUSED" over an empty deck is a state with nothing to be in. */}
+        {track && !playing ? <span className="mini-state">Paused</span> : null}
       </div>
 
       <div className="mini-body">
         <p className="mini-title" title={track?.title}>
-          {track?.title ?? "Nothing on the tape"}
+          {track?.title ?? "No tape on the deck"}
         </p>
-        <p className="mini-artist" title={track?.artist}>
-          {track?.artist ?? ""}
-        </p>
+        {track ? (
+          <p className="mini-artist" title={track.artist}>
+            {track.artist}
+          </p>
+        ) : (
+          <p className="mini-hint">Open Cassette to put something on</p>
+        )}
 
+        {track ? (
         <div className="mini-timeline">
-          <span className="counter">{duration > 0 ? formatTime(position) : "--:--"}</span>
+          <span className="counter">{duration > 0 ? formatTime(position) : "0:00"}</span>
           <input
             type="range"
             min={0}
@@ -92,6 +110,7 @@ export function MiniPlayer({
           />
           <span className="counter">{duration > 0 ? formatTime(duration) : "--:--"}</span>
         </div>
+        ) : null}
       </div>
 
       <div className="mini-keys">

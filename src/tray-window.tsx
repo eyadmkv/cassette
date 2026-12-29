@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import ReactDOM from "react-dom/client";
 import { MiniPlayer } from "./MiniPlayer";
-import { applyThemeTokens, onMiniState, sendMiniAction, type MiniState } from "./lib/mini-bridge";
+import {
+  applyThemeTokens,
+  onMiniState,
+  requestMiniState,
+  sendMiniAction,
+  type MiniState,
+} from "./lib/mini-bridge";
 import { positionAt } from "./lib/lyrics/clock";
 import "./styles.css";
 import "./mini-player.css";
@@ -18,15 +24,43 @@ function TrayWindow() {
   const [, tick] = useState(0);
   const timer = useRef<number | null>(null);
 
+  const stateRef = useRef<MiniState | null>(null);
+
   useEffect(() => {
     let stop: (() => void) | undefined;
     void onMiniState((next) => {
       applyThemeTokens(next.theme);
+      stateRef.current = next;
       setState(next);
     })
       .then((unlisten) => { stop = unlisten; })
       .catch(() => undefined);
     return () => stop?.();
+  }, []);
+
+  // Ask for the state rather than waiting for the next change.
+  //
+  // The window is created at launch and hidden, and the page that shows it is loaded long before
+  // anybody opens it. Every broadcast the main window made in that time went nowhere: Tauri
+  // events are not replayed. So the popup asked for its first frame from an empty snapshot and
+  // said "Nothing on the tape" while the deck behind it was playing.
+  //
+  // It asks when it mounts, again whenever it is shown or focused, and twice more shortly after
+  // mounting in case the main window was still starting up. A state that has arrived stops the
+  // retries: there is no polling here, only the open.
+  useEffect(() => {
+    const ask = () => { void requestMiniState(); };
+    const timers = [0, 400, 1_500].map((delay) => window.setTimeout(ask, delay));
+    const onVisible = () => {
+      if (document.visibilityState === "visible") ask();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", ask);
+    return () => {
+      timers.forEach((timer) => window.clearTimeout(timer));
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", ask);
+    };
   }, []);
 
   // Twice a second is enough for a counter that shows whole seconds, and it stops while the
