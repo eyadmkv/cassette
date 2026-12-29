@@ -53,79 +53,72 @@ jobs:
       - name: Refuse a tag its commits do not make
         run: node scripts/next-version.mjs --check --tag "$GITHUB_REF_NAME"
 
-  build:
-    name: Build tag-only Windows installers
+  promote:
+    name: Take the installer CI built for this commit
     needs: [verify, version]
-    if: inputs.artifact_run_id == '' || inputs.artifact_run_id == null
-    runs-on: windows-latest
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
-          shared-key: cassette-windows-x64
-          key: ${{ hashFiles('src-tauri/Cargo.lock') }}
-          add-rust-environment-hash-key: true
-          cache-targets: true
-          cache-workspace-crates: true
 
-      - name: Install dependencies
-        run: npm ci
-
-      # Installer and updater signing are deliberately confined to tag builds.
-      # This CI config builds NSIS/MSI installers without trying to sign them.
-      - name: Build the Windows x64 installers
-        run: npm run tauri build -- --config src-tauri/tauri.ci.conf.json
-
-      - name: Record installer provenance
-        shell: pwsh
+      # The installer is built once, by the Checks workflow, on the commit itself.
+      # A tag publishes that artifact; it never builds one of its own, because a
+      # release should ship the binary the tests ran against and nothing else.
+      - name: Find the Checks run that built this commit
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          New-Item -ItemType Directory -Force -Path release | Out-Null
-          $files = Get-ChildItem -Recurse src-tauri/target/release/bundle -Include *.exe, *.msi
-          if (-not $files) { throw "No Windows installer was produced." }
-          $entries = foreach ($f in $files) {
-            $hash = (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLower()
-            Copy-Item $f.FullName (Join-Path release $f.Name)
-            [pscustomobject]@{
-              file   = $f.Name
-              bytes  = $f.Length
-              sha256 = $hash
-            }
-          }
-          $manifest = [pscustomobject]@{
-            source_commit = "${{ needs.verify.outputs.source_commit }}"
-            source_tree   = "${{ needs.verify.outputs.source_tree }}"
-            source_ref    = "${{ github.ref_name }}"
-            run_id        = "${{ github.run_id }}"
-            built_at      = (Get-Date).ToUniversalTime().ToString("o")
-            files         = $entries
-          }
-          $manifest | ConvertTo-Json -Depth 5 | Set-Content release/manifest.json
-          Get-Content release/manifest.json
-          "### Installer provenance" | Out-File -Append -FilePath $env:GITHUB_STEP_SUMMARY
-          "source commit: ${{ needs.verify.outputs.source_commit }}" | Out-File -Append -FilePath $env:GITHUB_STEP_SUMMARY
-          "source tree:   ${{ needs.verify.outputs.source_tree }}" | Out-File -Append -FilePath $env:GITHUB_STEP_SUMMARY
-          $entries | ForEach-Object { "$($_.file) — $($_.bytes) bytes — sha256 $($_.sha256)" } | Out-File -Append -FilePath $env:GITHUB_STEP_SUMMARY
+          set -euo pipefail
+          sha="${{ needs.verify.outputs.source_commit }}"
+          run_id="$(gh api "repos/${{ github.repository }}/actions/workflows/ci.yml/runs?head_sha=$sha&event=push&per_page=100" \
+            --jq '[.workflow_runs[] | select(.conclusion == "success")] | sort_by(.created_at) | last | .id // empty')"
+          if [ -z "$run_id" ]; then
+            echo "No successful Checks run built $sha, so there is no tested installer to release." >&2
+            exit 1
+          fi
+          echo "run=$run_id" >> "$GITHUB_OUTPUT"
+          echo "Promoting the Windows artifact from Checks run $run_id, built from $sha."
 
-      - name: Upload the installers and manifest
+      - name: Download the artifact that run built and tested
+        uses: actions/download-artifact@v4
+        with:
+          name: cassette-windows-x64-${{ needs.verify.outputs.source_commit }}
+          path: release
+          run-id: ${{ steps.source.outputs.run }}
+          github-token: ${{ github.token }}
+
+      # The same check the draft job runs before signing, run here first so a
+      # mismatch fails before anything downstream touches the files.
+      - name: Check the artifact against the tagged tree
+        env:
+          SOURCE_COMMIT: ${{ needs.verify.outputs.source_commit }}
+          SOURCE_TREE: ${{ needs.verify.outputs.source_tree }}
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          node scripts/verify-provenance.mjs release "$SOURCE_COMMIT" "$SOURCE_TREE" "$version" > /dev/null
+          echo "Artifact matches $SOURCE_COMMIT (tree $SOURCE_TREE) and every checksum in its manifest."
+
+      # Hand the verified files to the rest of this run under the name the other
+      # jobs already ask for, so the proof and the draft work on these exact bytes.
+      - name: Hand the verified artifact to the rest of the release
         uses: actions/upload-artifact@v4
         with:
-          name: cassette-windows-x64-${{ github.sha }}
+          name: cassette-windows-x64-${{ needs.verify.outputs.source_commit }}
           path: release/*
           if-no-files-found: error
           retention-days: 30
 
   installer-hook:
     name: Prove the installer hook on Windows
-    needs: [verify, build]
+    needs: [verify, promote]
     # A dispatch may test an installer that an earlier run already built, which
     # is how a fix to this job gets proved without another full build.
-    if: always() && (needs.build.result == 'success' || inputs.artifact_run_id != '')
+    if: always() && (needs.promote.result == 'success' || inputs.artifact_run_id != '')
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -157,9 +150,9 @@ jobs:
           run-id: ${{ steps.artifact.outputs.run }}
           github-token: ${{ github.token }}
 
-      # This is the only place the installer hook is executed. The Checks
-      # workflow builds with --no-bundle, so before this job ran, nothing had
-      # ever proved the hook fires.
+      # This is the only place the installer hook is executed. The Checks workflow
+      # builds the installer but never runs it through an install, so until this
+      # job runs, nothing has proved the hook fires.
       - name: Install silently and check what the hook did
         shell: pwsh
         run: |
@@ -508,7 +501,7 @@ jobs:
 
   draft:
     name: Sign updater and draft release
-    needs: [verify, build]
+    needs: [verify, promote]
     # A manual dispatch runs this workflow for the installer proof, not to cut a
     # release, and its ref is a branch, so there is no tag for this job to use.
     if: startsWith(github.ref, 'refs/tags/')
@@ -522,7 +515,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Download tag-built installers
+      - name: Download the installers CI built for this commit
         uses: actions/download-artifact@v4
         with:
           name: cassette-windows-x64-${{ github.sha }}

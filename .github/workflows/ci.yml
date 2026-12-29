@@ -99,10 +99,11 @@ jobs:
         working-directory: src-tauri
         run: cargo test --all
 
-      # Compile the application and its frontend, but skip installer packaging.
-      # The WebView probe below still launches the same release executable.
-      - name: Build the Windows x64 app without bundling
-        run: npm run tauri build -- --no-bundle --config src-tauri/tauri.ci.conf.json
+      # Build the installers here, on the commit, so the binary a release ships is
+      # the binary this workflow built. The release workflow promotes this artifact
+      # by name; it never rebuilds the installer from the tag.
+      - name: Build the Windows x64 installers
+        run: npm run tauri build -- --config src-tauri/tauri.ci.conf.json
 
       # Keep this runtime check on every push. It verifies the packaged app's
       # WebView2 runtime can reach the Widevine key system without requiring Spotify.
@@ -130,4 +131,44 @@ jobs:
           name: eme-probe-${{ github.sha }}
           path: eme-probe.json
           if-no-files-found: warn
+          retention-days: 30
+
+      - name: Record installer provenance
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release | Out-Null
+          $commit = "${{ github.sha }}"
+          $tree = (git rev-parse "HEAD^{tree}").Trim()
+          $files = Get-ChildItem -Recurse src-tauri/target/release/bundle -Include *.exe, *.msi
+          if (-not $files) { throw "No Windows installer was produced." }
+          $entries = foreach ($f in $files) {
+            $hash = (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLower()
+            Copy-Item $f.FullName (Join-Path release $f.Name)
+            [pscustomobject]@{
+              file   = $f.Name
+              bytes  = $f.Length
+              sha256 = $hash
+            }
+          }
+          $manifest = [pscustomobject]@{
+            source_commit = $commit
+            source_tree   = $tree
+            source_ref    = "${{ github.ref_name }}"
+            run_id        = "${{ github.run_id }}"
+            built_at      = (Get-Date).ToUniversalTime().ToString("o")
+            files         = $entries
+          }
+          $manifest | ConvertTo-Json -Depth 5 | Set-Content release/manifest.json
+          "### Installer provenance" | Out-File -Append -FilePath $env:GITHUB_STEP_SUMMARY
+          "source commit: $commit" | Out-File -Append -FilePath $env:GITHUB_STEP_SUMMARY
+          "source tree:   $tree" | Out-File -Append -FilePath $env:GITHUB_STEP_SUMMARY
+          $entries | ForEach-Object { "$($_.file) - $($_.bytes) bytes - sha256 $($_.sha256)" } | Out-File -Append -FilePath $env:GITHUB_STEP_SUMMARY
+
+      # Named after the commit, because that is what a release looks it up by.
+      - name: Upload the installers and manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: cassette-windows-x64-${{ github.sha }}
+          path: release/*
+          if-no-files-found: error
           retention-days: 30
