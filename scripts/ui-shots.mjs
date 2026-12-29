@@ -4,7 +4,8 @@
  *
  *   node scripts/ui-shots.mjs [screen ...]
  *
- * Writes one PNG per screen at each size into /downloads/ui-shots, and fails the run when a
+ * Writes one PNG per screen at each size into SHOT_OUT (/downloads/ui-shots by default), and
+ * fails the run when a
  * frame does not hold what that screen is supposed to hold.
  *
  * The viewport is pinned through the browser's own device emulation, not through a window flag:
