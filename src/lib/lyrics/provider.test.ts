@@ -169,3 +169,26 @@ describe("matchesTrack with a document that names nothing", () => {
     expect(matchesTrack({ ...nameless, durationSeconds: 238 }, track)).toBe(false);
   });
 });
+
+describe("stage directions", () => {
+  const sheet = [
+    "[00:29.44]<00:29.44>جواك <00:30.00>كتير",
+    "[00:33.06]<00:33.06>(صوت) <00:34.76>",
+    "[00:35.07]<00:35.07>جوايا <00:35.63>بيقُلي",
+  ].join("\n");
+
+  it("drops a line that is only a parenthesised aside", () => {
+    const lines = parseLyrics({ source: "lrc.red", sourceHref: "", format: "lrc", lyrics: sheet });
+    expect(lines.map((line) => line.text)).toEqual(["جواك كتير", "جوايا بيقُلي"]);
+  });
+
+  it("keeps a lyric that opens with a bracket but is not only one", () => {
+    const lines = parseLyrics({
+      source: "lrc.red", sourceHref: "", format: "lrc",
+      lyrics: "[00:10.00](I can't get no) satisfaction\n[00:14.00](oh oh)",
+    });
+    // A backing vocal in brackets is part of the lyric, not a direction: only a single
+    // bracketed word is dropped.
+    expect(lines.map((line) => line.text)).toEqual(["(I can't get no) satisfaction", "(oh oh)"]);
+  });
+});

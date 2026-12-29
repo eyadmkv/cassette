@@ -53,9 +53,25 @@ const parseTime = (value: string | null | undefined): number | undefined => {
   return undefined;
 };
 
+/**
+ * A line that is nothing but a parenthesised aside, which is a stage direction and not a lyric.
+ *
+ * Sources carry these as timed lines: lrc.red has "(صوت)" stamped at 00:33 in a real sheet, and
+ * drawing it as a lyric is faithful to the file and wrong for a listener. The rule is deliberately
+ * narrow: the whole line has to be one parenthesised group holding a single word, so "(صوت)",
+ * "(Laughter)" and "(Applause)" go, while a backing vocal - "(oh oh)" - and a lyric that opens with
+ * a bracket - "(I can't get no) satisfaction" - stay. A line with words outside the bracket always
+ * stays.
+ */
+const STAGE_DIRECTION = /^\([^()]{1,40}\)$/u;
+const isStageDirection = (text: string): boolean => {
+  const trimmed = text.trim();
+  return STAGE_DIRECTION.test(trimmed) && trimmed.split(/\s+/).length === 1;
+};
+
 const toLines = (lines: LyricLine[]): LyricLine[] => {
   const sorted = lines
-    .filter((line) => line.text.trim())
+    .filter((line) => line.text.trim() && !isStageDirection(line.text))
     .sort((a, b) => a.startMs - b.startMs);
   return sorted.map((line, index) => {
     const nextStart = sorted[index + 1]?.startMs;
