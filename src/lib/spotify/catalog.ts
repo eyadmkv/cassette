@@ -3,6 +3,7 @@
  * this module for a typed page, so a payload change is handled in one place.
  */
 import { query, type Api } from "./api";
+import { savedIn, saveTrack, unsaveTrack } from "./library";
 import { cursorPage, offsetPage, readPaged, type CollectionPage } from "../collection";
 import {
   pageOf,
@@ -223,6 +224,12 @@ export function createCatalog(api: Api) {
               : entry,
           ),
       ),
+
+    // The only writes here. They live in library.ts, and the interface reaches them
+    // through this module so that no component builds a Spotify URL.
+    saveTrack: (id: string, signal?: AbortSignal) => saveTrack(api, id, signal),
+    unsaveTrack: (id: string, signal?: AbortSignal) => unsaveTrack(api, id, signal),
+    savedTracks: (ids: string[], signal?: AbortSignal) => savedIn(api, ids, signal),
   };
 }
 

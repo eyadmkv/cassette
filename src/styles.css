@@ -222,6 +222,7 @@ nav button[aria-current] { background: var(--color-chip); color: var(--on-chip);
 .queue-button:hover:not(:disabled) { border-color: var(--color-text-secondary); background: var(--color-surface); color: var(--color-ink); }
 .queue-button:disabled { color: var(--color-text-secondary); cursor: default; opacity: .68; }
 .tracklist .queue-button { flex: none; }
+.tracklist .like-button { flex: none; }
 
 .text:disabled { opacity: .55; cursor: default; }
 .error { margin: 0 32px; padding: 10px 14px; border-radius: 4px; background: var(--color-ink); color: var(--on-ink); }
