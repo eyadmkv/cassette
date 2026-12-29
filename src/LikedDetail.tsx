@@ -13,6 +13,7 @@ import "./liked-panes.css";
  */
 export function LikedDetail({
   track,
+  covers = [],
   loaded,
   total,
   canModify,
@@ -22,6 +23,8 @@ export function LikedDetail({
 }: {
   /** The record the pointer is on, or null when it is on nothing. */
   track: Track | null;
+  /** Covers from the collection, for the stack the collection card shows in place of one. */
+  covers?: string[];
   /** How many songs the list has so far. */
   loaded: number;
   /** The whole collection, when it is larger than what has loaded. */
@@ -35,7 +38,15 @@ export function LikedDetail({
   if (!track) {
     return (
       <aside className="detail-panel is-collection" aria-label="Liked songs">
-        <div className="detail-art is-blank" aria-hidden="true" />
+        {/* Not one cover, because the collection is not one record: the first few, stacked the
+            way they sit on a shelf. A single flat square here reads as a cover that failed. */}
+        <div className="detail-stack" aria-hidden="true">
+          {[0, 1, 2].map((position) => (
+            <div key={position} className={`detail-sleeve is-${position}`}>
+              {covers[position] ? <img src={covers[position]} alt="" /> : null}
+            </div>
+          ))}
+        </div>
         <h2 className="detail-title">Liked songs</h2>
         <p className="detail-meta">
           {total && total > loaded ? `${loaded} of ${total} songs` : `${loaded} ${loaded === 1 ? "song" : "songs"}`}
