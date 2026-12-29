@@ -837,6 +837,22 @@ screens["verdict-tie"] = () => (
   </div>
 );
 
+// The same three pictures in the dark theme. A token that only holds in one theme is invisible
+// to every still taken in the other, and a literal that never inverts looks fine until it does.
+screens["lyrics-dark"] = () => {
+  document.documentElement.dataset.theme = "dark";
+  setLyricsMode("synced");
+  return deck();
+};
+screens["source-open-dark"] = () => {
+  document.documentElement.dataset.theme = "dark";
+  return screens["source-open"]!();
+};
+screens["verdict-win-dark"] = () => {
+  document.documentElement.dataset.theme = "dark";
+  return screens["verdict-win"]!();
+};
+
 const screen = new URLSearchParams(location.search).get("screen") ?? "now-playing";
 const render = screens[screen];
 const root = ReactDOM.createRoot(document.getElementById("root")!);

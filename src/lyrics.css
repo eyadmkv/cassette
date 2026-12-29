@@ -103,18 +103,21 @@
 /* A picker drawn in the app's own language: the trigger is a tab, the list is a sheet of paper,
    and the chosen row is the ink the tab row uses for the thing you are on. */
 .source-picker { position: relative; }
+/* The trigger is the same pill as the Follow and Compare controls beside it: a hairline at the
+   ink weight this panel uses for its own edge, the panel's paper behind it rather than the
+   chrome's grey, and the caret as the one sign that it opens something. */
 .source-trigger {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 9px;
-  border: 1px solid var(--color-border);
-  border-radius: 4px;
-  background: var(--color-surface);
+  padding: 5px 10px;
+  border: 1px solid color-mix(in srgb, var(--color-ink) 35%, transparent);
+  border-radius: 999px;
+  background: var(--sheen-19);
   color: var(--color-ink);
   font: inherit;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
   transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
 }
@@ -126,13 +129,15 @@
   border-right: 4px solid transparent;
   border-top: 5px solid currentColor;
 }
-.source-trigger:hover { border-color: var(--color-ink); }
+.source-trigger:hover { background: var(--sheen-25); border-color: var(--color-ink); }
 /* Open and chosen states are a tint of the panel's own ink rather than an inverted button: the
    sheet's palette has no second paper to put white text on. */
 .source-trigger[aria-expanded="true"] {
   border-color: var(--color-ink);
-  background: color-mix(in srgb, var(--color-ink) 12%, transparent);
+  background: var(--sheen-25);
 }
+/* The list is a slip of the panel's own paper, cut to the same recipe the sheet uses, so it
+   reads as part of the sheet lifted up rather than a menu from another program. */
 .source-list {
   position: absolute;
   z-index: 20;
@@ -142,9 +147,9 @@
   margin: 0;
   padding: 4px;
   list-style: none;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: 4px;
+  background: color-mix(in srgb, var(--color-surface) 88%, var(--sheen));
+  border: 1px solid color-mix(in srgb, var(--color-ink) 18%, transparent);
+  border-radius: 6px;
   box-shadow: 0 10px 22px var(--shadow-ink-20);
 }
 .source-list li {
@@ -153,8 +158,9 @@
   font-size: 12px;
   cursor: pointer;
 }
-.source-list li.is-active { background: color-mix(in srgb, var(--color-ink) 12%, transparent); }
-.source-list li[aria-selected="true"] { font-weight: 700; }
+.source-list li.is-active { background: var(--sheen-19); }
+/* One signal for the row that is chosen: the mark. Weight and a fill as well made the same
+   fact say itself three times, and the row the arrows are on already wears the wash. */
 .source-list li[aria-selected="true"]::before { content: "· "; }
 
 .lyrics-compare {
