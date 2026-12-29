@@ -57,19 +57,24 @@ export function NowPlaying({
         {(current || previous) && (
         <div className="ledge" aria-hidden="true">
           <div className="ledge-case">
-            {[previous, current].map((side, index) =>
-              side && (index === 1 || side.artworkUrl !== current?.artworkUrl) ? (
+            {[previous, current].map((side, index) => {
+              // The spine is the widest this cover is ever drawn on the deck, at 159px, and it
+              // is drawn twice from one URL: the picture and the palette. The 300 variant
+              // answers both; the 640 is the label window's and the media panel's copy.
+              const art = side ? side.leadArtworkUrl ?? side.artworkUrl : undefined;
+              const showing = current ? current.leadArtworkUrl ?? current.artworkUrl : undefined;
+              return side && (index === 1 || art !== showing) ? (
                 // A track with no artwork still draws its tape, plain, with the title on the
                 // label: the cassette is the app's identity and it must not vanish because
                 // Spotify sent no cover for this one.
                 <span
-                  key={side.artworkUrl ?? `plain-${index}`}
+                  key={art ?? `plain-${index}`}
                   className={`ledge-spine ${index ? "is-entering" : "is-leaving"}`}
                 >
-                  <SpineArt url={side.artworkUrl} title={side.title} artist={side.artist} />
+                  <SpineArt url={art} title={side.title} artist={side.artist} />
                 </span>
-              ) : null,
-            )}
+              ) : null;
+            })}
           </div>
           <div className="jcard">
             {current && (
