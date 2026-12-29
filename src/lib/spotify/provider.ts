@@ -871,12 +871,47 @@ export function createSpotifyEngine(options: SpotifyProviderOptions) {
     const cassetteIsActive =
       activeId !== null && (activeId === ownId || isCassetteDevice(playback?.device?.name));
     if (cassetteIsActive && activeId) return activeId;
-    if (playback?.device) {
-      await transfer(ownId, true, signal);
-      await waitForCassetteActive(ownId, signal);
-    }
+    // The claim runs whether or not Spotify names another device. It used to run only
+    // when one was named, so the state that needs it most - a session that has just
+    // reconnected, where Spotify reports no device at all - skipped it, and the play
+    // that followed went to a device Spotify did not consider active and came back
+    // 404 "no active device". The notice for that tells the listener to press Play
+    // again, and every press took the same path and failed the same way.
+    const takenFrom = Boolean(playback?.device);
+    await transfer(ownId, true, signal);
+    // A device that was taken over is read back, because Spotify can answer the
+    // transfer and still be playing on the old one. With no device named there is
+    // nothing to take over and no old device to keep playing: the claim is the whole
+    // act, and waiting for the listing to catch up only spends the command's deadline.
+    if (takenFrom) await waitForCassetteActive(ownId, signal);
     return ownId;
   };
+
+  /**
+   * Start playback on Cassette's device, claiming it first if Spotify has not handed it
+   * over.
+   *
+   * A player request answered with "no active device" is not a refusal: it is the claim
+   * not having landed yet, and one transfer fixes it. `play` and `playHere` carried that
+   * retry by hand and the two ways of starting a list did not, so a pull - which is what
+   * a restored tape, an album and a playlist all become - failed on the first 404 with a
+   * notice telling the listener to press Play again, and the press took the same path and
+   * failed the same way. The retry lives here once, so a new way of starting playback
+   * cannot forget it.
+   */
+  const startPlayback = (spec: ReturnType<typeof specFor>, body: unknown): Promise<void> =>
+    coordinator.submit(spec, async (signal) => {
+      const deviceId = await ensureCassetteActive(signal);
+      try {
+        await options.api.put(`/me/player/play${query({ device_id: deviceId })}`, body, signal);
+      } catch (error) {
+        if (!(error instanceof SpotifyApiError && error.kind === "device")) throw error;
+        const ownId = await requireOwnDeviceId(signal);
+        await transfer(ownId, true, signal);
+        await waitForCassetteActive(ownId, signal);
+        await options.api.put(`/me/player/play${query({ device_id: ownId })}`, body, signal);
+      }
+    });
 
   const engine: PlaybackEngine = {
     async start() {
@@ -904,33 +939,9 @@ export function createSpotifyEngine(options: SpotifyProviderOptions) {
       };
     },
 
-    play: () =>
-      coordinator.submit(specFor("play"), async (signal) => {
-        const deviceId = await ensureCassetteActive(signal);
-        try {
-          await options.api.put(`/me/player/play${query({ device_id: deviceId })}`, undefined, signal);
-        } catch (error) {
-          if (!(error instanceof SpotifyApiError && error.kind === "device")) throw error;
-          const ownId = await requireOwnDeviceId(signal);
-          await transfer(ownId, true, signal);
-          await waitForCassetteActive(ownId, signal);
-          await options.api.put(`/me/player/play${query({ device_id: ownId })}`, undefined, signal);
-        }
-      }),
+    play: () => startPlayback(specFor("play"), undefined),
 
-    playHere: () =>
-      coordinator.submit(specFor("playHere"), async (signal) => {
-        const deviceId = await ensureCassetteActive(signal);
-        try {
-          await options.api.put(`/me/player/play${query({ device_id: deviceId })}`, undefined, signal);
-        } catch (error) {
-          if (!(error instanceof SpotifyApiError && error.kind === "device")) throw error;
-          const ownId = await requireOwnDeviceId(signal);
-          await transfer(ownId, true, signal);
-          await waitForCassetteActive(ownId, signal);
-          await options.api.put(`/me/player/play${query({ device_id: ownId })}`, undefined, signal);
-        }
-      }),
+    playHere: () => startPlayback(specFor("playHere"), undefined),
 
     pause: () =>
       runOnDevice(specFor("pause"), async (deviceId, signal) => {
@@ -981,30 +992,17 @@ export function createSpotifyEngine(options: SpotifyProviderOptions) {
       }),
 
     playTracks: (uris, startUri) =>
-      coordinator.submit(specFor("playTracks", uris, startUri), async (signal) => {
-        const ordered = orderFrom(uris, startUri);
-        const deviceId = await ensureCassetteActive(signal);
-        await options.api.put(
-          `/me/player/play${query({ device_id: deviceId })}`,
-          { uris: ordered },
-          signal,
-        );
-      }),
+      startPlayback(specFor("playTracks", uris, startUri), { uris: orderFrom(uris, startUri) }),
 
 
     playContext: (uri) =>
-      coordinator.submit(specFor("playContext", uri), async (signal) => {
-        const deviceId = await ensureCassetteActive(signal);
+      startPlayback(
+        specFor("playContext", uri),
         // A track is not a context. Spotify answers a track handed over as context_uri with
         // 400 "Non supported context uri", so a track goes in uris even when a caller reached
         // this method with one; anything else is the context it says it is.
-        const body = isTrackUri(uri) ? { uris: [uri] } : { context_uri: uri };
-        await options.api.put(
-          `/me/player/play${query({ device_id: deviceId })}`,
-          body,
-          signal,
-        );
-      }),
+        isTrackUri(uri) ? { uris: [uri] } : { context_uri: uri },
+      ),
 
     enqueue: (uri) =>
       runOnDevice(specFor("enqueue", uri), async (deviceId, signal) => {
