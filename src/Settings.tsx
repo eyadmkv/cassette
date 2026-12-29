@@ -201,7 +201,10 @@ export function Settings({
       const reason = auth.engineReason ? ` ${auth.engineReason}` : "";
       return `Playing through Spotify's SDK player.${reason}`.trim();
     }
-    return "Cassette has not chosen a playback engine yet.";
+    // One engine, and it is not chosen here: Cassette plays through Spotify's own player. Before
+    // the session has reported one, the honest line is that it has not started yet - saying that
+    // nothing has been chosen reads as a decision still to make, which is not true.
+    return "Plays through Spotify's own player once you are connected.";
   })();
 
   const buildLine = build?.buildDate
@@ -227,9 +230,6 @@ export function Settings({
     }
     if (snapshot.connection === "signed-out") {
       return "Not connected to Spotify. Sign in to play.";
-    }
-    if (!soloistPath && !build?.buildDate) {
-      return "Cassette has not started a player yet.";
     }
     return "Cassette has not started a player yet.";
   })();
