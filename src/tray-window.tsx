@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import { MiniPlayer } from "./MiniPlayer";
 import {
   applyThemeTokens,
+  onMiniOpen,
   onMiniState,
   requestMiniState,
   sendMiniAction,
@@ -54,10 +55,17 @@ function TrayWindow() {
     const onVisible = () => {
       if (document.visibilityState === "visible") ask();
     };
+    // The shell says when the window has actually been shown, because a window shown by the OS
+    // fires neither visibilitychange nor focus in here: this page was never hidden.
+    let stopOpen: (() => void) | undefined;
+    void onMiniOpen(ask)
+      .then((unlisten) => { stopOpen = unlisten; })
+      .catch(() => undefined);
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", ask);
     return () => {
       timers.forEach((timer) => window.clearTimeout(timer));
+      stopOpen?.();
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", ask);
     };

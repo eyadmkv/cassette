@@ -18,6 +18,7 @@ export const MAIN_WINDOW = "main";
 
 const STATE_EVENT = "cassette://mini-state";
 const ACTION_EVENT = "cassette://mini-action";
+const OPEN_EVENT = "cassette://mini-open";
 
 export type MiniState = {
   track: Track | null;
@@ -93,6 +94,16 @@ export function readThemeTokens(): Record<string, string> {
 export function applyThemeTokens(tokens: Record<string, string>): void {
   const root = document.documentElement;
   for (const [name, value] of Object.entries(tokens)) root.style.setProperty(name, value);
+}
+
+/**
+ * Told by the shell when the tray window has been shown.
+ *
+ * A window shown by the OS does not fire the page's own visibility or focus events, so this is the
+ * only reliable moment for the popup to ask what is playing.
+ */
+export function onMiniOpen(handler: () => void): Promise<UnlistenFn> {
+  return listen(OPEN_EVENT, () => handler());
 }
 
 /** Ask the window that owns playback to send its state again. */
