@@ -23,6 +23,8 @@ export default defineConfig({
       { find: /^\.\/lib\/local\/client$/, replacement: path.resolve(import.meta.dirname, "stub-local-client.ts") },
       // The library hook reaches the same commands by a shorter path from inside the folder.
       { find: /^\.\/client$/, replacement: path.resolve(import.meta.dirname, "stub-local-client.ts") },
+      // The lyrics provider asks for the words beside a file by the longer path.
+      { find: /^\.\.\/local\/client$/, replacement: path.resolve(import.meta.dirname, "stub-local-client.ts") },
       { find: /^\.\.\/\.\.\/src\/lib\/native$/, replacement: path.resolve(import.meta.dirname, "stub-native.ts") },
     ],
   },

@@ -172,6 +172,38 @@ function deck(extra?: React.ReactNode, plain = false) {
   );
 }
 
+/** The deck holding a file from this computer, with the words that sit beside it. */
+const localDeckTrack: Track = {
+  id: "local:D:\\Music\\Kitchen 2019\\01 - first take.flac",
+  title: "First take",
+  artist: "Eyad",
+  album: "Kitchen 2019",
+  albumId: "recorded at home\u001fkitchen 2019",
+  durationMs: 214_000,
+  lyricsPath: "D:\\Music\\Kitchen 2019\\01 - first take.lrc",
+};
+
+function localDeck() {
+  return (
+    <Shell tab="now">
+      <NowPlaying
+        pulled={false}
+        track={localDeckTrack}
+        playing
+        pausable
+        position={42_000}
+        duration={214_000}
+        snapshot={{ ...snapshot, track: localDeckTrack, durationMs: 214_000 }}
+        engine={null}
+        draft={null}
+        setDraft={() => undefined}
+        run={() => Promise.resolve()}
+        toggle={() => undefined}
+      />
+    </Shell>
+  );
+}
+
 /** Playlists stand on the shelf as mixtapes: paper labels, no cover, sized by track count. */
 const mixtapes: ShelfItem[] = [
   ["Late night drives", 24], ["Kitchen radio", 12], ["Bilbeis, 1994", 31], ["Slow morning", 8],
@@ -782,6 +814,14 @@ const screens: Record<string, () => React.ReactNode> = {
     setLyricsMode("synced");
     return deck();
   },
+  // The deck on a file from this computer: the words come from the .lrc beside it, which the scan
+  // found, so nothing is looked up and nothing is matched.
+  "lyrics-local": () => {
+    // The providers answer nothing here on purpose: every line in the still has to come from the
+    // file beside the song, so a still with lines proves the sidecar reached the panel.
+    setLyricsMode("none");
+    return localDeck();
+  },
   "lyrics-plain": () => {
     setLyricsMode("plain");
     return deck();
@@ -1205,6 +1245,12 @@ type Shot = Record<string, number | boolean | null>;
     // that has none of either is not showing the thing it exists to show.
     localTapes: shelfWall ? shelfWall.querySelectorAll(".tape-face.is-local").length : null,
     sleeveBox: box(document.querySelector(".record-sleeve"))?.height ?? null,
+    // What the lyric sheet is showing: how many lines, and whether any of them carry timing.
+    lyricLines: document.querySelectorAll(".lyrics-line").length,
+    lyricTimed: Array.from(document.querySelectorAll(".lyrics-line")).some((line) => {
+      const label = line.getAttribute("aria-label") ?? "";
+      return !/,\s*0:00$/.test(label);
+    }),
     trackRows: document.querySelectorAll(".tracklist .track").length,
     paperTapes: shelfWall ? shelfWall.querySelectorAll(".tape-face.is-paper").length : null,
     // The line being sung, printed on the tape's label under the artist.

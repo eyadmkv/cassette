@@ -104,6 +104,25 @@ export async function readAlbumTracks(): Promise<LocalTrack[]> {
   return albumTracks;
 }
 
+/**
+ * The words beside the first take: a real .lrc, one line every few seconds, so the still shows a
+ * sheet with lines in it rather than an empty one that looks like a bug.
+ */
+const FIRST_TAKE_LRC = [
+  "[00:12.00] the kettle",
+  "[00:19.50] the tape is already turning",
+  "[00:27.00] somebody laughs in the next room",
+  "[00:34.20] and the room keeps it",
+  "[00:41.00] first take, no one counting",
+  "[00:48.50] the door, the rain, the hum",
+  "[00:56.00] we kept all of it",
+  "[01:03.00] every wrong note and all",
+].join("\n");
+
+export async function readLyrics(): Promise<string | null> {
+  return FIRST_TAKE_LRC;
+}
+
 export async function albumArtwork(): Promise<string | null> {
   return null;
 }

@@ -29,7 +29,7 @@ const SIZES = process.env.SHOT_SIZES
       { width: 900, height: 640 },
       { width: 1280, height: 800 },
     ];
-const SCREENS = ["now-playing", "library", "local-shelf", "local-album", "crate-return", "crate", "crate-loading", "crate-empty", "crate-failed", "library-artists", "library-artists-count", "artist-page", "album-page", "album-failed", "album-missing", "liked", "liked-hover", "liked-readonly", "lyrics", "lyrics-plain", "lyrics-empty", "lyrics-error", "lyrics-dark", "source-open-dark", "verdict-win-dark", "app", "launch-shelf", "launch-crate", "launch-album", "launch-deck-a", "launch-deck-b", "launch-search"];
+const SCREENS = ["now-playing", "library", "local-shelf", "local-album", "crate-return", "crate", "crate-loading", "crate-empty", "crate-failed", "library-artists", "library-artists-count", "artist-page", "album-page", "album-failed", "album-missing", "liked", "liked-hover", "liked-readonly", "lyrics", "lyrics-local", "lyrics-plain", "lyrics-empty", "lyrics-error", "lyrics-dark", "source-open-dark", "verdict-win-dark", "app", "launch-shelf", "launch-crate", "launch-album", "launch-deck-a", "launch-deck-b", "launch-search"];
 
 /**
  * What each screen must hold once it has settled, per content area.
@@ -477,6 +477,13 @@ function expectation(screen, size, shot) {
       if (n.crateDividers) return `the count filing still draws ${n.crateDividers} letter tabs`;
       if (n.crateFrontRecords !== 3) return `the front record holds ${n.crateFrontRecords} records, expected the busiest artist's 3`;
     }
+  }
+  if (screen === "lyrics-local") {
+    // The words come from the file beside the song, so an empty sheet means the sidecar never
+    // reached the panel: that is the fault, and it looks exactly like a fixture problem.
+    if (!n) return "the sheet reported nothing";
+    if ((n.lyricLines ?? 0) < 4) return `${n.lyricLines ?? 0} lyric lines on the sheet, expected the sidecar's`;
+    if (!n.lyricTimed) return "the sheet is not following the song: the sidecar's timing did not arrive";
   }
   if (screen.startsWith("lyrics")) {
     const fault = foldFault(shot);
