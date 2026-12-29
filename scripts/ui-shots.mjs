@@ -389,6 +389,13 @@ function describe(numbers) {
   if (numbers.navFromBrand !== null && numbers.navFromBrand !== undefined) {
     parts.push(`tabs ${numbers.navFromBrand}px from the brand, right group ${numbers.rightGutter}px from the edge`);
   }
+  // The lit tab's ink, the face it is painted on, and the ratio between them, with the room it was
+  // taken in: a capture that cannot say its own contrast is a picture somebody has to interpret.
+  if (numbers.tabContrast !== null && numbers.tabContrast !== undefined) {
+    parts.push(`tab ink ${numbers.tabInk} on ${numbers.tabFace} = ${numbers.tabContrast}:1 in ${numbers.theme}`);
+  } else {
+    parts.push(`tab ink not measured in ${numbers.theme}`);
+  }
   if (numbers.searchResults !== null && numbers.searchResults !== undefined) {
     parts.push(`${numbers.searchResults} results, first section ends at ${numbers.searchSectionBottom}`);
   }
