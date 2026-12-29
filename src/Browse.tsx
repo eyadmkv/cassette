@@ -26,8 +26,14 @@ import { formatRelease, plural } from "./lib/format";
 import { appendLetterIndex } from "./lib/shelf-index";
 import { sortShelfAlbums } from "./lib/shelf-order";
 import { mixtapeItem } from "./lib/mixtape";
+import { artworkUrl, useLocalLibrary } from "./lib/local/library";
+import { readAlbumTracks } from "./lib/local/client";
+import type { LocalTrack } from "./lib/local/types";
+import { AlbumJCard } from "./AlbumJCard";
+import { recordPrint } from "./lib/record-print";
+import { albumSpineLines, localCopies, splitMerged } from "./lib/local/shelf";
 import { groupAlbumSides } from "./lib/album-sides";
-import type { ShelfSettings } from "./lib/shelf-settings";
+import type { ShelfOrder, ShelfSettings } from "./lib/shelf-settings";
 import {
   addPage,
   emptyCollection,
@@ -428,6 +434,7 @@ export function Browse({
     onPlayContext,
     onQueue,
   };
+  if (route.name === "album" && route.local) return <LocalAlbumView albumKey={route.id} {...shared} />;
   if (route.name === "album") return <AlbumView id={route.id} {...shared} />;
   if (route.name === "artist") return <ArtistView id={route.id} {...shared} />;
   if (route.name === "playlist") return <PlaylistView id={route.id} {...shared} />;
@@ -559,6 +566,21 @@ function PlaylistShelf({
   );
 }
 
+/**
+ * One run, one sort.
+ *
+ * A local tape is the same object as any other, so it stands in the run by its own name rather
+ * than in a block after it. The two orders that are not by name — recently played, and the order
+ * the albums were added in — have no name position to hold, so there the local tapes follow the
+ * run instead of being filed into a sequence that is not alphabetical.
+ */
+function interleave(albums: ShelfItem[], local: ShelfItem[], order: ShelfOrder): ShelfItem[] {
+  if (!local.length) return albums;
+  if (order !== "artist-a-z") return [...albums, ...local];
+  const combined = [...albums, ...local];
+  return combined.sort((left, right) => left.name.localeCompare(right.name, undefined, { sensitivity: "base" }));
+}
+
 function AlbumShelf({
   catalog,
   onOpen,
@@ -573,6 +595,8 @@ function AlbumShelf({
   shelfSettings: ShelfSettings;
 }) {
   const index = useSavedAlbumIndex(catalog);
+  // Asked for before any early return: a hook cannot sit behind one.
+  const local = useLocalLibrary();
   const recent = useLoad<{ items: Track[] }>(
     `library:recently-played:${shelfSettings.shelfOrder}`,
     (signal) => shelfSettings.shelfOrder === "recently-played"
@@ -598,7 +622,14 @@ function AlbumShelf({
     shelfSettings.shelfOrder,
     recent.state === "ready" ? recent.data.items : [],
   );
-  const items = orderedAlbums.map((album: Album) => ({
+  // One album is one tape: a local album with the same artist and album as a Spotify one joins
+  // that tape rather than standing beside it, and the page says how many tracks are on this
+  // computer. A folder tape is its own object, because a folder is not a release anybody pressed.
+  const { own, merged } = splitMerged(
+    local.albums,
+    orderedAlbums.map((album) => ({ id: album.id, name: album.name, artists: album.artists })),
+  );
+  const items: ShelfItem[] = orderedAlbums.map((album: Album) => ({
     id: album.id,
     name: album.name,
     by: album.artists,
@@ -606,7 +637,25 @@ function AlbumShelf({
     spineImage: album.spineImage,
     uri: album.uri,
     trackCount: album.totalTracks,
+    onThisComputer: merged.get(album.id)?.tracks,
   }));
+  const localItems: ShelfItem[] = own.map((album) => {
+    const lines = albumSpineLines(album);
+    return {
+      id: album.albumKey,
+      name: lines.title,
+      by: lines.sub,
+      image: artworkUrl(album.artwork),
+      trackCount: album.tracks,
+      // A hand-cut insert and a blank card are different objects; the face says which this is.
+      face: album.artwork ? "art" : "blank",
+      source: "local",
+      // The name was written by a person, so it is set at 600 rather than printed at 800.
+      written: true,
+      // A home recording carries no factory print; a multi-disc album says which disc it opens on.
+      side: lines.side,
+    };
+  });
 
   return (
     <>
@@ -618,9 +667,9 @@ function AlbumShelf({
       )}
       <Shelf
         label="Saved albums"
-        items={items}
-        totalItems={index.total}
-        letterIndex={appendLetterIndex({}, orderedAlbums, 0)}
+        items={interleave(items, localItems, shelfSettings.shelfOrder)}
+        totalItems={(index.total ?? 0) + localItems.length}
+        letterIndex={appendLetterIndex({}, interleave(items, localItems, shelfSettings.shelfOrder), 0)}
         letterIndexStatus={index.status}
         letterIndexMessage={index.message}
         resumeLetterIndex={index.resume}
@@ -630,7 +679,7 @@ function AlbumShelf({
         rememberPosition={shelfSettings.rememberPosition}
         onPlay={onPlayContext}
         onPlayItem={onShelfTrack}
-        onOpen={(item) => onOpen({ name: "album", id: item.id })}
+        onOpen={(item) => onOpen({ name: "album", id: item.id, local: item.source === "local" })}
         openDeck={() => onOpen({ name: "now" })}
       />
     </>
@@ -984,6 +1033,90 @@ function ArtistCredit({
   );
 }
 
+/**
+ * The album page for something that lives on this computer.
+ *
+ * Same record, same sleeve, same printed notes: the sleeve is the cover when the files carried
+ * one, and written paper when they did not. The J-card is gated on both halves, so a local album
+ * with artwork shows its cover and never the blank card.
+ */
+function LocalAlbumView({
+  albumKey,
+  canGoBack,
+  onBack,
+  onOpen,
+}: DetailProps & { albumKey: string }) {
+  const library = useLocalLibrary();
+  const album = library.albums.find((held) => held.albumKey === albumKey);
+  const [tracks, setTracks] = useState<LocalTrack[]>([]);
+  const [failure, setFailure] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    setTracks([]);
+    setFailure(null);
+    void readAlbumTracks(albumKey)
+      .then((found) => {
+        if (live) setTracks(found);
+      })
+      .catch((error: unknown) => {
+        if (live) setFailure(error instanceof Error ? error.message : String(error));
+      });
+    return () => {
+      live = false;
+    };
+  }, [albumKey]);
+
+  const lines = album ? albumSpineLines(album) : { title: "This folder", sub: "", subIsPath: false };
+  const cover = artworkUrl(album?.artwork);
+  const print = recordPrint({
+    totalTracks: tracks.length || album?.tracks,
+    folder: album && !album.album.trim() ? lines.title : undefined,
+  });
+  const rows: Track[] = tracks.map((track) => ({
+    id: track.path,
+    title: track.title,
+    artist: track.artist,
+    album: album?.album || lines.title,
+    albumId: track.albumKey,
+    ...(track.discNumber === undefined ? {} : { discNumber: track.discNumber }),
+    durationMs: track.durationMs,
+  }));
+
+  return (
+    <section className="page record">
+      <Header canGoBack={canGoBack} onBack={onBack} onOpen={onOpen} label={album?.albumArtist || undefined} />
+      <div className="record-grid">
+        <aside className="record-left">
+          <div className="record-sleeve">
+            {cover ? (
+              <Artwork src={cover} fallback={<AlbumJCard name={lines.title} />} />
+            ) : (
+              <AlbumJCard name={lines.title} />
+            )}
+          </div>
+          <div className="record-notes">
+            <h2 dir="auto">{lines.title}</h2>
+            {lines.sub && <p className="record-artist" dir="auto">{lines.sub}</p>}
+            {print && <p className="record-print">{print}</p>}
+          </div>
+        </aside>
+        <div className="record-body">
+          <div className="record-side">
+            {failure ? (
+              <p role="alert">{failure}</p>
+            ) : (
+              <>
+                <p className="fine">These files are on this computer. Playing them from here is not wired up yet.</p>
+                <TrackList tracks={rows} onPlay={() => undefined} empty="This folder has no tracks Cassette can read." />
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function AlbumView({
   id,
   catalog,
@@ -1000,6 +1133,8 @@ function AlbumView({
   // is a fresh load rather than the same cached failure.
   const [attempt, setAttempt] = useState(0);
   const album = useLoad(`album:${id}:${attempt}`, (signal) => catalog.album(id, signal));
+  // Asked before the early returns: the merge count is part of what the record says about itself.
+  const local = useLocalLibrary();
   const tracks = usePagedLoad(`album-tracks:${id}`, (offset, signal) => catalog.albumTracks(id, offset, signal));
   const previousSide = useRef<string | null>(null);
   const [sideFlipping, setSideFlipping] = useState(false);
@@ -1135,9 +1270,12 @@ function AlbumView({
               <ArtistCredit artists={data.artists} credits={artistCredits(data)} onOpen={onOpen} />
             </p>
             <p className="record-print">
-              {[data.albumType, formatRelease(data.releaseDate, data.releasePrecision), data.totalTracks ? plural(data.totalTracks, "track") : undefined]
-                .filter(Boolean)
-                .join(" · ")}
+              {recordPrint({
+                albumType: data.albumType,
+                release: formatRelease(data.releaseDate, data.releasePrecision),
+                totalTracks: data.totalTracks,
+                onThisComputer: localCopies(local.albums, data.artists, data.name),
+              })}
             </p>
           </div>
 
