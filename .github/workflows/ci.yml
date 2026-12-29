@@ -21,6 +21,20 @@ jobs:
       - run: npm ci
       - name: Typecheck
         run: npm run typecheck
+      # A typecheck that checks nothing exits 0, and this repository's root tsconfig is a
+      # solution-style project with an empty `files` array, so bare `tsc --noEmit` succeeds
+      # whatever the code says. That is how a whole branch was reported typecheck-clean while two
+      # required props were missing. This asserts the command really reads the source, so a job
+      # that produces no diagnostics cannot pass by producing no work.
+      - name: Prove the typecheck reads the source
+        run: |
+          set -euo pipefail
+          count=$(npx tsc -p tsconfig.app.json --noEmit --listFiles | grep -c "/src/" || true)
+          echo "the app project reads $count source files"
+          if [ "$count" -lt 50 ]; then
+            echo "typecheck read $count source files; it is checking nothing" >&2
+            exit 1
+          fi
       - name: Lint
         run: npm run lint
       - name: Unit tests
