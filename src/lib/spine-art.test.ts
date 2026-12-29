@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_PALETTE } from "./palette";
 import {
   PALETTE_CACHE_LIMIT,
@@ -98,5 +98,106 @@ describe("the palette cache", () => {
     rememberPalette("https://covers.example/a.jpg", palette);
     forgetPalettes();
     expect(rememberedPalette("https://covers.example/a.jpg")).toBeUndefined();
+  });
+});
+
+describe("one cover, one request", () => {
+  const url = "https://i.scdn.co/image/ab67616d00001e02cover";
+  const pixels = new Uint8ClampedArray(32 * 32 * 4);
+  for (let index = 0; index < pixels.length; index += 4) {
+    pixels[index] = 200;
+    pixels[index + 1] = 40;
+    pixels[index + 2] = 30;
+    pixels[index + 3] = 255;
+  }
+
+  /** Stand in for the browser: an optional cover already on screen, a canvas, and an Image that
+   *  records every request it makes. */
+  const install = (options: { mounted?: boolean; tainted?: boolean } = {}) => {
+    const requests: string[] = [];
+    const element = {
+      src: url,
+      currentSrc: url,
+      complete: true,
+      naturalWidth: 300,
+      crossOrigin: "anonymous",
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    };
+    // Only the element on screen can taint the canvas; a cover the sampler fetched itself is
+    // always a CORS response, so the fallback read still works.
+    let drawnFrom: unknown = null;
+    const canvas = {
+      width: 0,
+      height: 0,
+      getContext: () => ({
+        drawImage: (source: unknown) => {
+          drawnFrom = source;
+        },
+        getImageData: () => {
+          if (options.tainted && drawnFrom !== null && drawnFrom === element) {
+            throw new Error("SecurityError: the canvas has been tainted");
+          }
+          return { data: pixels };
+        },
+      }),
+    };
+    // Mounting a tape is its <img> asking for the cover once.
+    if (options.mounted) requests.push(url);
+    vi.stubGlobal("window", {});
+    vi.stubGlobal("document", {
+      images: options.mounted ? [element] : [],
+      createElement: () => canvas,
+    });
+    class FakeImage {
+      crossOrigin: string | null = null;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      set src(value: string) {
+        requests.push(value);
+        queueMicrotask(() => this.onload?.());
+      }
+    }
+    vi.stubGlobal("Image", FakeImage);
+    return requests;
+  };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    forgetPalettes();
+  });
+
+  it("costs one request for two mounts of the same tape, not two", async () => {
+    const requests = install({ mounted: true });
+    const first = await sampleCoverPalette(url);
+    const second = await sampleCoverPalette(url);
+    // The element on screen made the one request; the sampler read it and then read its cache.
+    expect(requests).toHaveLength(1);
+    expect(first).not.toBeNull();
+    expect(second).toEqual(first);
+  });
+
+  it("reads the cover itself once when the tape is not on screen, and not again", async () => {
+    const requests = install();
+    const first = await sampleCoverPalette(url);
+    const second = await sampleCoverPalette(url);
+    expect(requests).toHaveLength(1);
+    expect(first).not.toBeNull();
+    expect(second).toEqual(first);
+  });
+
+  it("shares one read between two tapes wearing the same cover at the same moment", async () => {
+    const requests = install();
+    const [a, b] = await Promise.all([sampleCoverPalette(url), sampleCoverPalette(url)]);
+    expect(requests).toHaveLength(1);
+    expect(a).toEqual(b);
+  });
+
+  it("falls back to its own read when the cover on screen cannot be read back", async () => {
+    // A tainted canvas throws; the colours must still arrive, at the cost of one request.
+    const requests = install({ mounted: true, tainted: true });
+    const palette = await sampleCoverPalette(url);
+    expect(requests).toHaveLength(2);
+    expect(palette).not.toBeNull();
   });
 });

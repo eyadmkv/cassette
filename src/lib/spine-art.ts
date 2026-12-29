@@ -151,8 +151,86 @@ export function sampleCoverPalette(
   });
 }
 
-/** Load a cover once, sample it at 32x32, remember the answer and hand it to everyone waiting. */
+/** The image element already on screen showing this cover, if there is one. */
+function mountedCover(imageUrl: string): HTMLImageElement | null {
+  if (typeof document === "undefined" || !document.images) return null;
+  for (const image of Array.from(document.images)) {
+    if ((image.currentSrc || image.src) !== imageUrl) continue;
+    // A cross-origin cover drawn without CORS taints the canvas, so only a CORS one can be read.
+    if (image.crossOrigin !== "anonymous" && !sameOrigin(imageUrl)) continue;
+    return image;
+  }
+  return null;
+}
+
+const sameOrigin = (url: string): boolean => {
+  if (typeof location === "undefined") return false;
+  try {
+    return new URL(url).origin === location.origin;
+  } catch {
+    return false;
+  }
+};
+
+/** Draw a cover into the 32x32 sampling canvas. `undefined` means this cover could not be read. */
+function paletteFromImage(source: CanvasImageSource): Palette | null | undefined {
+  try {
+    const side = 32;
+    const canvas = document.createElement("canvas");
+    canvas.width = side;
+    canvas.height = side;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (!context) return undefined;
+    context.drawImage(source, 0, 0, side, side);
+    const pixels = context.getImageData(0, 0, side, side).data;
+    const samples: Rgb[] = [];
+    for (let index = 0; index < pixels.length; index += 16) {
+      if (pixels[index + 3] >= 128) samples.push([pixels[index], pixels[index + 1], pixels[index + 2]]);
+    }
+    return samples.length ? paletteFromSamples(samples) : null;
+  } catch {
+    // A tainted canvas throws here, which is the cue to read the cover ourselves.
+    return undefined;
+  }
+}
+
+/** Sample the element already on screen, waiting for it if it is still loading. */
+function sampleMounted(image: HTMLImageElement): Promise<Palette | null | undefined> {
+  const drawn = () =>
+    image.complete && image.naturalWidth > 0 ? paletteFromImage(image) : undefined;
+  if (image.complete) return Promise.resolve(drawn());
+  return new Promise((resolve) => {
+    const done = () => {
+      image.removeEventListener("load", done);
+      image.removeEventListener("error", done);
+      resolve(drawn());
+    };
+    image.addEventListener("load", done);
+    image.addEventListener("error", done);
+  });
+}
+
+/**
+ * Load a cover once, sample it at 32x32, remember the answer and hand it to everyone waiting.
+ *
+ * The element on screen is tried first: it made the same CORS request, so drawing it costs no
+ * request and no second decode. A cover that is not mounted, or one whose canvas cannot be read,
+ * is fetched here instead, which is exactly what this did before.
+ */
 function readCoverPalette(imageUrl: string): Promise<Palette | null> {
+  const mounted = mountedCover(imageUrl);
+  const sampled = mounted ? sampleMounted(mounted) : Promise.resolve(undefined);
+  return sampled
+    .then((palette) => (palette === undefined ? loadCoverPalette(imageUrl) : palette))
+    .then((palette) => {
+      rememberPalette(imageUrl, palette);
+      loading.delete(imageUrl);
+      return palette;
+    });
+}
+
+/** Read a cover with its own image element, for one that is not on screen. */
+function loadCoverPalette(imageUrl: string): Promise<Palette | null> {
   return new Promise((resolve) => {
     const image = new Image();
     image.crossOrigin = "anonymous";
@@ -160,30 +238,10 @@ function readCoverPalette(imageUrl: string): Promise<Palette | null> {
     const finish = (palette: Palette | null) => {
       image.onload = null;
       image.onerror = null;
-      rememberPalette(imageUrl, palette);
-      loading.delete(imageUrl);
       resolve(palette);
     };
     image.onerror = () => finish(null);
-    image.onload = () => {
-      try {
-        const side = 32;
-        const canvas = document.createElement("canvas");
-        canvas.width = side;
-        canvas.height = side;
-        const context = canvas.getContext("2d", { willReadFrequently: true });
-        if (!context) return finish(null);
-        context.drawImage(image, 0, 0, side, side);
-        const pixels = context.getImageData(0, 0, side, side).data;
-        const samples: Rgb[] = [];
-        for (let index = 0; index < pixels.length; index += 16) {
-          if (pixels[index + 3] >= 128) samples.push([pixels[index], pixels[index + 1], pixels[index + 2]]);
-        }
-        finish(samples.length ? paletteFromSamples(samples) : null);
-      } catch {
-        finish(null);
-      }
-    };
+    image.onload = () => finish(paletteFromImage(image) ?? null);
     image.src = imageUrl;
   });
 }

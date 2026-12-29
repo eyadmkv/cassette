@@ -26,6 +26,8 @@ export function Artwork({
   }) {
   // Keyed by the URL, so an album that failed does not poison the next one that has a good cover.
   const [failed, setFailed] = useState<string | null>(null);
+  // The URL that had to be fetched without CORS, so a refused cover still shows its picture.
+  const [plainSrc, setPlainSrc] = useState<string | null>(null);
   if (!src || failed === src) return <>{fallback}</>;
   return (
     <img
@@ -33,7 +35,18 @@ export function Artwork({
       src={src}
       alt={alt}
       className={className}
-      onError={() => setFailed(src)}
+      // The same request the colour sampler makes, so the browser decodes the cover once and the
+      // sampler can read back the element already on screen instead of loading its own copy.
+      crossOrigin={plainSrc === src ? undefined : "anonymous"}
+      onError={() => {
+        // A CDN that stops sending the CORS header would otherwise take the picture down with it.
+        // Retry once without it: the colours fall back to the default, the cover stays.
+        if (plainSrc !== src) {
+          setPlainSrc(src);
+          return;
+        }
+        setFailed(src);
+      }}
     />
   );
 }
