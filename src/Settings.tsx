@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { LocalFolder } from "./LocalFolder";
+import { localLibraryEnabled } from "./lib/local/feature";
 import type { AuthState } from "./lib/session";
 import type { PlaybackSnapshot } from "./lib/playback";
 import type { UpdateState } from "./lib/update";
@@ -557,7 +558,9 @@ export function Settings({
         )}
       </div>
 
-      <LocalFolder />
+      {/* The folder panel is not offered at all while the feature is off: an absent control is
+          not a bug report, a greyed-out one is. */}
+      {localLibraryEnabled() ? <LocalFolder /> : null}
 
       <div className="panel">
         <h2>Updates</h2>

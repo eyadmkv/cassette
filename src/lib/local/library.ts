@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { isTauri } from "../native";
 import { readAlbums } from "./client";
+import { localLibraryEnabled } from "./feature";
 import type { AlbumSummary } from "./types";
 
 /** A cover the scan cached is a file on disk, and the webview needs it as a URL to draw it. */
@@ -47,6 +48,9 @@ export type LocalLibrary = {
 
 /** Every album in the local library, page by page. The album is the unit, so a page never splits one. */
 export async function readAllLocalAlbums(): Promise<AlbumSummary[]> {
+  // Off means nothing is read: the folder is not asked about, so a stale index cannot put tapes on
+  // a shelf that is not offering the feature.
+  if (!localLibraryEnabled()) return [];
   const albums: AlbumSummary[] = [];
   let offset = 0;
   // A library of a few thousand albums is a handful of pages; this bound only stops a server that
@@ -67,6 +71,14 @@ export function useLocalLibrary(): LocalLibrary & { reload: () => void } {
   const reload = useCallback(() => setAttempt((count) => count + 1), []);
   useEffect(() => {
     let live = true;
+    if (!localLibraryEnabled()) {
+      // Ready with nothing in it, not loading: a shelf that waits forever for a feature that is off
+      // is a shelf that looks broken.
+      setState({ status: "ready", albums: [] });
+      return () => {
+        live = false;
+      };
+    }
     setState({ status: "loading", albums: [] });
     void readAllLocalAlbums()
       .then((albums) => {
