@@ -10,7 +10,7 @@ import { ConnectionNotice } from "./ConnectionNotice";
 import { pageFailure } from "./lib/page-failure";
 import { Crate } from "./Crate";
 import { buildCrate, type CrateOrder } from "./lib/crate";
-import { readCrateFront, writeCrateFront } from "./lib/crate-front";
+import { clearCrateFront, readCrateFront, writeCrateFront } from "./lib/crate-front";
 import { crateRun } from "./lib/crate-layout";
 import { TopTape } from "./TopTape";
 import { tapeCount } from "./lib/tape-count";
@@ -724,10 +724,17 @@ function ArtistCrate({ catalog, onOpen }: { catalog: Catalog; onOpen: (route: Ro
         <CrateSort
           order={order}
           onChange={(next) => {
+            if (next === order) return;
             setOrder(next);
-            // The record at the front keeps its place if the new filing holds it, and the
-            // remembered order follows, so the two are never remembered apart.
-            if (frontKey) writeCrateFront({ order: next, key: frontKey });
+            // Re-filing is not the same event as leaving the crate and coming back. The
+            // remembered front is a position in the filing it was stored with, so it says nothing
+            // about the new arrangement: a person asking to see the crate filed differently is
+            // asking to see it arranged, and the front of a new arrangement is its first record.
+            // Leaving a record and returning still lands where you were, which is what the memory
+            // is for.
+            setFront(0);
+            setFrontKey(null);
+            clearCrateFront();
           }}
         />
       </div>

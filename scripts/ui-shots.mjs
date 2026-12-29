@@ -4,8 +4,8 @@
  *
  *   node scripts/ui-shots.mjs [screen ...]
  *
- * Writes one PNG per screen at each size into /downloads/ui-shots, and fails the run when a
- * frame does not hold what that screen is supposed to hold.
+ * Writes one PNG per screen at each size into SHOT_OUT (/downloads/ui-shots by default), and
+ * fails the run when a frame does not hold what that screen is supposed to hold.
  *
  * The viewport is pinned through the browser's own device emulation, not through a window flag:
  * a 640px window laid the page out at 553px and every fold measurement made from it was against
@@ -17,7 +17,9 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-const OUT = "/downloads/ui-shots";
+// Where the frames go. CI has no /downloads, so it names its own directory rather than the job
+// failing on a folder this machine happens to have.
+const OUT = process.env.SHOT_OUT ?? "/downloads/ui-shots";
 /** The content areas to shoot at. 1440x790 is the window he runs; 900x640 is the floor. */
 const SIZES = process.env.SHOT_SIZES
   ? process.env.SHOT_SIZES.split(",").map((pair) => {
@@ -81,6 +83,17 @@ async function serving() {
 }
 
 /** A devtools connection, so the viewport can be pinned and the page asked what it shows. */
+/** Run an expression in whatever page is loaded, before the next navigation. */
+async function evaluateOnPage(client, session, expression) {
+  try {
+    const answer = await client.send("Runtime.evaluate", { expression, returnByValue: true }, session);
+    return answer.result?.result?.value;
+  } catch {
+    // Nothing is loaded yet, which is fine: there is no front to forget.
+    return false;
+  }
+}
+
 async function devtools() {
   const chrome = spawn(CHROME, [...BASE, "about:blank"], { stdio: "ignore", detached: true });
   let wsUrl = null;
@@ -156,6 +169,11 @@ async function shoot(client, screen, size) {
     // The deck pair differs in one thing only: which record is playing. The session stub reads it
     // from the URL, so both frames are the same screen with a different record in it.
     const track = screen === "launch-deck-b" ? "&track=b" : screen === "launch-deck-a" ? "&track=a" : "";
+    // The crate remembers its front across a page load, which is the point of it, so a screen shot
+    // after the one that flipped the crate inherited that record and `library-artists-count` read
+    // the previous screen's artist instead of the busiest one. Each screen starts with no
+    // remembered front. The theme choice is left alone: that one is meant to persist.
+    await evaluateOnPage(client, session, "(() => { try { localStorage.removeItem('cassette.crate.front'); return true; } catch { return false; } })()");
     await client.send("Page.navigate", { url: `http://localhost:${PORT}/index.html?screen=${screen}${track}${process.env.SHOT_THEME ? `&theme=${process.env.SHOT_THEME}` : ""}` }, session);
 
     const evaluate = async (expression) => {
@@ -230,7 +248,13 @@ async function shoot(client, screen, size) {
     if (screen === "library-artists-count") {
       // The filing is changed through the control, not by a prop: a still that reached the
       // second order some other way would not show what pressing it does.
-      const opened = await evaluate(`(() => { const button = document.querySelector('.crate-sort-button'); if (!button) return false; button.click(); return true; })()`);
+      // The control arrives with the filing it sorts, so it is waited for rather than assumed:
+      // pressing before it lands failed this screen intermittently and looked like a broken crate.
+      let opened = false;
+      for (let tries = 0; tries < 60 && !opened; tries += 1) {
+        opened = Boolean(await evaluate(`(() => { const button = document.querySelector('.crate-sort-button'); if (!button) return false; button.click(); return true; })()`));
+        if (!opened) await delay(150);
+      }
       if (!opened) return { file, ok: false, settled: false, state: "", numbers: null, note: "the Artists tab has no sort control" };
       let chosen = false;
       for (let tries = 0; tries < 20 && !chosen; tries += 1) {
@@ -547,7 +571,20 @@ function expectation(screen, size, shot) {
 
 async function main() {
   const requested = process.argv.slice(2);
+  // A name that is not a screen used to shoot nothing and exit 0, which is the same shape as the
+  // typecheck that read no files: the run looks like a pass because it did no work.
+  const unknown = requested.filter((name) => !SCREENS.includes(name));
+  if (unknown.length) {
+    console.error(`No such screen: ${unknown.join(", ")}. Known screens: ${SCREENS.join(", ")}`);
+    process.exitCode = 1;
+    return;
+  }
   const screens = requested.length ? requested : SCREENS;
+  if (!screens.length) {
+    console.error("No screens to shoot, so this run proves nothing.");
+    process.exitCode = 1;
+    return;
+  }
   await mkdir(OUT, { recursive: true });
 
   // A server left running from another checkout answers these URLs with that checkout's code,
@@ -587,6 +624,15 @@ async function main() {
       }
     }
     const failed = results.filter((entry) => !entry.ok || !entry.settled || entry.wrong);
+    // Every screen asked for, at every size, has to have produced a result. A run that shot fewer
+    // frames than it was asked for is a run that skipped work, not one that passed.
+    const expected = screens.length * SIZES.length;
+    if (results.length !== expected) {
+      console.error(`shot ${results.length} of ${expected} frames: ${screens.length} screens at ${SIZES.length} sizes.`);
+      process.exitCode = 1;
+      return;
+    }
+    console.log(`${results.length - failed.length}/${results.length} frames held.`);
     process.exitCode = failed.length ? 1 : 0;
   } finally {
     client?.close();
