@@ -66,6 +66,12 @@
    between the second and third words of a right-to-left line and left the first two joined, which
    in Arabic is not a missing space, it is a different word. */
 .lyrics-word + .lyrics-word { margin-inline-start: .28em; }
+/* A right-to-left line puts a real space between its words in the markup instead, so the gap
+   comes from the shaper, which measures the glyphs it laid out, rather than from a margin, which
+   measures the advance boxes those glyphs do not always agree with. Measured on the 00:24 line of
+   a real sheet the margin produced ink gaps of 7 to 11 pixels; the space gives 8 five times and
+   9 once. The margin stays for the lines that read left to right, where it is doing its job. */
+.lyrics-line[dir="rtl"] .lyrics-word + .lyrics-word { margin-inline-start: 0; }
 
 /* The word being sung fills across its own start and end. The panel sets the duration and
    a delay counted from the word's start, negative when the song is already inside it, so the
