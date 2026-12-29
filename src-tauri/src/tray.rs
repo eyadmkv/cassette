@@ -18,6 +18,10 @@ use tauri::{AppHandle, Manager};
 
 const TRAY_ID: &str = "cassette";
 
+/// The gap between the strip and the edge of the monitor, and the height it clears
+/// above the click.
+const EDGE_GAP: f64 = 8.0;
+
 /// The tray window's label, as it is declared in tauri.conf.json.
 pub const MINI_WINDOW: &str = "tray";
 
@@ -85,6 +89,55 @@ fn show_main(app: &AppHandle) {
     }
 }
 
+/// Where the strip goes for a click at `point`, on a monitor that starts at `origin`
+/// and measures `bounds`. Everything is physical pixels.
+///
+/// The monitor's own origin is part of the answer. A second display does not start at
+/// (0, 0), so clamping to `8..bounds - 8` alone drags the strip onto the primary
+/// monitor's coordinate space and leaves it there. Pure, so the arithmetic can be
+/// tested without a display.
+fn popup_origin(
+    point: (f64, f64),
+    window: (f64, f64),
+    origin: (f64, f64),
+    bounds: (f64, f64),
+) -> (f64, f64) {
+    let (width, height) = window;
+    let left = origin.0 + EDGE_GAP;
+    let top = origin.1 + EDGE_GAP;
+    let right = origin.0 + bounds.0 - width - EDGE_GAP;
+    let bottom = origin.1 + bounds.1 - height - EDGE_GAP;
+    let x = point.0 - width / 2.0;
+    let y = point.1 - height - EDGE_GAP;
+    (
+        x.clamp(left, right.max(left)),
+        y.clamp(top, bottom.max(top)),
+    )
+}
+
+/// Write one diagnostic line about where the strip was placed, when asked to.
+///
+/// Opt-in only: `CASSETTE_TRAY_LOG` names the file to append to. This used to write
+/// to `tray-position.log` in the app's data folder on every click, with no cap, no
+/// rotation and no way to turn it off, which is a file that grows for as long as
+/// somebody keeps clicking the icon.
+fn log_position(line: &str) {
+    let Some(target) = std::env::var_os("CASSETTE_TRAY_LOG") else {
+        return;
+    };
+    if target.is_empty() {
+        return;
+    }
+    let path = PathBuf::from(target);
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    if let Ok(mut file) = fs::OpenOptions::new().create(true).append(true).open(&path) {
+        use std::io::Write;
+        let _ = file.write_all(line.as_bytes());
+    }
+}
+
 /// Open the tray window above the icon, or put it away if it is already up.
 ///
 /// Everything here is in physical pixels, because that is what the click and the monitor report:
@@ -108,43 +161,46 @@ fn toggle_mini(app: &AppHandle, at: Option<tauri::PhysicalPosition<f64>>) {
             .unwrap_or(tauri::PhysicalSize::new(380, 164));
         let width = f64::from(size.width);
         let height = f64::from(size.height);
-        let mut x = point.x - width / 2.0;
-        let mut y = point.y - height - 8.0;
-        if let Ok(Some(monitor)) = window.current_monitor() {
-            let bounds = monitor.size();
-            let max_x = f64::from(bounds.width) - width - 8.0;
-            let max_y = f64::from(bounds.height) - height - 8.0;
-            x = x.clamp(8.0, max_x.max(8.0));
-            y = y.clamp(8.0, max_y.max(8.0));
-        }
-        let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
-        // Written down because the only honest test of this is on a real display, at whatever
-        // scaling it happens to run: when it opens in the wrong place, these four numbers say
-        // whether the click, the window or the monitor was the one that lied.
-        let bounds = window
-            .current_monitor()
+        // The monitor the click landed on, not the one the window is on: the window is
+        // hidden before it is placed, so its own monitor is wherever it last opened.
+        let monitor = app
+            .monitor_from_point(point.x, point.y)
             .ok()
             .flatten()
+            .or_else(|| window.current_monitor().ok().flatten());
+        let (x, y) = match monitor.as_ref() {
+            Some(monitor) => {
+                let bounds = monitor.size();
+                let origin = monitor.position();
+                popup_origin(
+                    (point.x, point.y),
+                    (width, height),
+                    (f64::from(origin.x), f64::from(origin.y)),
+                    (f64::from(bounds.width), f64::from(bounds.height)),
+                )
+            }
+            None => (point.x - width / 2.0, point.y - height - EDGE_GAP),
+        };
+        let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
+        // Written down because the only honest test of this is on a real display, at whatever
+        // scaling it happens to run: when it opens in the wrong place, these numbers say
+        // whether the click, the window or the monitor was the one that lied.
+        let note = monitor
+            .as_ref()
             .map(|monitor| {
-                let size = monitor.size();
-                format!("{}x{}@{:?}", size.width, size.height, monitor.position())
+                let bounds = monitor.size();
+                format!(
+                    "{}x{}@{:?}",
+                    bounds.width,
+                    bounds.height,
+                    monitor.position()
+                )
             })
             .unwrap_or_else(|| "no monitor".to_string());
-        let line = format!(
+        log_position(&format!(
             "click {:.0},{:.0} window {}x{} at {:.0},{:.0} monitor {}\n",
-            point.x, point.y, size.width, size.height, x, y, bounds
-        );
-        if let Ok(dir) = app.path().app_data_dir() {
-            let _ = fs::create_dir_all(&dir);
-            if let Ok(mut file) = fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(dir.join("tray-position.log"))
-            {
-                use std::io::Write;
-                let _ = file.write_all(line.as_bytes());
-            }
-        }
+            point.x, point.y, size.width, size.height, x, y, note
+        ));
     }
     let _ = window.show();
     let _ = window.set_focus();
@@ -175,7 +231,7 @@ fn install(app: &AppHandle) -> Result<(), String> {
 
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
         .menu(&menu)
-        // A left click brings the window back; the menu is on the right button.
+        // A left click opens the mini player; the menu is on the right button.
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "player" => toggle_mini(app, None),
@@ -263,6 +319,62 @@ mod tests {
         assert_eq!(
             close_action(behaviour(false, false), false),
             CloseAction::Quit
+        );
+    }
+
+    #[test]
+    fn the_strip_stays_on_the_monitor_the_click_came_from() {
+        // A display to the right of the primary. The clamp has to start at that display's
+        // own origin, or the strip is pulled back to the primary monitor's coordinates.
+        assert_eq!(
+            popup_origin(
+                (2320.0, 40.0),
+                (380.0, 164.0),
+                (1920.0, 0.0),
+                (1920.0, 1080.0)
+            ),
+            (2130.0, 8.0)
+        );
+        // A display to the left, whose origin is negative.
+        assert_eq!(
+            popup_origin(
+                (-100.0, 30.0),
+                (380.0, 164.0),
+                (-1920.0, 0.0),
+                (1920.0, 1080.0)
+            ),
+            (-388.0, 8.0)
+        );
+        // A display below the primary, whose origin is positive in y only.
+        assert_eq!(
+            popup_origin(
+                (400.0, 1100.0),
+                (380.0, 164.0),
+                (0.0, 1080.0),
+                (1920.0, 1080.0)
+            ),
+            (210.0, 1088.0)
+        );
+    }
+
+    #[test]
+    fn a_click_in_the_middle_of_the_primary_is_unchanged() {
+        assert_eq!(
+            popup_origin(
+                (960.0, 1070.0),
+                (380.0, 164.0),
+                (0.0, 0.0),
+                (1920.0, 1080.0)
+            ),
+            (770.0, 898.0)
+        );
+    }
+
+    #[test]
+    fn a_display_smaller_than_the_strip_pins_it_to_the_corner() {
+        assert_eq!(
+            popup_origin((150.0, 110.0), (380.0, 164.0), (0.0, 0.0), (300.0, 120.0)),
+            (8.0, 8.0)
         );
     }
 
