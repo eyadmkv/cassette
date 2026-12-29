@@ -60,6 +60,12 @@ Error generating stack: `+A.message+`
    (Lyrics, Playback, Discord, and so on) sit above h3s and are untouched. */
 p:has(+ h2){display:none}
 
+/* ---- design audit: only the hero fades in; everything else is there on load ---- */
+/* The reveal was opacity 0 to 1 with a 28px rise, fired by an intersection
+   observer, on 34 elements. Below the hero it now starts at its final state, so
+   a section is drawn before it is scrolled to. The hero keeps its entrance. */
+.reveal:not(#top *){opacity:1!important;transform:none!important;transition:none!important}
+
 </style>
   </head>
   <body>
