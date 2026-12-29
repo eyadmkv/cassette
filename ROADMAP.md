@@ -4,6 +4,8 @@
 
 The detail - phases, priorities and release gates - lives in [docs/roadmap.md](docs/roadmap.md). This page is the short answer: what is in the build you can download, what is deliberately off, and what is next.
 
+What the screenshot gates protect: each gated screen is one where a still can look right and be wrong - a tab whose label disappeared into its own pill, a crate that forgot where you were, a sleeve that letterboxed its art - so every gate drives the real interaction or asserts a relationship (ink against its surface, a box's shape against its rule, a key against a hand) rather than pinning pixels.
+
 ## Now, in 0.13.4
 
 - The tape behaves like a tape: the pack on each hub follows the length actually wound there, the hubs turn at the speed the tape runs, and Next and Back wind there instead of cutting.
