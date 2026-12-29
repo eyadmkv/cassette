@@ -1,15 +1,21 @@
 name: Landing page
 
 # The app pushes to main constantly and the page changes rarely, so this deploy is restricted to
-# the files it serves, the version it reports and its own definition. Anything else on main leaves
-# Pages alone. package.json is here because the page takes its version from it: a release bump
-# must redeploy the page, or the download it offers and the version beside it drift apart.
+# the files it serves and its own definition. Anything else on main leaves Pages alone.
+#
+# The version in the page is the version a visitor can download, so a release tag redeploys it: a
+# tag is what release.yml treats as released, and the sync step below takes the version from
+# package.json at that commit. package.json on its own is deliberately not a trigger. A bump whose
+# release then fails would otherwise leave the page advertising a build nobody can get, and a
+# version that exists only in package.json is not a release. A page edit inside that window does
+# deploy the bumped number, which is the price of not waiting for a release to fix a typo; the
+# window is short and the tag closes it.
 on:
   push:
     branches: ["main"]
+    tags: ["v*"]
     paths:
       - "docs/**"
-      - "package.json"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -33,7 +39,8 @@ jobs:
         with:
           node-version: 22
       # The page is published exactly as it sits in docs/, so its version is written here from
-      # package.json instead of being trusted to whoever edited the page last.
+      # package.json instead of being trusted to whoever edited the page last. On a tag push this
+      # commit is the tagged one, so the page takes the version that was released.
       - name: Take the version from package.json
         run: node scripts/sync-landing-version.mjs
       - uses: actions/configure-pages@v6
