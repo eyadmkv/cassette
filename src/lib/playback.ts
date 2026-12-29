@@ -19,6 +19,11 @@ export type Track = {
   isrc?: string;
   /** Spotify's 0-100 popularity, when the endpoint returns it. */
   popularity?: number;
+  /**
+   * The words sitting beside this file, when it is a file on this computer. A sidecar needs no
+   * lookup and no matching: it belongs to the song it is named after.
+   */
+  lyricsPath?: string;
 };
 
 export type Repeat = "off" | "all" | "one";

@@ -1019,6 +1019,7 @@ pub fn run() {
             local::local_tracks,
             local::local_artwork,
             local::local_forget,
+            local::local_lyrics,
             local::local_status,
         ])
         .on_window_event(|window, event| {

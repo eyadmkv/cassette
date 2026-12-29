@@ -1,4 +1,5 @@
 import { fetchLyricsProvider, type LyricsProvider, type LyricsProviderResult } from "../native";
+import { readLyrics } from "../local/client";
 import type { LyricsCandidate } from "./sources";
 import type { Track } from "../playback";
 
@@ -352,11 +353,55 @@ export async function fetchLyricsCandidates(
   return found;
 }
 
+/**
+ * True when the sheet carries its own timing, which is what decides whether the panel follows the
+ * song or prints the words as prose. A `.lrc` with no timestamps in it is a `.txt` with a
+ * different extension, and it is treated as one.
+ */
+export function sidecarIsTimed(text: string): boolean {
+  return /^\s*\[\d{1,2}:\d{2}(?:[.:]\d{1,3})?\]/m.test(text);
+}
+
+/** A sidecar as a lyrics result, in the shape every other source answers in. */
+export function sidecarResult(text: string, path: string): LyricsResult | null {
+  const timed = sidecarIsTimed(text);
+  const result: LyricsProviderResult = {
+    source: "This file",
+    sourceHref: path,
+    format: timed ? "lrc" : "plain",
+    lyrics: text,
+  };
+  const lines = parseLyrics(result);
+  if (!lines.length) return null;
+  return { ...result, lines };
+}
+
+/**
+ * The words sitting beside the file, when the track is one of this computer's.
+ *
+ * This is the one lyrics source with nothing to match: the file is named after the song and sits
+ * next to it, so it is that song's words by construction. A track with no sidecar falls through
+ * to the ordinary walk, which is what a streaming track gets.
+ */
+async function sidecarLyrics(track: Track): Promise<LyricsResult | null> {
+  if (!track.lyricsPath) return null;
+  const text = await readLyrics(track.lyricsPath);
+  if (!text || !text.trim()) return null;
+  return sidecarResult(text, track.lyricsPath);
+}
+
 export async function fetchLyricsOutcome(
   track: Track,
   signal?: AbortSignal,
   preferred?: LyricsProvider | null,
 ): Promise<LyricsOutcome> {
+  // A file beside the song answers before anything is asked over the network.
+  try {
+    const sidecar = await sidecarLyrics(track);
+    if (sidecar) return { state: "found", result: sidecar };
+  } catch {
+    // A sidecar that cannot be read is not a reason to leave the song wordless: the walk runs.
+  }
   let timedFallback: LyricsResult | null = null;
   let plainFallback: LyricsResult | null = null;
   let plainArabic: LyricsResult | null = null;

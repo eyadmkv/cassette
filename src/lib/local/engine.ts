@@ -105,6 +105,7 @@ export function localTrackRow(track: LocalTrack, artworkUrl?: string): Track {
     albumId: track.albumKey,
     ...(track.discNumber === undefined ? {} : { discNumber: track.discNumber }),
     ...(artworkUrl ? { artworkUrl } : {}),
+    ...(track.lyrics ? { lyricsPath: track.lyrics } : {}),
     durationMs: track.durationMs,
   };
 }

@@ -37,6 +37,12 @@ export async function readAlbumTracks(albumKey: string): Promise<LocalTrack[]> {
   return invoke<LocalTrack[]>("local_tracks", { albumKey });
 }
 
+/** The words beside a track, when the scan found a file beside it. Null when there is none. */
+export async function readLyrics(path: string): Promise<string | null> {
+  if (!isTauri()) return null;
+  return invoke<string | null>("local_lyrics", { path });
+}
+
 /** The cached cover for an album key, if the scan pulled one out. */
 export async function albumArtwork(albumKey: string): Promise<string | null> {
   if (!isTauri()) return null;
