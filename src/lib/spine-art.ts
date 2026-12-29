@@ -82,12 +82,77 @@ export function generatedSpineDataUri(
   return `data:image/svg+xml,${encodeURIComponent(generatedSpineSvg(coverUrl, title, artist, side, palette))}`;
 }
 
-/** Sample the cover through a CORS-enabled image, then use the existing palette logic. */
+/**
+ * The palettes already read, by cover URL, oldest first.
+ *
+ * A palette is a handful of colours, not a bitmap, so the bound is a count rather than bytes. The
+ * point is that a cover decoded for its colours is not decoded again: scrolling a shelf and
+ * coming back, or the same cover appearing in the crate and on the wall, samples it once.
+ */
+const palettes = new Map<string, Palette | null>();
+/** Reads in flight, so two tapes wearing the same cover share one decode instead of racing. */
+const loading = new Map<string, Promise<Palette | null>>();
+
+/** How many covers to remember. Each entry is a few colours, so this stays small. */
+export const PALETTE_CACHE_LIMIT = 200;
+
+/** The palette remembered for a cover, or undefined when it has never been read. */
+export function rememberedPalette(imageUrl: string): Palette | null | undefined {
+  if (!palettes.has(imageUrl)) return undefined;
+  const palette = palettes.get(imageUrl) ?? null;
+  // Reading it again makes it the newest, so a cover still on screen is not the next one evicted.
+  palettes.delete(imageUrl);
+  palettes.set(imageUrl, palette);
+  return palette;
+}
+
+/** Remember a cover's palette, dropping the oldest covers once the cache is full. */
+export function rememberPalette(imageUrl: string, palette: Palette | null): void {
+  palettes.delete(imageUrl);
+  palettes.set(imageUrl, palette);
+  while (palettes.size > PALETTE_CACHE_LIMIT) {
+    const oldest = palettes.keys().next();
+    if (oldest.done) break;
+    palettes.delete(oldest.value);
+  }
+}
+
+/** Forget every remembered palette, and every read in flight. */
+export function forgetPalettes(): void {
+  palettes.clear();
+  loading.clear();
+}
+
+/**
+ * Sample the cover through a CORS-enabled image, then use the existing palette logic.
+ *
+ * A cover already sampled comes back from the cache without touching the network or the canvas.
+ * A caller that goes away stops waiting, but the shared read carries on: the cover is already
+ * with the browser, and the palette is what the next mount of the same tape wants.
+ */
 export function sampleCoverPalette(
   imageUrl: string | undefined,
   signal?: AbortSignal,
 ): Promise<Palette | null> {
-  if (!imageUrl || typeof window === "undefined" || signal?.aborted) return Promise.resolve(null);
+  if (!imageUrl || signal?.aborted) return Promise.resolve(null);
+  const remembered = rememberedPalette(imageUrl);
+  if (remembered !== undefined) return Promise.resolve(remembered);
+  if (typeof window === "undefined") return Promise.resolve(null);
+  const pending = loading.get(imageUrl) ?? readCoverPalette(imageUrl);
+  loading.set(imageUrl, pending);
+  if (!signal) return pending;
+  return new Promise((resolve) => {
+    const onAbort = () => resolve(null);
+    signal.addEventListener("abort", onAbort, { once: true });
+    void pending.then((palette) => {
+      signal.removeEventListener("abort", onAbort);
+      resolve(palette);
+    });
+  });
+}
+
+/** Load a cover once, sample it at 32x32, remember the answer and hand it to everyone waiting. */
+function readCoverPalette(imageUrl: string): Promise<Palette | null> {
   return new Promise((resolve) => {
     const image = new Image();
     image.crossOrigin = "anonymous";
@@ -95,10 +160,10 @@ export function sampleCoverPalette(
     const finish = (palette: Palette | null) => {
       image.onload = null;
       image.onerror = null;
-      signal?.removeEventListener("abort", onAbort);
+      rememberPalette(imageUrl, palette);
+      loading.delete(imageUrl);
       resolve(palette);
     };
-    const onAbort = () => finish(null);
     image.onerror = () => finish(null);
     image.onload = () => {
       try {
@@ -119,7 +184,6 @@ export function sampleCoverPalette(
         finish(null);
       }
     };
-    signal?.addEventListener("abort", onAbort, { once: true });
     image.src = imageUrl;
   });
 }
