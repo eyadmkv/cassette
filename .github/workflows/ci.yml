@@ -42,6 +42,42 @@ jobs:
       - name: Frontend build
         run: npm run build
 
+  # The three things a still cannot show: a crate flipped and come back to, a filing changed
+  # through its control, a search typed into its box. These drive real input through a real
+  # browser, so they catch the class of bug where the module is tested and the interaction is not -
+  # a crate that forgets where you were is ten seconds of clicking, not a unit test.
+  #
+  # The screens were never run by anything before this job existed: `grep -rn ui-shots
+  # .github/workflows/` returned nothing, so a click-through that was written, and proved to fail
+  # against the old code, protected nothing. A test nothing invokes is indistinguishable from a
+  # test that passes.
+  #
+  # `library-artists-count` is deliberately not here. It is not flaky: since the crate began
+  # keeping its front by record key, re-filing the crate keeps the same record at the front, and
+  # that screen's gate still expects the busiest artist to move there. One of the two has to
+  # change and it is a decision about the product, not about this job. Do not widen this list
+  # without the same kind of reason, or the job stops meaning anything.
+  interactions:
+    name: Interactions the stills cannot show
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # A runner without a browser would otherwise shoot nothing and look green.
+      - name: The browser is here
+        run: |
+          set -euo pipefail
+          command -v google-chrome
+          google-chrome --version
+      - name: Drive the screens
+        run: |
+          set -euo pipefail
+          SHOT_SIZES=1440x790 node scripts/ui-shots.mjs crate-return launch-search
+
   rust:
     name: Rust format, clippy and tests
     runs-on: ubuntu-latest
