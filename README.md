@@ -133,6 +133,8 @@ npm run check:rust
 
 `npm run check` runs the type check, lint and the frontend tests. `npm run check:rust` runs `cargo fmt --check`, `clippy -D warnings` and the Rust tests.
 
+Run the type check as `npm run typecheck`, not as bare `tsc --noEmit`. The root `tsconfig.json` is a solution-style project with an empty `files` array and two references, so `tsc --noEmit` on its own checks nothing and exits 0 whatever the code says. `npm run typecheck` runs `tsc -b`, which builds the referenced projects. CI fails if the type check stops reading the source, so this cannot regress silently.
+
 Installers, from a Windows machine:
 
 ```powershell
