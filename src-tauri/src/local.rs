@@ -86,6 +86,27 @@ impl Store {
     }
 }
 
+/// Let the webview read the files in this folder.
+///
+/// A path on disk becomes `http://asset.localhost/...` for the audio element and for a cover, and
+/// the asset protocol refuses anything outside its scope. The scope starts empty and this is what
+/// fills it: the folder the person picked, and nothing else. Called at the pick, at every scan,
+/// and at launch for a folder that was chosen in an earlier run.
+pub fn allow_folder(app: &tauri::AppHandle, folder: &str) -> Result<(), String> {
+    app.asset_protocol_scope()
+        .allow_directory(PathBuf::from(folder), true)
+        .map_err(|error| format!("Cassette could not open that folder to the player: {error}"))
+}
+
+/// Allow the folder an earlier run remembered, so a restart does not lose the player's access.
+pub fn allow_stored_folder(app: &tauri::AppHandle) -> Result<(), String> {
+    let store = Store::new(app)?;
+    match store.read_settings().folder {
+        Some(folder) => allow_folder(app, &folder),
+        None => Ok(()),
+    }
+}
+
 /// Ask for the folder the local library lives in, and remember it.
 #[tauri::command]
 pub async fn local_pick_folder(app: tauri::AppHandle) -> Result<Option<String>, String> {
@@ -112,6 +133,9 @@ pub async fn local_pick_folder(app: tauri::AppHandle) -> Result<Option<String>, 
             folder: Some(folder.clone()),
         },
     )?;
+    // The folder is readable by the webview from this moment: without this the shelf shows tapes
+    // and every one of them fails to play, because the asset protocol has no scope for it.
+    allow_folder(&app, &folder)?;
     Ok(Some(folder))
 }
 
@@ -126,6 +150,9 @@ pub async fn local_scan(app: tauri::AppHandle) -> Result<ScanReport, String> {
     if !root.is_dir() {
         return Err(format!("That folder is not there any more: {folder}"));
     }
+    // A scan is also the moment a folder chosen in an earlier run is allowed again, so a restart
+    // cannot leave the shelf with tapes it cannot read.
+    allow_folder(&app, &folder)?;
 
     let artwork = store.artwork();
     let previous = store.read_index();

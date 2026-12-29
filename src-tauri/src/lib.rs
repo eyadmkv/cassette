@@ -962,6 +962,11 @@ pub fn run() {
                 soloist_runtime::end_previous_engine(&app_data_dir);
             }
 
+            // A folder chosen in an earlier run has to be readable through the asset protocol
+            // again: the scope is not remembered on disk, and without this the shelf comes up full
+            // of tapes whose files the player cannot open.
+            let _ = local::allow_stored_folder(app.handle());
+
             // A person who chose to keep playing in the tray gets the icon at launch; everyone
             // else never sees one.
             let _ = tray::apply(app.handle());
