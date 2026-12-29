@@ -29,7 +29,7 @@ const SIZES = process.env.SHOT_SIZES
       { width: 900, height: 640 },
       { width: 1280, height: 800 },
     ];
-const SCREENS = ["now-playing", "library", "crate", "crate-loading", "crate-empty", "crate-failed", "library-artists", "library-artists-count", "artist-page", "album-page", "album-failed", "album-missing", "liked", "lyrics", "lyrics-plain", "lyrics-empty", "lyrics-error", "app", "launch-shelf", "launch-crate", "launch-album", "launch-deck-a", "launch-deck-b", "launch-search"];
+const SCREENS = ["now-playing", "library", "crate", "crate-loading", "crate-empty", "crate-failed", "library-artists", "library-artists-count", "artist-page", "album-page", "album-failed", "album-missing", "liked", "liked-readonly", "lyrics", "lyrics-plain", "lyrics-empty", "lyrics-error", "app", "launch-shelf", "launch-crate", "launch-album", "launch-deck-a", "launch-deck-b", "launch-search"];
 
 /**
  * What each screen must hold once it has settled, per content area.

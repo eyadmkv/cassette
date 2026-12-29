@@ -29,6 +29,7 @@ export const SCOPES = [
   "user-read-recently-played", // Explore: recently played
   "user-top-read", // Explore: heavy rotation
   "user-library-read", // Library: saved tracks and albums
+  "user-library-modify", // Liked songs: save a song, and take one back
   "user-follow-read", // Library: followed artists
 
   "playlist-read-private", // private playlists
@@ -46,7 +47,27 @@ export type Tokens = {
   refreshToken: string;
   /** Epoch milliseconds. */
   expiresAt: number;
+  /**
+   * The scopes Spotify says this grant actually carries, which is not always the
+   * list asked for: a person can untick one on the consent screen, and a grant
+   * made before a scope was added simply does not have it until they sign in
+   * again. Undefined means Spotify did not say, so nothing is assumed.
+   */
+  scopes?: string[];
 };
+
+/** The one scope that lets Cassette change a library rather than read it. */
+export const LIBRARY_MODIFY_SCOPE = "user-library-modify";
+
+export const hasScope = (tokens: Tokens | null, scope: string): boolean =>
+  Boolean(tokens?.scopes?.includes(scope));
+
+/**
+ * Whether this grant can save a song. False is a normal state, not a failure: the
+ * interface draws a heart it cannot press rather than an error.
+ */
+export const canModifyLibrary = (tokens: Tokens | null): boolean =>
+  hasScope(tokens, LIBRARY_MODIFY_SCOPE);
 
 export class AuthError extends Error {
   constructor(
@@ -131,6 +152,8 @@ type RawTokenResponse = {
   refresh_token?: unknown;
 
   expires_in?: unknown;
+  /** Space separated, as Spotify sends it. Absent on a refresh that changed nothing. */
+  scope?: unknown;
   error?: unknown;
   error_description?: unknown;
 };
@@ -139,6 +162,7 @@ export function readTokenResponse(
   raw: unknown,
   previousRefresh?: string,
   nowMs: number = Date.now(),
+  previousScopes?: string[],
 ): Tokens {
   const body = (raw ?? {}) as RawTokenResponse;
   const accessToken = typeof body.access_token === "string" ? body.access_token : undefined;
@@ -169,7 +193,18 @@ export function readTokenResponse(
       "unknown",
     );
   }
-  return { accessToken, refreshToken, expiresAt: nowMs + expiresIn * 1000 };
+  // A refresh response only carries `scope` when the grant changed, so an absent
+  // one means the scopes are the ones already held, not that there are none.
+  const granted =
+    typeof body.scope === "string"
+      ? body.scope.split(/\s+/).filter(Boolean)
+      : previousScopes;
+  return {
+    accessToken,
+    refreshToken,
+    expiresAt: nowMs + expiresIn * 1000,
+    ...(granted ? { scopes: granted } : {}),
+  };
 }
 
 export type TokenRequest = (body: URLSearchParams) => Promise<unknown>;
@@ -279,7 +314,7 @@ export function createTokenSource(options: {
     try {
       const raw = await request(body);
       if (requestEpoch !== epoch || refreshToken !== currentRefreshToken) throw cancelled();
-      const next = readTokenResponse(raw, currentRefreshToken, now());
+      const next = readTokenResponse(raw, currentRefreshToken, now(), tokens?.scopes);
       await persist(next, requestEpoch);
       return next;
     } catch (error) {
@@ -369,6 +404,11 @@ export function createTokenSource(options: {
 
     current(): Tokens | null {
       return tokens;
+    },
+
+    /** What this grant can do, for an interface that has to draw the difference. */
+    canModifyLibrary(): boolean {
+      return canModifyLibrary(tokens);
     },
 
     /** Invalidate network operations already in flight without deleting a saved session. */

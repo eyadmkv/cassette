@@ -1,5 +1,6 @@
 import type { Track } from "./lib/playback";
 import { formatTime } from "./lib/format";
+import { LikeButton } from "./LikeButton";
 
 export function TrackList({
   tracks,
@@ -9,6 +10,7 @@ export function TrackList({
   empty = "No tracks here.",
   label,
   hideArtist = false,
+  like,
 }: {
   tracks: Track[];
   currentUri?: string;
@@ -19,6 +21,15 @@ export function TrackList({
   label?: (index: number) => string;
   /** A page that already names the artist and the album does not repeat them on every row. */
   hideArtist?: boolean;
+  /**
+   * The heart, on the screens that know a song's saved state. `saved` returns null
+   * where the screen does not know, so the button says so instead of guessing.
+   */
+  like?: {
+    saved: (id: string) => boolean | null;
+    canModify: boolean;
+    onToggle: (id: string, next: boolean) => void;
+  };
 }) {
   if (!tracks.length) return <p>{empty}</p>;
   return (
@@ -54,6 +65,14 @@ export function TrackList({
               >
                 Queue
               </button>
+            )}
+            {like && (
+              <LikeButton
+                title={track.title}
+                saved={like.saved(track.id)}
+                canModify={like.canModify}
+                onToggle={(next) => like.onToggle(track.id, next)}
+              />
             )}
           </li>
         );
