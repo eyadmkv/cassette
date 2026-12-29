@@ -1,5 +1,7 @@
-0.13.3 is a beta, and it fixes the crate's front.
+0.13.4 is a beta, and it settles one rule: a cover fills a square sleeve the way print fills a label.
 
-The crate remembers where you were, so opening a record and coming back lands on the record you left. It was also holding that record at the front when you changed the filing, so the arrangement moved underneath you while the record you were looking at stayed put.
+Every sleeve box in the app draws the cover the same way now - the playlist's sleeve, the tape card's label and the tape's own window. The one box that is not square, the cassette's spine, still fits the whole cover inside it, because a spine is tall and a cover is not.
 
-Those are two different events and they now have two different answers. Re-filing the crate starts at the first record of the new arrangement, because a person asking to see the crate filed another way is asking to see it arranged. Coming back from a record still lands where you left.
+You will not see a difference on any Spotify cover: every sleeve box in the app is square and every Spotify cover is square, so the two rules drew the same picture. What changes is a file on your own computer whose embedded art is not square. It now fills the sleeve instead of sitting inside it with paper above and below.
+
+A test holds the rule rather than the numbers: it reads the stylesheets, works out each artwork box's shape, requires a square box to fill and a tall one to fit, and refuses a new sleeve that has not been classified. It cannot see a sleeve that sets no rule at all, or the one box whose squareness is measured rather than declared, so the screenshots still matter for those.
