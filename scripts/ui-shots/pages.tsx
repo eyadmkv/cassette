@@ -1269,6 +1269,88 @@ function paintedOrGaveUp(): Promise<void> {
  */
 type Shot = Record<string, number | boolean | null>;
 
+
+/**
+ * Ink on the face it is written on, read off the live page.
+ *
+ * The active tab read as dark ink on the pressed tab's dark face for a whole release, and a still
+ * cannot say whether the ink is legible: it shows the pixels, and someone has to decide what they
+ * mean. So every shot now carries the measurement it was taken at, printed beside the geometry.
+ *
+ * The maths is written here rather than imported from src/lib/palette on purpose: the stylesheet
+ * test and the capture should be two measurements that can disagree, not one measurement repeated.
+ */
+function inkChannel(value: number): number {
+  const c = value / 255;
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+}
+
+function inkLuminance(rgb: [number, number, number]): number {
+  return 0.2126 * inkChannel(rgb[0]) + 0.7152 * inkChannel(rgb[1]) + 0.0722 * inkChannel(rgb[2]);
+}
+
+function inkParse(value: string): { rgb: [number, number, number]; alpha: number } | null {
+  const match = value.match(/rgba?\(([^)]+)\)/);
+  if (!match) return null;
+  const parts = match[1].split(/[,\s/]+/).filter(Boolean).map(Number);
+  if (parts.length < 3 || parts.slice(0, 3).some((part) => !Number.isFinite(part))) return null;
+  const alpha = parts.length > 3 && Number.isFinite(parts[3]) ? parts[3] : 1;
+  return { rgb: [parts[0], parts[1], parts[2]], alpha };
+}
+
+/**
+ * The lit tab, the ink it is written in, the face that ink sits on, and the ratio between them.
+ *
+ * A pressed key's face is a gradient, not a flat colour, so its background-color is transparent and
+ * reading that alone measures the ink against whatever happens to sit behind the key - which is how
+ * a first attempt reported white ink on a light header at 1.67:1 for a tab that is white on
+ * near-black metal. Every stop of the gradient is a face the label can land on, so the ratio
+ * reported is the worst of them: the floor, not the average.
+ */
+function inkStops(value: string): [number, number, number][] {
+  const stops: [number, number, number][] = [];
+  for (const match of value.matchAll(/rgba?\(([^)]+)\)/g)) {
+    const parts = match[1].split(/[,\s/]+/).filter(Boolean).map(Number);
+    if (parts.length >= 3 && parts.slice(0, 3).every((part) => Number.isFinite(part))) {
+      stops.push([parts[0], parts[1], parts[2]]);
+    }
+  }
+  return stops;
+}
+
+function inkRatio(first: number, second: number): number {
+  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+}
+
+function litTabInk(): { ink: string; face: string; ratio: number } | null {
+  const element = document.querySelector<HTMLElement>('nav button[aria-current="page"], .tabs button[aria-pressed="true"]');
+  if (!element) return null;
+  const style = getComputedStyle(element);
+  const ink = inkParse(style.color);
+  if (!ink) return null;
+  const inkLum = inkLuminance(ink.rgb);
+
+  let node: HTMLElement | null = element;
+  const faces: { text: string; rgb: [number, number, number] }[] = [];
+  while (node) {
+    const computed = getComputedStyle(node);
+    const flat = inkParse(computed.backgroundColor);
+    if (flat && flat.alpha > 0.5) faces.push({ text: computed.backgroundColor, rgb: flat.rgb });
+    const stops = inkStops(computed.backgroundImage === "none" ? "" : computed.backgroundImage);
+    for (const stop of stops) faces.push({ text: `rgb(${stop.join(", ")})`, rgb: stop });
+    if (faces.length) break;
+    node = node.parentElement;
+  }
+  if (!faces.length) return null;
+
+  const worst = faces.reduce((lowest, face) => {
+    const ratio = inkRatio(inkLum, inkLuminance(face.rgb));
+    return ratio < lowest.ratio ? { face, ratio } : lowest;
+  }, { face: faces[0], ratio: inkRatio(inkLum, inkLuminance(faces[0].rgb)) });
+
+  return { ink: style.color, face: worst.face.text, ratio: Math.round(worst.ratio * 100) / 100 };
+}
+
 (window as unknown as { __settle: () => Promise<Shot> }).__settle = async () => {
   await paintedOrGaveUp();
   await whenStill();
@@ -1284,6 +1366,12 @@ type Shot = Record<string, number | boolean | null>;
   const right = document.querySelector(".header-right");
   return {
     navFromBrand: brand && nav ? Math.round(nav.getBoundingClientRect().left - brand.getBoundingClientRect().right) : null,
+    // Which room the still is of, and the ink the lit tab is written in on the face it sits on.
+    theme: document.documentElement.dataset.theme ?? "light",
+    ...(() => {
+      const lit = litTabInk();
+      return { tabInk: lit?.ink ?? null, tabFace: lit?.face ?? null, tabContrast: lit?.ratio ?? null };
+    })(),
     rightGutter: right ? Math.round(window.innerWidth - right.getBoundingClientRect().right) : null,
     innerWidth: window.innerWidth,
     innerHeight: window.innerHeight,
