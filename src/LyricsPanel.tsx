@@ -5,6 +5,7 @@ import {
   fetchLyricsCandidates,
   fetchLyricsOutcome,
   LYRICS_PROVIDER_ORDER,
+  type LyricLine,
   type LyricsResult,
 } from "./lib/lyrics/provider";
 import {
@@ -32,6 +33,25 @@ import "./lyrics.css";
 const MANUAL_RESUME_MS = 5_000;
 /** How long our own smooth scroll is allowed to produce scroll events. */
 const SCROLL_SETTLE_MS = 700;
+
+/**
+ * A line's words, each in its own span, with the separator the script needs between them.
+ *
+ * A right-to-left line separates its words with a real space rather than the stylesheet's margin.
+ * The margin is measured between advance boxes, and Arabic final forms do not agree with theirs -
+ * measured on the 00:24 line of a real sheet, the same rule produced ink gaps from 7 to 11 pixels
+ * on one line. A space is measured by the shaper, from the glyphs it just laid out. The space is
+ * its own text node, outside both spans: inside one it would become part of the emphasised word
+ * and change the width of the line as the highlight moves.
+ */
+function wordNodes(line: LyricLine, rtl: boolean): React.ReactNode[] {
+  const nodes: React.ReactNode[] = [];
+  line.words.forEach((word, index) => {
+    if (index > 0 && rtl) nodes.push(" ");
+    nodes.push(<span key={`${word.startMs}-${index}`} className="lyrics-word">{word.text}</span>);
+  });
+  return nodes;
+}
 
 type Props = {
   track: Track | null;
@@ -494,6 +514,8 @@ export function LyricsPanel({ track, anchor, playing, onSeek, open, onSungLine, 
             <div className="lyrics-spacer" aria-hidden="true" />
             {result.lines.map((line, index) => {
               const active = index === activeIndex;
+              // One decision per line: the same one sets dir and chooses the word separator.
+              const direction = lineDirection(line.text);
               return (
                 <p
                   key={`${line.startMs}-${index}`}
@@ -505,7 +527,7 @@ export function LyricsPanel({ track, anchor, playing, onSeek, open, onSungLine, 
                   // and dir="auto" would lay it out backwards. Alignment follows the same
                   // decision, because a line aligned one way and laid out the other is the worst
                   // version of this.
-                  dir={lineDirection(line.text) ?? "auto"}
+                  dir={direction ?? "auto"}
                   aria-current={active ? "true" : undefined}
                   aria-label={`${line.text}, ${formatTime(line.startMs)}`}
                   ref={(element) => {
@@ -515,9 +537,7 @@ export function LyricsPanel({ track, anchor, playing, onSeek, open, onSungLine, 
                   onClick={() => onSeek(line.startMs)}
                 >
                   {line.words.length
-                    ? line.words.map((word, wordIndex) => (
-                      <span key={`${word.startMs}-${wordIndex}`} className="lyrics-word">{word.text}</span>
-                    ))
+                    ? wordNodes(line, direction === "rtl")
                     : <span className="lyrics-word">{line.text}</span>}
                 </p>
               );
