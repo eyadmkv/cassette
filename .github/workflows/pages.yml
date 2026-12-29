@@ -3,13 +3,16 @@ name: Landing page
 # The app pushes to main constantly and the page changes rarely, so this deploy is restricted to
 # the files it serves and its own definition. Anything else on main leaves Pages alone.
 #
-# The version in the page is the version a visitor can download, so a release tag redeploys it: a
-# tag is what release.yml treats as released, and the sync step below takes the version from
-# package.json at that commit. package.json on its own is deliberately not a trigger. A bump whose
-# release then fails would otherwise leave the page advertising a build nobody can get, and a
-# version that exists only in package.json is not a release. A page edit inside that window does
-# deploy the bumped number, which is the price of not waiting for a release to fix a typo; the
-# window is short and the tag closes it.
+# The version in the page is the version a visitor can download, so the page follows a release.
+#
+# It cannot follow the tag itself: the github-pages environment allows deployments from main and
+# nothing else, so a run whose ref is a tag is refused before its first step. The tag trigger below
+# is kept only because it records that fact; the deploy that follows a release is
+# pages-on-release.yml, which asks this workflow to publish main once the release is published.
+#
+# The sync step takes the version from package.json at that commit, so a bump whose release then
+# fails does not leave the page advertising a build nobody can get, and a version that exists only
+# in package.json is not a release.
 on:
   push:
     branches: ["main"]
