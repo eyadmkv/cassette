@@ -16,6 +16,22 @@ import "./tape-top.css";
 export const LIKED_SHELL = "#c9a03c";
 export const LIKED_SHELL_DEEP = "#8a6a1f";
 
+/**
+ * The tape's own measurements, in the drawing's units.
+ *
+ * The box is 2.6 to 1, which is the object: a cassette is a little over two and a half times as
+ * wide as it is deep, and the wide strips the earlier renders used were not a cassette seen from
+ * above but a tape-shaped banner. Everything else is placed from these, so the shell, the label
+ * and the spools stay in the same relation at any size.
+ */
+const W = 520;
+const H = 200;
+const SPOOL_Y = 96;
+/** The round window a spool shows through. */
+const WINDOW = 30;
+/** The hub inside it, with the six spindle teeth. */
+const HUB = 10;
+
 export function TopTape({
   count,
   total,
@@ -46,62 +62,79 @@ export function TopTape({
   const readout = `${Math.round(wound * 100)}% read`;
   // The left spool is full at the top of the list and empty at the end; the right one the
   // other way round. That is the whole of the motion, and it is tied to reading, not a timer.
-  const leftRadius = reduced ? 33 : 44 - 22 * wound;
-  const rightRadius = reduced ? 33 : 22 + 22 * wound;
+  const leftRadius = reduced ? 17 : 25 - 16 * wound;
+  const rightRadius = reduced ? 17 : 9 + 16 * wound;
   const label = total && total > count ? `${count} of ${total} songs` : `${count} ${count === 1 ? "song" : "songs"}`;
 
   const spool = (cx: number, radius: number, spin: boolean) => (
     <g>
-      <circle cx={cx} cy={86} r={54} className="top-tape-window" />
-      <circle cx={cx} cy={86} r={radius} className="top-tape-wound" />
-      <g className={`top-tape-hub${spin ? " is-spinning" : ""}`} style={{ transformOrigin: `${cx}px 86px` }}>
-        <circle cx={cx} cy={86} r={17} className="top-tape-hub-ring" />
+      <circle cx={cx} cy={SPOOL_Y} r={WINDOW} className="top-tape-window" />
+      <circle cx={cx} cy={SPOOL_Y} r={radius} className="top-tape-wound" />
+      <g className={`top-tape-hub${spin ? " is-spinning" : ""}`} style={{ transformOrigin: `${cx}px ${SPOOL_Y}px` }}>
+        <circle cx={cx} cy={SPOOL_Y} r={HUB} className="top-tape-hub-ring" />
         {Array.from({ length: 6 }, (_, index) => {
           const angle = (index * Math.PI) / 3;
           return (
             <circle
               key={index}
-              cx={cx + Math.cos(angle) * 10}
-              cy={86 + Math.sin(angle) * 10}
-              r={3.4}
+              cx={cx + Math.cos(angle) * (HUB - 4)}
+              cy={SPOOL_Y + Math.sin(angle) * (HUB - 4)}
+              r={2.6}
               className="top-tape-tooth"
             />
           );
         })}
-        <circle cx={cx} cy={86} r={5} className="top-tape-spindle" />
+        <circle cx={cx} cy={SPOOL_Y} r={3.6} className="top-tape-spindle" />
       </g>
     </g>
   );
 
   return (
     <div className="top-tape" style={{ "--liked-shell": LIKED_SHELL, "--liked-shell-deep": LIKED_SHELL_DEEP } as React.CSSProperties}>
-      <svg viewBox="0 0 900 260" role="img" aria-label={`Liked songs, ${label}${spinning ? ", playing" : ""}`}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Liked songs, ${label}${spinning ? ", playing" : ""}`}>
         <defs>
           <linearGradient id="top-shell" x1="0" y1="0" x2="0.15" y2="1">
             <stop offset="0" style={{ stopColor: "var(--liked-shell)" }} />
             <stop offset="1" style={{ stopColor: "var(--liked-shell-deep)" }} />
           </linearGradient>
         </defs>
-        <rect x="4" y="4" width="892" height="252" rx="18" className="top-tape-shell" fill="url(#top-shell)" />
-        <rect x="16" y="16" width="868" height="228" rx="12" className="top-tape-seam" />
-
-        {spool(186, leftRadius, spinning)}
-        {spool(714, rightRadius, spinning)}
-        <rect x="300" y="64" width="300" height="44" rx="8" className="top-tape-window" />
-        <path d="M258 86 H642" className="top-tape-ribbon" />
-        <rect x="404" y="70" width="92" height="32" rx="6" className="top-tape-bridge" />
+        {/* The shell, in the theme's colour: the one part of this drawing that is not ours to
+            choose, so it is painted from the custom properties the theme chain already sets. */}
+        <rect x="3" y="3" width={W - 6} height={H - 6} rx="14" className="top-tape-shell" fill="url(#top-shell)" />
+        <rect x="11" y="11" width={W - 22} height={H - 22} rx="9" className="top-tape-seam" />
 
         <g className="top-tape-screws">
-          <circle cx="34" cy="34" r="5" /><circle cx="866" cy="34" r="5" />
-          <circle cx="34" cy="226" r="5" /><circle cx="866" cy="226" r="5" />
+          <circle cx="22" cy="22" r="4.5" /><circle cx={W - 22} cy="22" r="4.5" />
+          <circle cx="22" cy={H - 22} r="4.5" /><circle cx={W - 22} cy={H - 22} r="4.5" />
         </g>
 
-        <rect x="60" y="158" width="780" height="82" rx="6" className="top-tape-label" />
-        <text x="82" y="196" className="top-tape-title">Liked songs</text>
-        <text x="82" y="222" className="top-tape-count">{label}</text>
+        {/* The paper label across the top of the shell, where the writing goes on a real one. */}
+        <rect x="26" y="18" width={W - 52} height="124" rx="5" className="top-tape-label" />
+        <text x="42" y="44" className="top-tape-title">Liked songs</text>
+        <text x="42" y="62" className="top-tape-count">{label}</text>
         {reduced
-          ? <text x="818" y="222" textAnchor="end" className="top-tape-side">{readout.toUpperCase()}</text>
-          : <text x="818" y="222" textAnchor="end" className="top-tape-side">SIDE A</text>}
+          ? <text x={W - 42} y="62" textAnchor="end" className="top-tape-side">{readout.toUpperCase()}</text>
+          : <text x={W - 42} y="62" textAnchor="end" className="top-tape-side">SIDE A</text>}
+
+        {spool(152, leftRadius, spinning)}
+        {spool(368, rightRadius, spinning)}
+
+        {/* The counter window between the spools, with the scale printed under it. */}
+        <rect x="240" y="82" width="40" height="22" rx="4" className="top-tape-counter" />
+        <path d="M242 93 H278" className="top-tape-scale" />
+        {[0, 1, 2, 3, 4].map((index) => (
+          <path key={index} d={`M${242 + index * 9} 112 v${index % 2 ? 3 : 5}`} className="top-tape-tick" />
+        ))}
+        <text x="240" y="128" className="top-tape-scale-text">100</text>
+        <text x="260" y="128" textAnchor="middle" className="top-tape-scale-text">50</text>
+        <text x="280" y="128" textAnchor="end" className="top-tape-scale-text">0</text>
+
+        {/* The trapezoid along the bottom edge: the opening the tape path shows through, with the
+            tape itself running across it and a pocket either side for the capstan. */}
+        <path d="M132 188 L162 158 H358 L388 188 Z" className="top-tape-notch" />
+        <path d="M164 168 H356" className="top-tape-ribbon" />
+        <circle cx="104" cy="172" r="8" className="top-tape-pocket" />
+        <circle cx={W - 104} cy="172" r="8" className="top-tape-pocket" />
       </svg>
     </div>
   );
