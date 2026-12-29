@@ -82,6 +82,12 @@ p:has(+ h2){display:none}
    heading is a deliberate device rather than body copy. */
 [class~="text-white/45"]:not(h2 *){color:rgb(255 255 255/.65)}
 
+/* ---- audit rule 13: nothing smaller than 12px ---- */
+/* Eleven-pixel text sat in the version pill, the two deck captions, the seven
+   source badges, the "answered" tag and the four "Where it stands" card labels.
+   All of it moves to 12px, the page's own smallest size. */
+[class~="text-[11px]"]{font-size:12px}
+
 </style>
   </head>
   <body>
