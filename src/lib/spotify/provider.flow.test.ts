@@ -270,6 +270,12 @@ describe("the playback command coordinator", () => {
   it("runs overlapping commands in FIFO order and keeps pending true while queued", async () => {
     const { built, calls, plan } = await ready();
     let release: (() => void) | undefined;
+    // Cassette is already the active device, which is the state this test is about: what
+    // the line does. Claiming a device it does not hold is a separate step with its own
+    // tests, and it would put a transfer in front of the first command here.
+    plan("GET /me/player", {
+      value: { device: { id: "dev-1", name: "Cassette" }, is_playing: true },
+    });
     plan("PUT /me/player/play", {
       run: () =>
         new Promise((resolve) => {

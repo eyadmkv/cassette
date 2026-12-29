@@ -871,10 +871,19 @@ export function createSpotifyEngine(options: SpotifyProviderOptions) {
     const cassetteIsActive =
       activeId !== null && (activeId === ownId || isCassetteDevice(playback?.device?.name));
     if (cassetteIsActive && activeId) return activeId;
-    if (playback?.device) {
-      await transfer(ownId, true, signal);
-      await waitForCassetteActive(ownId, signal);
-    }
+    // The claim runs whether or not Spotify names another device. It used to run only
+    // when one was named, so the state that needs it most - a session that has just
+    // reconnected, where Spotify reports no device at all - skipped it, and the play
+    // that followed went to a device Spotify did not consider active and came back
+    // 404 "no active device". The notice for that tells the listener to press Play
+    // again, and every press took the same path and failed the same way.
+    const takenFrom = Boolean(playback?.device);
+    await transfer(ownId, true, signal);
+    // A device that was taken over is read back, because Spotify can answer the
+    // transfer and still be playing on the old one. With no device named there is
+    // nothing to take over and no old device to keep playing: the claim is the whole
+    // act, and waiting for the listing to catch up only spends the command's deadline.
+    if (takenFrom) await waitForCassetteActive(ownId, signal);
     return ownId;
   };
 
