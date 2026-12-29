@@ -186,13 +186,18 @@
     var(--shell, #33383d) 76%,
     color-mix(in srgb, var(--shell, #33383d) 70%, #000) 100%);
 }
-/* The window is square and holds the whole cover: no crop, no bars, and the label band sits under
-   it rather than over its foot. A square cover in a square window is the only way both are true.
+/* The window is square and holds the label's print, and print on a label is drawn `cover` - the
+   same rule as the album page, the artist page, the detail grid, the crate and the deck's own
+   label. A cassette's artwork is cut to the window; the window is not sized to the artwork, so a
+   cover that is not square has to fill the print area rather than sit inside it with paper above
+   and below, which is not a thing a cassette does.
+   This changes no pixel on any screen today: every box in the app is square and every Spotify
+   cover is square, so `cover` and `contain` draw the same picture. The input that tells them
+   apart is a local file's embedded art, which can be any shape at all.
    The box is sized explicitly, because an image is a replaced element: with width and height at
    auto it is drawn at its own pixel size and only its top-left corner shows inside a smaller box,
-   which is how a 300px cover ended up clipped inside a 90px spine. An explicit width plus the
-   1:1 ratio gives the square, and `contain` keeps the whole cover inside it. */
-.tape-art { position: absolute; top: 7px; left: 7px; right: 7px; bottom: auto; width: calc(100% - 14px); height: auto; aspect-ratio: 1; max-width: none; object-fit: contain; display: block; border-radius: 2px; }
+   which is how a 300px cover ended up clipped inside a 90px spine. */
+.tape-art { position: absolute; top: 7px; left: 7px; right: 7px; bottom: auto; width: calc(100% - 14px); height: auto; aspect-ratio: 1; max-width: none; object-fit: cover; display: block; border-radius: 2px; }
 /* A title's own direction decides which edge it starts from: an Arabic spine title is right-aligned. */
 .spine-label { position: relative; z-index: 1; flex: 0 0 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; background: var(--spine-bg, rgba(12, 10, 8, .45)); text-align: start; }
 .spine-title, .spine-artist, .spine-side { min-width: 0; max-width: 100%; white-space: nowrap; overflow: hidden; }
