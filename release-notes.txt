@@ -1,7 +1,5 @@
-0.11.3 is a beta, and it carries one fix.
+0.11.4 is a beta, and it carries one fix.
 
-Cassette could not take playback back after a reconnect. The step that claims the device from Spotify only ran when Spotify reported some other device as active, and a session that has just reconnected reports none at all - so the play went out anyway, Spotify answered that no device was active, and the app showed the notice telling you to press Play again. That was the press that had just failed, and every press after it walked the same path.
+The gap between two words in an Arabic lyric line was drawn with a stylesheet margin, which is measured between the boxes the letters advance through. Arabic final forms do not agree with those boxes, so the same rule produced gaps from 7 to 11 pixels across a single line, and after a word ending in ش the next word looked welded to it.
 
-A pull could not recover either. The two ways of starting a list had no retry for that answer, while a plain play did, so the paths you use most - a restored tape, an album, a playlist - were the ones that stuck.
-
-The claim now runs whenever Cassette is not the active device, and every way of starting playback retries that answer once with a transfer, through one shared step rather than four copies. Pressing Play after a reconnect now plays.
+A right-to-left line now puts a real space between its words, so the gap is measured from the glyphs themselves. On the line this was found on, the six gaps were 10, 8, 11, 8, 10 and 7 pixels and are now 8, 6, 9, 8, 8 and 8. Latin lines are untouched, and the word being sung still lights up without changing the width of the line.
