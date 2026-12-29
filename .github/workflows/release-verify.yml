@@ -1,0 +1,98 @@
+name: Verify the published installer
+
+# A person downloading the installer and comparing a hash by hand is the check
+# that gets skipped when somebody is in a hurry, so the repository does it
+# instead. This runs on publication, not before: a draft release is not what
+# anyone downloads, and the stable alias does not serve drafts at all.
+on:
+  release:
+    types: [published]
+  # The same check on demand, so it can be proved against a release that is
+  # already out rather than waiting for the next one.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to verify. Empty means the latest published release."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  published-installer:
+    name: Compare the published installer to the build's own record
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download through the stable alias and compare
+        shell: bash
+        env:
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          set -euo pipefail
+
+          # Everything this step prints is kept for the report step, including on
+          # a failure, so the log carries the proof either way.
+          report="$RUNNER_TEMP/published-installer.txt"
+          : > "$report"
+          say() { echo "$*" | tee -a "$report"; }
+          fail() { say "FAILED: $*"; exit 1; }
+
+          tag="${TAG:-}"
+          if [ -z "$tag" ]; then
+            tag="$(curl -sS --fail -H 'Accept: application/vnd.github+json' \
+              "https://api.github.com/repos/$REPO/releases/latest" | jq -r '.tag_name // empty')"
+            [ -n "$tag" ] || fail "the latest published release could not be resolved"
+          fi
+          say "release: $tag"
+
+          # The build wrote manifest.json in the same run that produced the
+          # installer, and the release carries it. That is the reference: not a
+          # hash typed anywhere by hand.
+          manifest_url="https://github.com/$REPO/releases/download/$tag/manifest.json"
+          curl -sS --fail -L -o "$RUNNER_TEMP/manifest.json" "$manifest_url" \
+            || fail "the build manifest could not be downloaded from $manifest_url"
+          source_ref="$(jq -r '.source_ref // empty' "$RUNNER_TEMP/manifest.json")"
+          [ "$source_ref" = "$tag" ] \
+            || fail "the manifest in $tag says it was built for '$source_ref', so it is not this release's record"
+
+          expected_sha="$(jq -r '[.files[] | select(.file | endswith("_x64-setup.exe"))][0].sha256 // empty' "$RUNNER_TEMP/manifest.json")"
+          expected_bytes="$(jq -r '[.files[] | select(.file | endswith("_x64-setup.exe"))][0].bytes // empty' "$RUNNER_TEMP/manifest.json")"
+          expected_name="$(jq -r '[.files[] | select(.file | endswith("_x64-setup.exe"))][0].file // empty' "$RUNNER_TEMP/manifest.json")"
+          [ -n "$expected_sha" ] && [ -n "$expected_bytes" ] \
+            || fail "the manifest lists no installer ending in _x64-setup.exe, so there is nothing to compare against"
+          say "built: $expected_name, $expected_bytes bytes, sha256 $expected_sha"
+
+          # The alias is what every page links to, so the alias is what is
+          # downloaded, as a plain public URL with no credentials attached.
+          alias="https://github.com/$REPO/releases/latest/download/Cassette_x64-setup.exe"
+          alias_manifest="https://github.com/$REPO/releases/latest/download/manifest.json"
+          curl -sS --fail -L -o "$RUNNER_TEMP/alias-manifest.json" "$alias_manifest" \
+            || fail "the stable alias has no manifest, so it is not serving a release at all"
+          alias_ref="$(jq -r '.source_ref // empty' "$RUNNER_TEMP/alias-manifest.json")"
+          [ "$alias_ref" = "$tag" ] \
+            || fail "the stable alias points at '$alias_ref', not at $tag, so this release is not what anyone downloads (a prerelease does not become latest)"
+
+          curl -sS --fail -L -o "$RUNNER_TEMP/published.exe" "$alias" \
+            || fail "the installer could not be downloaded from $alias"
+          actual_sha="$(sha256sum "$RUNNER_TEMP/published.exe" | cut -d' ' -f1)"
+          actual_bytes="$(wc -c < "$RUNNER_TEMP/published.exe" | tr -d ' ')"
+          say "published: Cassette_x64-setup.exe, $actual_bytes bytes, sha256 $actual_sha"
+
+          [ "$actual_bytes" = "$expected_bytes" ] \
+            || fail "byte counts differ: the build made $expected_bytes, the alias serves $actual_bytes"
+          [ "$actual_sha" = "$expected_sha" ] \
+            || fail "hashes differ: the build made $expected_sha, the alias serves $actual_sha"
+          say "MATCH: the published installer is the one this release's build produced"
+
+      - name: Report what was compared
+        if: always()
+        shell: bash
+        run: |
+          file="$RUNNER_TEMP/published-installer.txt"
+          echo "### Published installer" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          if [ -f "$file" ]; then cat "$file" >> "$GITHUB_STEP_SUMMARY"; else echo "the check did not run" >> "$GITHUB_STEP_SUMMARY"; fi
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          [ -s "$file" ] || { echo "The check produced no record, which counts as a failure." >&2; exit 1; }
