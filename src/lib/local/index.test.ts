@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { albumRail, albums, albumTracks, applyScan, compareTracks, dedupe, isInside, pageOf, sortTracks } from "./index";
+import { albumRail, applyScan, compareTracks, dedupe, isInside, pageOf, sortTracks } from "./index";
 import type { AlbumSummary, LocalTrack, ScanReport } from "./types";
 
 const track = (overrides: Partial<LocalTrack> = {}): LocalTrack => ({
@@ -77,17 +77,6 @@ describe("the order an album is read in", () => {
     expect(compareTracks(a, a)).toBe(0);
   });
 
-  it("gives one album's tracks in playing order", () => {
-    expect(albumTracks([c, other, b, a], "nothing\u001fmatch").map((entry) => entry.id)).toEqual([]);
-    expect(albumTracks([c, other, b, a], geogaddi).map((entry) => entry.id)).toEqual(["b", "a", "c"]);
-  });
-
-  it("lists each album once, with the cover the scan cached", () => {
-    const withArt = track({ id: "f", path: "f", albumKey: kidA, albumArtist: "Radiohead", album: "Kid A", artwork: "/cache/abc.jpg" });
-    const list = albums([c, other, b, a, withArt]);
-    expect(list.map((entry) => entry.album)).toEqual(["Geogaddi", "Kid A"]);
-    expect(list[1].artwork).toBe("/cache/abc.jpg");
-  });
 });
 
 describe("paging", () => {

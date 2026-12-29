@@ -67,35 +67,6 @@ export function pageOf(
 }
 
 /** The tracks of one album, in playing order, which is how an album is opened. */
-export function albumTracks(tracks: LocalTrack[], albumKey: string): LocalTrack[] {
-  return sortTracks(tracks.filter((track) => track.albumKey === albumKey));
-}
-
-/** Every album in the library, one entry per album key, in the same order as the tracks. */
-export function albums(tracks: LocalTrack[]): { albumKey: string; album: string; albumArtist: string; artwork?: string }[] {
-  const seen = new Map<string, { albumKey: string; album: string; albumArtist: string; artwork?: string }>();
-  for (const track of sortTracks(tracks)) {
-    const known = seen.get(track.albumKey);
-    if (known) {
-      // One track of an album carrying the cover is enough: the others were tagged without it.
-      if (!known.artwork && track.artwork) known.artwork = track.artwork;
-      continue;
-    }
-    seen.set(track.albumKey, {
-      albumKey: track.albumKey,
-      album: track.album,
-      albumArtist: track.albumArtist,
-      ...(track.artwork ? { artwork: track.artwork } : {}),
-    });
-  }
-  return [...seen.values()];
-}
-
-/**
- * The A-Z rail, indexing albums rather than tracks: the crate pages over albums, so pressing a
- * letter has to land on the first album filed under it. An artist whose name opens with a digit
- * or a symbol has no letter and files under #, exactly as the crate's own rail does.
- */
 export function albumRail(albums: readonly AlbumSummary[]): Record<string, { firstIndex: number; count: number }> {
   const rail: Record<string, { firstIndex: number; count: number }> = {};
   albums.forEach((album, index) => {

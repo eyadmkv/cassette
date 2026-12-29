@@ -556,15 +556,42 @@ const screens: Record<string, () => React.ReactNode> = {
   // with a cover, a local album that has artwork, a single file whose name is all it has, a
   // mixtape, a folder of three hundred loose tracks, and a Spotify album with no cover at all.
   "local-shelf": () => {
+    // A library, not a demo row: the shelf fills the window with planks, which is what the shelf
+    // is for. The first row carries the two tapes the design argues about, a local album whose
+    // art came out of its tags beside a Spotify album printed to the edge, and the rest is what a
+    // real library looks like: mostly records, a couple of home recordings, one mixtape, one
+    // folder of loose files.
+    const fillers: ShelfItem[] = Array.from({ length: 24 }, (_, index) => {
+      const names = [
+        ["Salt Flats", "Nadia Rizk"], ["Paper Radio", "The Loom"], ["Winter Ferry", "Okra"],
+        ["Blue Hour", "Samir Haddad"], ["Tin Roof", "Marguerite"], ["Slow Weather", "Nadia Rizk"],
+        ["Harbour Lights", "The Loom"], ["Dust and Rain", "Okra"], ["Night Bus", "Samir Haddad"],
+        ["Field Notes", "Marguerite"], ["Copper Wire", "Nadia Rizk"], ["Long Way Round", "The Loom"],
+        ["Second Language", "Okra"], ["Riverbed", "Samir Haddad"], ["Honeycomb", "Marguerite"],
+        ["Static Bloom", "Nadia Rizk"], ["Milk Teeth", "The Loom"], ["Held Open", "Okra"],
+        ["Small Hours", "Samir Haddad"], ["Green Room", "Marguerite"], ["Tape Hiss", "Nadia Rizk"],
+        ["Weather Report", "The Loom"], ["Door Left Open", "Okra"], ["First Light", "Samir Haddad"],
+      ];
+      const [name, by] = names[index % names.length];
+      return {
+        id: `sp-fill-${index}`,
+        name,
+        by,
+        image: coverFor(index % 9),
+        trackCount: 8 + (index % 7),
+        uri: `spotify:album:fill-${index}`,
+      };
+    });
     const items: ShelfItem[] = [
       { id: "sp-1", name: "Low Tide", by: "Marina Fell", image: coverFor(1), trackCount: 12, uri: "spotify:album:1" },
       { id: "local:album:a|b", name: "Kitchen 2019", by: "Recorded at home", image: coverFor(7), trackCount: 9, source: "local", written: true, side: null },
       // A single file whose name is all it has: the transform has already taken the number off
       // and split the artist out, so this is what the spine is handed.
-      { id: "local:album:c|d", name: "Low Tide", by: "Marina Fell", trackCount: 1, face: "blank", source: "local", written: true, side: null },
+      { id: "local:album:c|d", name: "First take", by: "Marina Fell", trackCount: 1, face: "blank", source: "local", written: true, side: null },
       { id: "mix-1", name: "Sunday tapes", by: "18 tracks", trackCount: 18, face: "paper", uri: "spotify:playlist:1" },
       { id: "local:folder:eyad|music", name: "Eyad", by: "Music", trackCount: 300, face: "blank", source: "local", written: true, side: null },
       { id: "sp-2", name: "No cover", by: "Somebody", trackCount: 7, uri: "spotify:album:2" },
+      ...fillers,
     ];
     return (
       <Shell>
