@@ -12,6 +12,9 @@ import { Crate } from "./Crate";
 import { buildCrate, type CrateOrder } from "./lib/crate";
 import { crateRun } from "./lib/crate-layout";
 import { TopTape } from "./TopTape";
+import { LikedDetail } from "./LikedDetail";
+import { sampleCoverPalette } from "./lib/spine-art";
+import type { Palette } from "./lib/palette";
 import { SpineArt } from "./SpineArt";
 
 /** The four sections of the library, in the order the tabs are read. */
@@ -780,6 +783,30 @@ function LikedTracks({
   const [removed, setRemoved] = useState<readonly string[]>([]);
   const [busy, setBusy] = useState<readonly string[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
+  // The record the hand is on. The panel shows it and the tape takes its colours from it, so
+  // the panel, the tape and the label all say the same record.
+  const [hovered, setHovered] = useState<string | null>(null);
+  const [palette, setPalette] = useState<Palette | null>(null);
+  const hoveredArt = hovered
+    ? loaded.data.items.find((song) => song.id === hovered)?.artworkUrl
+    : undefined;
+  useEffect(() => {
+    // Both ends of the shell come from the same cover. Passing the accent and leaving the deep
+    // shade at the collection's gold is what made the hovered tape look like two tapes stacked.
+    if (!hoveredArt) {
+      setPalette(null);
+      return;
+    }
+    const controller = new AbortController();
+    let live = true;
+    void sampleCoverPalette(hoveredArt, controller.signal).then((next) => {
+      if (live) setPalette(next);
+    });
+    return () => {
+      live = false;
+      controller.abort();
+    };
+  }, [hoveredArt]);
   const toggleSave = (id: string, next: boolean) => {
     if (!canModifyLibrary || busy.includes(id)) return;
     setFailure(null);
@@ -813,6 +840,24 @@ function LikedTracks({
   if (loaded.state === "loading") return <p role="status">Loading your saved songs…</p>;
   if (loaded.state === "error") return <PageError loaded={loaded} onOpenSettings={() => onOpen({ name: "settings" })} />;
   const songs = loaded.data.items.filter((song) => !removed.includes(song.id));
+  const hoveredTrack = hovered ? (songs.find((song) => song.id === hovered) ?? null) : null;
+
+  const similar = (() => {
+    if (!hoveredTrack) return { heading: "", items: [] as Track[] };
+    const artist = hoveredTrack.primaryArtist ?? hoveredTrack.artist;
+    const byArtist = songs.filter(
+      (song) => song.id !== hoveredTrack.id && (song.primaryArtist ?? song.artist) === artist,
+    );
+    if (byArtist.length) return { heading: `More from ${artist}`, items: byArtist.slice(0, 4) };
+    const byAlbum = hoveredTrack.album
+      ? songs.filter((song) => song.id !== hoveredTrack.id && song.album === hoveredTrack.album)
+      : [];
+    if (byAlbum.length) {
+      return { heading: `More from ${hoveredTrack.album}`, items: byAlbum.slice(0, 4) };
+    }
+    return { heading: "", items: [] as Track[] };
+  })();
+
   return (
     <>
       <TopTape
@@ -820,22 +865,40 @@ function LikedTracks({
         total={loaded.data.next === null ? null : undefined}
         progress={progress}
         spinning={Boolean(currentUri && songs.some((song) => song.id === currentUri))}
+        shell={palette?.accent}
+        shellDeep={palette?.accentDeep}
+        title={hoveredTrack?.title}
+        subtitle={hoveredTrack?.artist}
       />
       {failure ? <p role="alert">{failure}</p> : null}
-      <TrackList
-        tracks={songs}
+      <div className="liked-panes">
+        <LikedDetail
+          track={hoveredTrack}
+          loaded={songs.length}
+          total={loaded.data.next === null ? null : undefined}
+          canModify={canModifyLibrary}
+          onToggleSave={toggleSave}
+          similar={similar.items}
+          similarHeading={similar.heading}
+        />
+        <div className="liked-list">
+          <TrackList
+            tracks={songs}
 
-        empty={loaded.data.next === null ? undefined : "Nothing to show yet. Load more."}
-        currentUri={currentUri}
-        onPlay={(tracks, startUri) => onPlayTracks(tracks.map((t) => t.id), startUri)}
-        onQueue={onQueue}
-        like={{
-          // Every song on this page is saved; that is what the page is.
-          saved: (id) => !removed.includes(id),
-          canModify: canModifyLibrary,
-          onToggle: toggleSave,
-        }}
-      />
+            empty={loaded.data.next === null ? undefined : "Nothing to show yet. Load more."}
+            currentUri={currentUri}
+            onPlay={(tracks, startUri) => onPlayTracks(tracks.map((t) => t.id), startUri)}
+            onQueue={onQueue}
+            onHover={setHovered}
+            like={{
+              // Every song on this page is saved; that is what the page is.
+              saved: (id) => !removed.includes(id),
+              canModify: canModifyLibrary,
+              onToggle: toggleSave,
+            }}
+          />
+        </div>
+      </div>
       <PageControls loaded={loaded} label="saved songs" />
     </>
   );
