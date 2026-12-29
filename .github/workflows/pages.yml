@@ -1,12 +1,15 @@
 name: Landing page
 
 # The app pushes to main constantly and the page changes rarely, so this deploy is restricted to
-# the files it serves and to its own definition. Anything else on main leaves Pages alone.
+# the files it serves, the version it reports and its own definition. Anything else on main leaves
+# Pages alone. package.json is here because the page takes its version from it: a release bump
+# must redeploy the page, or the download it offers and the version beside it drift apart.
 on:
   push:
     branches: ["main"]
     paths:
       - "docs/**"
+      - "package.json"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -26,6 +29,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # The page is published exactly as it sits in docs/, so its version is written here from
+      # package.json instead of being trusted to whoever edited the page last.
+      - name: Take the version from package.json
+        run: node scripts/sync-landing-version.mjs
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
