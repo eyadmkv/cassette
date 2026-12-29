@@ -1,19 +1,24 @@
 name: Landing page on release
 
-# The version in the page is the version a visitor can download, so the page follows the release.
+# The version in the page is baked in at deploy time, from package.json at the commit that
+# deploys, so the page has to be deployed again after a release exists or it advertises the
+# previous build. The tag cannot do it: the github-pages environment allows deployments from main
+# and nothing else, so a tag-triggered run is refused before its first step.
 #
-# It cannot follow the tag: the github-pages environment allows deployments from main and nothing
-# else, so a run whose ref is a tag is refused before its first step runs. That is not a theory -
-# the tag runs for v0.11.0 (52477489756) and v0.11.1 (52485275343) both failed that way, and the
-# page was only ever right because a docs commit had deployed the bumped number earlier, or
-# because someone dispatched it by hand.
+# This hangs off the Windows release finishing rather than off the release being published, and
+# that is not a preference. A release published by release.yml uses the repository's own
+# GITHUB_TOKEN, and GitHub does not start a workflow from an event that token created, so
+# `release: published` never fires here. It was merged that way on 0.13.2 and never ran once:
 #
-# So this hangs off the release being published rather than off the tag, which also keeps the page
-# from advertising a build that is still a draft, and it asks the page workflow to publish main,
-# where the deploy is allowed.
+#   gh run list --workflow=pages-on-release.yml     # empty, which is the check that finds it
+#
+# A completed workflow run is an event of its own, so this fires. It waits for success, so a
+# release that failed to publish never moves the page, and it only fires for a tag run, so an
+# ordinary Windows release check on a branch does not deploy anything.
 on:
-  release:
-    types: [published]
+  workflow_run:
+    workflows: ["Windows release"]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -22,14 +27,18 @@ permissions:
 jobs:
   redeploy:
     name: Ask the page to publish main again
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       startsWith(github.event.workflow_run.head_branch, 'v'))
     runs-on: ubuntu-latest
     steps:
       - name: Dispatch the page workflow on main
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RELEASE: ${{ github.event.release.tag_name }}
+          RELEASE: ${{ github.event.workflow_run.head_branch || 'manual' }}
         run: |
           set -euo pipefail
           gh workflow run pages.yml --ref main
-          echo "asked pages.yml to publish main, for release ${RELEASE:-manual}"
+          echo "asked pages.yml to publish main, after release ${RELEASE}"
