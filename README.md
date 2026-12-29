@@ -1,48 +1,83 @@
 # Cassette
 
-Cassette is a third party Spotify client.
+A desktop music player for Windows that plays your Spotify library and draws it as physical tapes. Albums sit on shelves with their real spines and artwork, the crate lets you flip through records one at a time, and whatever is playing comes out on a deck.
 
-It is a music player for Windows that looks like a cassette deck. Music plays through your own Spotify account, and the track is drawn onto a tape: the label carries the title and artist, the reels turn while it plays, and the transport buttons sit where your hand expects them. Records live on a shelf of tapes and planks rather than in a list, so finding something is a matter of pulling it out.
+Cassette is written by one person, Eyad Mohammed. It is in **beta**. Some of it is unfinished and some of it breaks, and the rough parts are listed further down rather than left for you to find.
 
-It is a Tauri 2 application. Rust does the native work, which here means the loopback listener that catches the sign-in reply, the Windows credential store, and Discord. React and TypeScript draw the interface inside WebView2.
+Current version: 0.11.0.
 
-## You bring your own Spotify app
+![The shelf](docs/images/library.png)
 
-Cassette ships no Spotify credentials. There is no Client ID and no client secret inside it, so there is no shared secret to leak and no single application for Spotify to switch off.
+## Is it for you?
 
-You make a free Spotify app of your own and give Cassette its Client ID. The setup screen walks through it, and the redirect URI has to be exactly this:
+You need all four of these:
 
-```text
-http://127.0.0.1:8899/callback
-```
+- **Windows 10 or 11, 64-bit.** That is the only thing it builds for.
+- **Spotify Premium.** Cassette plays through Spotify's own playback SDK, and Spotify will not stream to a free account.
+- **A Spotify developer app of your own**, for its Client ID. It is free and takes about ten minutes, once.
+- **Patience with beta software.** Things break.
 
-If something else holds port 8899, Cassette takes the next free port and sends Spotify there. Spotify accepts any port on a loopback address in a PKCE request as long as the path matches, so sign-in still works without registering a second URI.
+It is not for you if you are on macOS or Linux, if you want to play local files (off in this build), or if you want a Spotify client that behaves like Spotify.
 
-You need Spotify Premium, because Spotify will not stream to a free account. New Spotify apps start on the Personal tier: personal, non-commercial use, for the owner and up to five people added in User Management. Anything beyond that is Spotify's Business tier, with their approval. [Access tiers](https://developer.spotify.com/personal/documentation/web-api/concepts/access-tiers) has the current rules.
+## Is it safe to try?
 
-## Playback: Spotify's own player
+- The source is here, under the MIT licence. The installer does not hide anything the repo does not have.
+- Cassette ships no Spotify credentials. You bring your own Client ID, so there is no shared secret to leak and no single app for Spotify to switch off.
+- Your Spotify sign-in token is kept in the Windows credential store, not in a plain file.
+- It plays through Spotify's SDK. It does not download tracks, re-encode them or keep copies.
+- One thing to read before you hand a build to someone else: Spotify's developer policy restricts clients that replace Spotify's own interface, and whether Cassette sits inside that line is unresolved. [Spotify integration](docs/SPOTIFY_INTEGRATION.md) has the detail.
 
-Cassette plays through Spotify's **Web Playback SDK**, which Cassette starts itself: it registers as a device and streams inside WebView2. Pressing play in Cassette takes playback to Cassette's device first, so another device being active on your account cannot send the music somewhere else.
+## Install
 
-Earlier builds played through **Soloist**, Spotify's own playback engine for Windows. It is retired. Soloist signs in only by pairing from a Spotify app, so it can never be the player Cassette needs on its own, and no build starts it or offers it any more. Its code is still in the tree, dormant and unreachable, because that work is proven and the decision may be revisited; a saved key can still be removed in Settings.
+1. Open the [releases page](https://github.com/eyadmkv/cassette/releases) and download the NSIS `setup.exe` or the `.msi`. They install the same app.
+2. Run it. Windows 11 and recent Windows 10 already have the WebView2 runtime it draws in.
+3. Connect Spotify, below. Nothing plays until you do.
 
-## Lyrics
+### Connecting Spotify
 
-Lyrics come from seven sources, tried in order until one answers:
+Cassette has no Client ID of its own, so you make a Spotify app and give Cassette its Client ID. Once, in six steps.
 
-1. lrc.red
-2. BiniLyrics
-3. Better Lyrics
-4. Better Lyrics Portato
-5. LyricsPlus
-6. Unison
-7. LRCLIB
+1. Open the [Spotify developer dashboard](https://developer.spotify.com/dashboard) and sign in. Accept the terms if it asks.
+2. Create an app. Any name and description will do.
+3. Under Redirect URIs, add exactly this:
 
-A match has to agree on title, artist and duration to within a few seconds, and prefers ISRC when a source files by it, so the panel would rather show nothing than the words to a different song. Several of these sources require attribution, so the panel names whichever one supplied the lyrics it is showing. That is a condition of using them, not a courtesy.
+   ```text
+   http://127.0.0.1:8899/callback
+   ```
 
-## Discord
+4. Tick Web API and save.
+5. Copy the app's Client ID and paste it into Cassette.
+6. Choose **Connect Spotify** and finish in your browser.
 
-Discord presence is off until you turn it on in Settings. When it is on, your Discord profile shows the track, artist, album and cover, with a progress bar, and the presence clears when playback stops. If Discord is not running, nothing happens and nothing is retried; the app never waits on it.
+The Client ID is public configuration, not a secret. Cassette never asks for the client secret and never uses one.
+
+If something else is already using port 8899, Cassette takes the next free port and sends Spotify there. Spotify accepts any port on a loopback address in a PKCE request as long as the path matches, so sign-in still works and you do not register a second URI.
+
+New Spotify apps start on the Personal tier: personal, non-commercial use, the owner plus up to five people added in User Management. Beyond that is the Business tier, which needs a registered business and Spotify's approval. [Access tiers](https://developer.spotify.com/personal/documentation/web-api/concepts/access-tiers) has the current rules.
+
+## What it does
+
+![Now playing](docs/images/now-playing.png)
+
+**The shelf.** Your albums drawn as tapes standing on shelves, each with its own spine and artwork. The whole library is there, laid out like a wall of tapes.
+
+![The crate](docs/images/crate.png)
+
+**The crate.** A crate you flip through record by record, the way you would go through a real one. It remembers where you stopped and opens there next time.
+
+**Liked Songs in two panes.** The record on one side, the list on the other, so you can read the tracklist without losing the cover.
+
+**A heart that saves.** One control saves the track that is playing.
+
+**Lyrics**, with a source picker that lets you choose a source or leave it automatic. Words highlight as they are sung rather than the whole line at once.
+
+**Transport on the taskbar.** Play, pause, previous and next on the Windows taskbar thumbnail, so you can skip without bringing the window forward.
+
+**A square art window** that shows the whole cover instead of a crop.
+
+**Search**, for tracks, artists, albums and playlists.
+
+![Search](docs/images/search.png)
 
 ## Keyboard
 
@@ -54,16 +89,33 @@ Playback, unless a button, a field or a tape has focus:
 
 On the shelf:
 
-- **Arrow keys** move between tapes and planks
-- **Home** and **End** go to the first and last loaded tape
-- **Page Up** and **Page Down** jump a screen
-- **Enter** or **Space** pull a tape; press again to send it to the deck
-- **Escape** puts it back
-- **/** opens the alphabet strip, and typing a letter jumps to that letter; the arrow keys step through the strip while it is open
+- **Arrow keys** move between tapes
+- **Home** and **End** go to the first and last tape
+- **Page Up** and **Page Down** move a screen at a time
+- **Enter** or **Space** pull a tape out
+- **Escape** put it back
+- **/** opens the alphabet strip; typing a letter jumps there, and the arrow keys step through the strip while it is open
 
-There is no keyboard shortcut for search yet; it is the button in the header.
+There is no keyboard shortcut for search. It is the button in the header.
 
-## Building it
+## Limits
+
+What you are getting into, up front:
+
+- **It is beta.** Things break. Some screens are half built.
+- **Windows only.** There is no macOS or Linux build.
+- **Spotify Premium is required.** A free account will not stream through the SDK.
+- **Local file playback does not exist in this build.** The code is in the repo, but it is switched off while it is being finished. Do not expect to point Cassette at a folder of files.
+- **You need your own Spotify app**, and the Personal tier caps you at the owner plus five people.
+- **Whether Cassette is inside Spotify's developer policy is unresolved.** See [Spotify integration](docs/SPOTIFY_INTEGRATION.md).
+
+## How it is built
+
+Cassette is a Tauri 2 application. Rust does the native work: the loopback listener that catches the sign-in reply, the Windows credential store, the taskbar transport row and opening links in your browser. React and TypeScript draw the interface inside WebView2. Playback comes from Spotify's Web Playback SDK, which registers Cassette as a device of its own, so the Spotify desktop app does not need to be running.
+
+Sign-in is Authorization Code with PKCE, so there is no client secret anywhere in the app. The refresh token goes into the Windows credential store through DPAPI.
+
+### Running it from source
 
 You need Node.js 22 or later and a stable Rust toolchain. On Windows you also need the Microsoft C++ Build Tools and the Windows SDK; the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) page has the current list.
 
@@ -72,60 +124,26 @@ npm install
 npm run tauri dev
 ```
 
-The checks that run on every push:
+The checks:
 
 ```powershell
-npm run typecheck
-npm run lint
-npm run test
-npm run build
+npm run check
+npm run check:rust
 ```
 
-```powershell
-Set-Location src-tauri
-cargo fmt --all -- --check
-cargo clippy --all-targets -- -D warnings
-cargo test --all
-```
+`npm run check` runs the type check, lint and the frontend tests. `npm run check:rust` runs `cargo fmt --check`, `clippy -D warnings` and the Rust tests.
 
-Windows installers, from a Windows machine:
+Installers, from a Windows machine:
 
 ```powershell
 npm run tauri build
 ```
 
-The Windows bundle and a WebView2 key-system probe run in CI on main and on releases; the fast checks run on every branch. The release path, what each run produces, and how a release is cut are in [Development](docs/DEVELOPMENT.md).
+That writes an NSIS `.exe` and an `.msi`. CI, the release path and what each run produces are in [Development](docs/DEVELOPMENT.md).
 
-## Where it stands
+### The rest of the documentation
 
-Released versions are on the [releases page](https://github.com/eyadmkv/cassette/releases), and the app checks there for updates on launch.
-
-Half-finished, in plain terms:
-
-- Search pages by offset, so if Spotify reorders results between two requests an item can be skipped. Duplicates are dropped when pages merge; a skipped item cannot be recovered.
-- The playlists, saved albums, followed artists and liked songs screens page through their whole collection. Each request asks for the largest page Spotify accepts at that endpoint, and a page it refuses is retried smaller: fifty is verified for saved albums and playlists, and unverified for liked songs and followed artists, where the retry is the safety net.
-- Playback runs on Spotify's SDK player, and that path has had far less real-machine use than the retired Soloist one had. Sign-in, audio and the device handover are the places to look first if something misbehaves.
-- Windows behaviour is covered by CI, but sign-in, audio and installing still need a person on a clean Windows machine.
-- Credential storage outside Windows writes a plain file. That is for development only.
-
-Being a third party client is the whole reason the Developer Policy matters here. Spotify's updated policy takes effect for existing developers on **7 January 2027**, and two of its restrictions bear on this design: synchronising recordings with visual media, and replacing Spotify's own interface. Whether Cassette sits inside the policy is unresolved, and that is a real constraint on anyone using or sharing a build rather than a footnote. Read [Spotify integration](docs/SPOTIFY_INTEGRATION.md) before handing a build to anyone else.
-
-## Documentation
-
-- [Product brief](docs/PRODUCT_BRIEF.md)
-- [Product requirements](docs/PRD.md)
-- [Design direction](docs/DESIGN_DIRECTION.md)
-- [Design system](docs/DESIGN_SYSTEM.md)
-- [Screen specifications](docs/SCREEN_SPECIFICATIONS.md)
-- [Interaction specification](docs/INTERACTION_SPEC.md)
-- [User flows](docs/USER_FLOWS.md)
-- [Architecture](docs/architecture.md)
-- [Technical decisions](docs/TECHNICAL_DECISIONS.md)
-- [Spotify integration](docs/SPOTIFY_INTEGRATION.md)
-- [Development](docs/DEVELOPMENT.md)
-- [Asset guide](docs/ASSET_GUIDE.md)
-- [Quality checklist](docs/QUALITY_CHECKLIST.md)
-- [Roadmap](docs/roadmap.md)
+[docs/INDEX.md](docs/INDEX.md) is the map: product brief, PRD, design system, screen specifications, architecture, technical decisions, and the quality checklist. It also says which document wins when two of them disagree.
 
 ## Licence
 
