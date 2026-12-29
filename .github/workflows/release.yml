@@ -536,6 +536,24 @@ jobs:
           echo "SETUP=$setup" >> "$GITHUB_ENV"
           echo "VERSION=$version" >> "$GITHUB_ENV"
 
+      # One file holds the current release's notes, so a tag cut without touching it publishes the
+      # previous version's changelog under this version's name. That is what 0.11.1 did: the page
+      # and the updater both described 0.11.0 while shipping 0.11.1. Refusing here fails at the
+      # moment the mistake is made, in the file the mistake is in.
+      - name: The notes name the version being released
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          first="$(head -n 1 release-notes.txt)"
+          case "$first" in
+            "$version "*) echo "notes open with: $first" ;;
+            *)
+              echo "release-notes.txt opens with \"$first\", which does not name $version." >&2
+              echo "Write this version's notes before tagging: the release page and the updater both read this file." >&2
+              exit 1
+              ;;
+          esac
+
       - name: Sign the installer and create latest.json
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
