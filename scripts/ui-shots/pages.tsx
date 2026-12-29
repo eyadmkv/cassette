@@ -429,6 +429,25 @@ const screens: Record<string, () => React.ReactNode> = {
         onPlayTracks={() => undefined}
         onPlayContext={() => undefined}
         onQueue={() => undefined}
+        onRememberLocalTracks={() => undefined}
+        shelfSettings={DEFAULT_SHELF_SETTINGS}
+      />
+    </Shell>
+  ),
+  // The record page for a folder on this computer: the sleeve is its cover when the files carried
+  // one, the rows play from this computer, and the print line says what is in the folder.
+  "local-album": () => (
+    <Shell>
+      <Browse
+        route={{ name: "album", id: "recorded at home\u001fkitchen 2019", local: true }}
+        catalog={albumCatalog}
+        canGoBack
+        onBack={() => undefined}
+        onOpen={() => undefined}
+        onPlayTracks={() => undefined}
+        onPlayContext={() => undefined}
+        onQueue={() => undefined}
+        onRememberLocalTracks={() => undefined}
         shelfSettings={DEFAULT_SHELF_SETTINGS}
       />
     </Shell>
@@ -447,6 +466,7 @@ const screens: Record<string, () => React.ReactNode> = {
         onPlayTracks={() => undefined}
         onPlayContext={() => undefined}
         onQueue={() => undefined}
+        onRememberLocalTracks={() => undefined}
         shelfSettings={DEFAULT_SHELF_SETTINGS}
       />
     </Shell>
@@ -463,6 +483,7 @@ const screens: Record<string, () => React.ReactNode> = {
         onPlayTracks={() => undefined}
         onPlayContext={() => undefined}
         onQueue={() => undefined}
+        onRememberLocalTracks={() => undefined}
         shelfSettings={DEFAULT_SHELF_SETTINGS}
         initialTab="Artists"
       />
@@ -481,6 +502,7 @@ const screens: Record<string, () => React.ReactNode> = {
         onPlayTracks={() => undefined}
         onPlayContext={() => undefined}
         onQueue={() => undefined}
+        onRememberLocalTracks={() => undefined}
         shelfSettings={DEFAULT_SHELF_SETTINGS}
         initialTab="Artists"
       />
@@ -641,6 +663,7 @@ const screens: Record<string, () => React.ReactNode> = {
         onPlayTracks={() => undefined}
         onPlayContext={() => undefined}
         onQueue={() => undefined}
+        onRememberLocalTracks={() => undefined}
         shelfSettings={DEFAULT_SHELF_SETTINGS}
         initialTab="Playlists"
       />
@@ -835,6 +858,7 @@ const screens: Record<string, () => React.ReactNode> = {
         onPlayTracks={() => undefined}
         onPlayContext={() => undefined}
         onQueue={() => undefined}
+        onRememberLocalTracks={() => undefined}
         shelfSettings={DEFAULT_SHELF_SETTINGS}
       />
     </Shell>

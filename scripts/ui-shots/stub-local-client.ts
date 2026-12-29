@@ -48,12 +48,60 @@ export async function scanFolder(): Promise<ScanReport | null> {
   return report;
 }
 
+const album = {
+  albumKey: "recorded at home\u001fkitchen 2019",
+  album: "Kitchen 2019",
+  albumArtist: "Recorded at home",
+  artwork: "./fixtures/cover-7.jpg",
+  tracks: 3,
+};
+
+const albumTracks: LocalTrack[] = [
+  {
+    id: "D:\\Music\\Kitchen 2019\\01 - first take.flac",
+    path: "D:\\Music\\Kitchen 2019\\01 - first take.flac",
+    title: "First take",
+    artist: "Eyad",
+    albumArtist: "Recorded at home",
+    album: "Kitchen 2019",
+    albumKey: album.albumKey,
+    trackNumber: 1,
+    durationMs: 214_000,
+    artwork: "./fixtures/cover-7.jpg",
+    guessed: [],
+  },
+  {
+    id: "D:\\Music\\Kitchen 2019\\02 - the long one.mp3",
+    path: "D:\\Music\\Kitchen 2019\\02 - the long one.mp3",
+    title: "The long one",
+    artist: "Eyad",
+    albumArtist: "Recorded at home",
+    album: "Kitchen 2019",
+    albumKey: album.albumKey,
+    trackNumber: 2,
+    durationMs: 371_000,
+    guessed: [],
+  },
+  {
+    id: "D:\\Music\\Kitchen 2019\\03 - tape hiss.wma",
+    path: "D:\\Music\\Kitchen 2019\\03 - tape hiss.wma",
+    title: "Tape hiss",
+    artist: "Eyad",
+    albumArtist: "Recorded at home",
+    album: "Kitchen 2019",
+    albumKey: album.albumKey,
+    trackNumber: 3,
+    durationMs: 96_000,
+    guessed: [],
+  },
+];
+
 export async function readAlbums(offset = 0): Promise<AlbumPage> {
-  return { albums: [], total: 0, offset, next: null };
+  return { albums: offset === 0 ? [album] : [], total: 1, offset, next: null };
 }
 
 export async function readAlbumTracks(): Promise<LocalTrack[]> {
-  return [];
+  return albumTracks;
 }
 
 export async function albumArtwork(): Promise<string | null> {
