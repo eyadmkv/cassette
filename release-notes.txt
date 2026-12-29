@@ -1,9 +1,5 @@
-0.11.1 is a beta, and it is a small one: two things you reported, and one thing under the floor.
+0.11.2 is a beta, and it carries one fix.
 
-The popup on the Windows taskbar thumbnail works now. Its window had no permission file of its own, so every command it sent was refused before it left the app - which is why its transport keys did nothing and the tape inside it stayed blank. It is allowed exactly what it needs and nothing more, and a test fails if any window in the config is left with no permissions at all.
+Arabic was drawn by whatever face the machine fell back to, because the app's own face has no Arabic in it. The sheet asks for a weight of 650, and a fallback face rarely has that weight, so the browser invented the bold by thickening each letter on its own - which pulls joined letters apart while leaving them in their joined shapes. That is why Arabic read as words that were not the words in the sheet, and why it looked like the app could not render Arabic at all.
 
-In the lyric sheet, the word being sung moves on with the song. It used to be set once when the line changed, so the first word of a line held the emphasis until the line ended and the rest of the line never took its turn. It is now taken from the same clock that moves the highlight, every frame.
-
-The sheet also has a resting position. Before a track's first line there is nothing being sung, and the sheet used to stay wherever the last track had left it, which put a short sheet at the bottom of the panel with its last line cut off. The first line now sits just under the heading, and every other line sits a little above the middle so the line before it stays whole above it.
-
-Under the floor: the test suite now fails loudly when a test file's environment cannot be loaded, instead of dropping the file and still reporting a green run. The release gate is "the binary that was tested", and a suite that quietly loses a file cannot promise that.
+Arabic now comes from a face bundled with the app, variable from 100 to 900, so 650 is a real weight and nothing is invented. It sits behind Archivo for the Arabic blocks only, so Latin is untouched, and it is in the app's body stack rather than the lyric sheet alone - the track title on the label and every Arabic album and artist name went through the same fallback.
