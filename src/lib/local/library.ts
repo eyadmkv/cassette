@@ -14,7 +14,9 @@ import type { AlbumSummary } from "./types";
 /** A cover the scan cached is a file on disk, and the webview needs it as a URL to draw it. */
 export function artworkUrl(path: string | null | undefined): string | undefined {
   if (!path) return undefined;
-  if (/^(https?|data|blob):/.test(path)) return path;
+  // Already a URL: a cached cover can be one, and the harness points at a bundled file with a
+  // relative path. Only a path that is a path needs the asset protocol.
+  if (/^(https?|data|blob|asset):/.test(path) || path.startsWith("./") || path.startsWith("/")) return path;
   if (!isTauri()) return undefined;
   try {
     return convertFileSrc(path);
