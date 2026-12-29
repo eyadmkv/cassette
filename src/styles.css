@@ -42,8 +42,7 @@
   --object-paper: #e9ebec;
   /* A chip and its label sit on metal, which does not invert, so neither do they. */
   --color-chip: #15171a; --on-chip: #ffffff;
-  /* The transport key: the machine's metal, and the ink printed on it. These are tokens so the row
-     can be shown two ways in a dark room without touching a rule: see data-transport below. */
+  /* The transport key: the machine's metal, and the ink printed on it. */
   --key-face: linear-gradient(#f4f5f6, #c2c7cb 75%, #d6d9dc); --key-face-hover: #f4f5f6;
   --key-edge: #5d646b; --key-lip: #6b7279; --key-ink: var(--on-object);
   --deck-key-face: linear-gradient(180deg, #f5f6f7, #c8cdd1 65%, #adb4ba); --deck-key-edge: #586169;
@@ -57,13 +56,6 @@
   --tab-face-pressed: linear-gradient(#1b2126, #14181b);
   --tab-edge: #5d646b; --tab-lip: #6b7279; --tab-ink: var(--color-text-secondary);
   --tab-ink-live: var(--color-ink);
-  /* The transport row, dark with the room. Not applied by the dark theme itself: it waits on
-     data-transport="dark" so the two answers can be rendered from the same commit and compared. */
-  --key-face-dark: linear-gradient(#2c343b, #232a30 75%, #1f262b); --key-face-hover-dark: #343d45;
-  --key-edge-dark: #3a4249; --key-lip-dark: #0e1113;
-  --deck-key-face-dark: linear-gradient(180deg, #2c343b, #232a30 65%, #1f262b); --deck-key-edge-dark: #3a4249;
-  --deck-key-lip-dark: #0e1113;
-  --deck-panel-face-dark: linear-gradient(180deg, #2a3138, #232a30 70%, #1b2126); --deck-panel-edge-dark: #2f373e;
   /* Ink with alpha, for shadows only. A dark theme redefines these, not the rules. */
   --shadow-ink-15: #00000026; --shadow-ink-25: #00000040;
   --shadow-ink-35: #00000059; --shadow-ink-50: #00000080;
@@ -91,16 +83,6 @@
   -webkit-font-smoothing: antialiased;
 }
 
-/* Option B for the transport row: the keys go dark with the room instead of staying metal. Reached
-   only by data-transport="dark", which the shot harness sets, so both answers are one commit. */
-:root[data-theme="dark"][data-transport="dark"] {
-  --key-face: var(--key-face-dark); --key-face-hover: var(--key-face-hover-dark);
-  --key-edge: var(--key-edge-dark); --key-lip: var(--key-lip-dark); --key-ink: var(--color-ink);
-  --deck-key-face: var(--deck-key-face-dark); --deck-key-edge: var(--deck-key-edge-dark);
-  --deck-key-lip: var(--deck-key-lip-dark);
-  --deck-panel-face: var(--deck-panel-face-dark); --deck-panel-edge: var(--deck-panel-edge-dark);
-}
-
 /* The dark room. Only interface tokens are here; the object keeps its colours in any light.
    Stays as it is, on purpose: --color-wood, --color-wood-edge, --sheen (white is a material,
    not a level), --color-chip, --on-chip, --on-object and --on-object-muted (a chip and its
@@ -122,6 +104,13 @@
   --on-ink: #14171a;
   /* The chip does not invert, so its label does not either. */
   --color-chip: #15171a; --on-chip: #ffffff;
+  /* The transport keys and the plate they sit on go dark with the room, so the tape is the only
+     lit thing on the screen. The accent key keeps the accent: the play control still leads. */
+  --key-face: linear-gradient(#2c343b, #232a30 75%, #1f262b); --key-face-hover: #343d45;
+  --key-edge: #3a4249; --key-lip: #0e1113; --key-ink: var(--color-ink);
+  --deck-key-face: linear-gradient(180deg, #2c343b, #232a30 65%, #1f262b); --deck-key-edge: #3a4249;
+  --deck-key-lip: #0e1113;
+  --deck-panel-face: linear-gradient(180deg, #2a3138, #232a30 70%, #1b2126); --deck-panel-edge: #2f373e;
   /* The same key in a dark room: a surface a step above the canvas, not a lit slab. */
   --tab-face: linear-gradient(#2c343b, #232a30); --tab-face-hover: linear-gradient(#343d45, #2a323a);
   --tab-face-pressed: linear-gradient(#1b2126, #14181b);

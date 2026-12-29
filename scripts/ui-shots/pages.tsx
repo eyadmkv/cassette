@@ -1170,18 +1170,6 @@ screens["verdict-tie"] = () => (
 
 // The same three pictures in the dark theme. A token that only holds in one theme is invisible
 // to every still taken in the other, and a literal that never inverts looks fine until it does.
-// The transport row, shown two ways in the dark so the two answers are one commit apart by nothing
-// but a token: A keeps the machine's metal, B lets the keys go dark with the room.
-screens["transport-a-dark"] = () => {
-  document.documentElement.dataset.theme = "dark";
-  return screens["now-playing"]!();
-};
-screens["transport-b-dark"] = () => {
-  document.documentElement.dataset.theme = "dark";
-  document.documentElement.dataset.transport = "dark";
-  return screens["now-playing"]!();
-};
-
 screens["lyrics-dark"] = () => {
   document.documentElement.dataset.theme = "dark";
   setLyricsMode("synced");
