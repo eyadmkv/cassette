@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 import "./styles.css";
 import { probeResult, probeTarget } from "./lib/native";
+import { applyTheme, readTheme, resolveTheme, systemPrefersDark } from "./lib/theme";
 
 /**
  * The release workflow runs the packaged app with CASSETTE_EME_PROBE set and reads
@@ -83,6 +84,9 @@ async function runProbe(): Promise<void> {
   };
   await probeResult(JSON.stringify(payload, null, 2));
 }
+
+// The room is lit before the first paint, so a dark-mode launch does not flash white.
+applyTheme(resolveTheme(readTheme(), systemPrefersDark()));
 
 const root = ReactDOM.createRoot(document.getElementById("root")!);
 

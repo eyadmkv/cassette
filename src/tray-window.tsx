@@ -10,8 +10,14 @@ import {
   type MiniState,
 } from "./lib/mini-bridge";
 import { positionAt } from "./lib/lyrics/clock";
+import { applyTheme, readTheme, resolveTheme, systemPrefersDark } from "./lib/theme";
 import "./styles.css";
 import "./mini-player.css";
+
+// The popup shares this origin with the main window, so it reads the same stored choice and lights
+// itself before the first paint. The tokens arrive from the main window a moment later and settle
+// the exact colours; this is what keeps the frame from being white for that moment.
+applyTheme(resolveTheme(readTheme(), systemPrefersDark()));
 
 /**
  * The tray window: the same player surface, in a window with no frame that comes and goes with

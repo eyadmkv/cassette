@@ -21,6 +21,7 @@ import { attachMediaActions, syncMediaSession } from "./lib/media-session";
 import { shortcutFor } from "./lib/shortcuts";
 import { reportPlaying } from "./lib/tray";
 import { broadcastMiniState, onMiniAction, readThemeTokens, type MiniAction } from "./lib/mini-bridge";
+import { applyTheme, readTheme, resolveTheme, systemPrefersDark, watchSystemTheme, writeTheme, type ThemeChoice } from "./lib/theme";
 import { onTaskbarAction, publishTaskbarRow, sameTaskbarRow, taskbarRow, type TaskbarRow } from "./lib/taskbar";
 import { createLocalEngine, toLocalId } from "./lib/local/engine";
 import { createRoutedEngine } from "./lib/local/routed";
@@ -72,6 +73,7 @@ export default function App() {
   const [history, setHistory] = useState<Route[]>([]);
   const [notice, setNotice] = useState<string>("");
   const [shelfSettings, setShelfSettings] = useState<ShelfSettings>(() => readShelfSettings());
+  const [theme, setTheme] = useState<ThemeChoice>(() => readTheme());
   const [discord, setDiscord] = useState<DiscordSettings>(() => readDiscordSettings());
   const presence = useMemo(() => createDiscordPresence(), []);
   const [draft, setDraft] = useState<number | null>(null);
@@ -93,6 +95,20 @@ export default function App() {
     const root = document.documentElement;
     markWindowHidden(root.dataset, windowIsHidden());
     return watchWindowVisibility((hidden) => markWindowHidden(root.dataset, hidden));
+  }, []);
+
+  // The room's light. An explicit choice is applied once; "system" also listens, so a machine that
+  // turns over at dusk takes the app with it instead of waiting for the next launch.
+  useEffect(() => {
+    const apply = () => applyTheme(resolveTheme(theme, systemPrefersDark()));
+    apply();
+    if (theme !== "system") return;
+    return watchSystemTheme(apply);
+  }, [theme]);
+
+  const updateTheme = useCallback((next: ThemeChoice) => {
+    setTheme(next);
+    writeTheme(next);
   }, []);
 
   // The system's own media controls read the session, not the window, so they
@@ -442,7 +458,7 @@ export default function App() {
       if (pending !== null) window.clearTimeout(pending);
       pending = window.setTimeout(send, 150);
     });
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["style", "class"] });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["style", "class", "data-theme"] });
     return () => {
       observer.disconnect();
       if (pending !== null) window.clearTimeout(pending);
@@ -549,6 +565,8 @@ export default function App() {
         onRestart={() => void updater.restart()}
         shelfSettings={shelfSettings}
         onShelfSettingsChange={updateShelfSettings}
+        theme={theme}
+        onThemeChange={updateTheme}
         discord={discord}
         onDiscordChange={updateDiscord}
       />

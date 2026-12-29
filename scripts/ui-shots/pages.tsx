@@ -1153,7 +1153,12 @@ screens["verdict-win-dark"] = () => {
   return screens["verdict-win"]!();
 };
 
-const screen = new URLSearchParams(location.search).get("screen") ?? "now-playing";
+const params = new URLSearchParams(location.search);
+const screen = params.get("screen") ?? "now-playing";
+// SHOT_THEME=dark shoots any screen in the dark theme, so the whole set can be taken twice rather
+// than only the three screens that had a dark twin written by hand.
+const forcedTheme = params.get("theme");
+if (forcedTheme) document.documentElement.dataset.theme = forcedTheme;
 const render = screens[screen];
 const root = ReactDOM.createRoot(document.getElementById("root")!);
 root.render(<React.StrictMode>{render ? render() : <p>Unknown screen {screen}</p>}</React.StrictMode>);
