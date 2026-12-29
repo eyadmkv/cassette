@@ -1,7 +1,9 @@
-0.12.0 is a beta, and it carries one thing: the room can be dark.
+0.13.0 is a beta. The thing you will notice is the tape.
 
-The dark palette has been in the stylesheet for months and nothing ever turned it on, so every launch was light. Settings now has an Appearance panel with three answers: follow the machine, light, or dark. A choice of your own outlasts the machine, so a person who wants dark gets it at noon as well as at midnight, and a machine that turns over at dusk takes the app with it while the choice is "follow the machine".
+The reels now behave like a tape instead of a picture of one. The pack on each hub follows the tape actually wound there - the radius comes from the tape's area, so it fills and empties the way a real cassette does, and near the end of a side one hub is nearly bare while the other is nearly full. The hubs turn at the speed the tape runs, fast on the small pack and slow on the full one, and they stop when the tape stops. Pressing Next or Back no longer cuts to the new position: the tape winds there in about a fifth of a second, and pressing twice in quick succession extends the same wind rather than starting it again.
 
-The choice is applied before the first paint in both windows, so a dark launch does not flash white, and the tray popup follows the same choice as the window behind it. The keys, the transport row and the tab rows all go dark with the room, and the lyric sheet's words were re-measured against the paper they are actually read on rather than the one they were designed on.
+Two things underneath, neither of which you can see:
 
-Nothing else changed: no fix and no feature from the last two releases is touched.
+A sheet with line timing but no word timing now says so. It used to look like a stuck emphasis - the words never lit one at a time and nothing explained why. A plain LRC is most lyric files, so this is worth saying rather than leaving to be guessed at.
+
+The type check in CI now proves it read the source. The command a person types by hand, `tsc --noEmit`, checks nothing in this repository and exits 0 whatever the code says, which is how a branch was reported typecheck-clean today with two required props missing. CI counts the files it checked and fails if the count is too low.
