@@ -97,7 +97,9 @@
 }
 
 /* A local album with no artwork gets a written J-card rather than an invisible square: paper
-   stock, an edge, and the name written on it. No lip — a sleeve is not a case, so a strip along
+   stock, an edge, and the name written on it. The stock is --object-paper and the writing is
+   --on-object, neither of which inverts: the card is paper on the object, so a dark room does not
+   turn it into a dark square with dark ink on it. No lip — a sleeve is not a case, so a strip along
    its top would be a header wearing the lip's clothes. */
 .album-jcard {
   position: relative;
@@ -107,7 +109,7 @@
   overflow: hidden;
   border: 1px solid var(--color-border);
   border-radius: 4px;
-  background: var(--color-surface);
+  background: var(--object-paper);
   color: var(--on-object, var(--color-ink));
   text-align: start;
 }
