@@ -36,17 +36,20 @@ export function MiniPlayer({
   // surface is small and a torn image in it reads as the app being broken, not the album.
   const [failedCover, setFailedCover] = useState<string | null>(null);
   const disabled = !track || !ready;
+  // The cover here is 56px drawn, so the 160px card variant covers it at 2x and the 640 that
+  // the deck draws with is six times the pixels for a square smaller than a thumbnail.
+  const cover = track?.leadArtworkUrl ?? track?.artworkUrl;
 
   return (
     <section className="mini" aria-label="Now playing">
       <div className="mini-cover">
-        {track?.artworkUrl && failedCover !== track.artworkUrl ? (
+        {cover && failedCover !== cover ? (
           <img
-            src={track.artworkUrl}
+            src={cover}
             alt=""
             width={56}
             height={56}
-            onError={() => setFailedCover(track.artworkUrl ?? null)}
+            onError={() => setFailedCover(cover)}
           />
         ) : (
           // Nothing to show is still a cassette: the same charcoal shell the shelf draws, so an

@@ -813,8 +813,13 @@ function LikedTracks({
   // the panel, the tape and the label all say the same record.
   const [hovered, setHovered] = useState<string | null>(null);
   const [palette, setPalette] = useState<Palette | null>(null);
+  // The cover is read for one thing here: the colours of the hovered tape's shell. A 300px
+  // cover answers that as well as the 640 does, and the 640 is the deck's copy, not this one's.
   const hoveredArt = hovered
-    ? loaded.data.items.find((song) => song.id === hovered)?.artworkUrl
+    ? (() => {
+      const song = loaded.data.items.find((entry) => entry.id === hovered);
+      return song ? song.leadArtworkUrl ?? song.artworkUrl : undefined;
+    })()
     : undefined;
   useEffect(() => {
     // Both ends of the shell come from the same cover. Passing the accent and leaving the deep
