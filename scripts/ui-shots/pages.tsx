@@ -4,7 +4,7 @@ import "../../src/styles.css";
 import "../../src/shelf.css";
 import "../../src/deck.css";
 import "../../src/lyrics.css";
-import App, { type Route } from "../../src/App";
+import App, { NAV, type Route } from "../../src/App";
 import { NowPlaying } from "../../src/NowPlaying";
 import { MiniPlayer } from "../../src/MiniPlayer";
 import { LyricsVerdict } from "../../src/LyricsVerdict";
@@ -113,19 +113,30 @@ const albums: ShelfItem[] = libraryRecords.map((record, index) => ({
   image: coverFor(index, index % 9 === 7),
 }));
 
-function Shell({ children }: { children: React.ReactNode }) {
+/** The app's header, drawn here rather than mounted: the same NAV list the app renders, with
+    the lit tab taken from the screen being drawn. Reading NAV instead of repeating the five is
+    what keeps a still from inventing a tab the app does not have. */
+function Shell({ children, tab = "library" }: { children: React.ReactNode; tab?: Route["name"] }) {
   return (
     <div className="shell">
       <header>
         <div className="header-left">
           <span className="brand">cassette</span>
           <nav aria-label="Main">
-            <button>Library</button>
-            <button aria-current="page">Home</button>
+            {NAV.map((item) => (
+              <button
+                key={item.label}
+                aria-current={item.route.name === tab ? "page" : undefined}
+              >
+                {item.label}
+              </button>
+            ))}
           </nav>
         </div>
-        <div className="header-right">
+        {/* The readout plate the app draws on the right: status, seam, version. */}
+        <div className="header-right readout">
           <p role="status">Connected to Spotify</p>
+          <span className="readout-seam" aria-hidden="true" />
           {/* The app's own version, from the same define the app reads, so a still cannot
               report a version the app is not. */}
           <span className="header-version">{`v${__APP_VERSION__}`}</span>
@@ -140,7 +151,7 @@ function Shell({ children }: { children: React.ReactNode }) {
 
 function deck(extra?: React.ReactNode, plain = false) {
   return (
-    <Shell>
+    <Shell tab="now">
       <NowPlaying
         pulled={false}
         track={plain ? plainTrack : track}
@@ -547,7 +558,7 @@ const screens: Record<string, () => React.ReactNode> = {
   // The search page with nothing typed yet: the shooter types the query, because the still has to
   // show what a person gets, not what a prop says.
   "launch-search": () => (
-    <Shell>
+    <Shell tab="search">
       <Search
         catalog={searchCatalog}
         onPlayTracks={() => undefined}

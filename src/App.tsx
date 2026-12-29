@@ -38,7 +38,9 @@ export type Route =
   | { name: "artist"; id: string }
   | { name: "playlist"; id: string };
 
-const NAV: { label: string; route: Route }[] = [
+/** The app's tabs, in the app's order. Exported because the screenshot harness draws the same
+    header and must draw these five in this order; one list, two consumers. */
+export const NAV: { label: string; route: Route }[] = [
   { label: "Now playing", route: { name: "now" } },
   { label: "Explore", route: { name: "explore" } },
   { label: "Search", route: { name: "search" } },
