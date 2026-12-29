@@ -29,7 +29,7 @@ const SIZES = process.env.SHOT_SIZES
       { width: 900, height: 640 },
       { width: 1280, height: 800 },
     ];
-const SCREENS = ["now-playing", "library", "crate", "crate-loading", "crate-empty", "crate-failed", "library-artists", "library-artists-count", "artist-page", "album-page", "album-failed", "album-missing", "liked", "liked-hover", "liked-readonly", "lyrics", "lyrics-plain", "lyrics-empty", "lyrics-error", "lyrics-dark", "source-open-dark", "verdict-win-dark", "app", "launch-shelf", "launch-crate", "launch-album", "launch-deck-a", "launch-deck-b", "launch-search"];
+const SCREENS = ["now-playing", "library", "local-shelf", "local-album", "crate", "crate-loading", "crate-empty", "crate-failed", "library-artists", "library-artists-count", "artist-page", "album-page", "album-failed", "album-missing", "liked", "liked-hover", "liked-readonly", "lyrics", "lyrics-plain", "lyrics-empty", "lyrics-error", "lyrics-dark", "source-open-dark", "verdict-win-dark", "app", "launch-shelf", "launch-crate", "launch-album", "launch-deck-a", "launch-deck-b", "launch-search"];
 
 /**
  * What each screen must hold once it has settled, per content area.
@@ -40,6 +40,9 @@ const SCREENS = ["now-playing", "library", "crate", "crate-loading", "crate-empt
  * content width is not pixel-stable.
  */
 const EXPECT = {
+  "local-shelf@1440x790": { leastTapes: 24, leastLocal: 2, leastPaper: 1 },
+  "local-shelf@1280x800": { leastTapes: 24, leastLocal: 2, leastPaper: 1 },
+  "local-shelf@900x640": { leastTapes: 18, leastLocal: 2, leastPaper: 1 },
   "playlists@900x640": { leastTapes: 8 },
   "playlists@1280x800": { leastTapes: 8 },
   "library@900x640": { leastTapes: 24 },
@@ -425,6 +428,13 @@ function expectation(screen, size, shot) {
     const fault = foldFault(shot);
     if (fault) return fault;
   }
+  if (screen === "local-album") {
+    // The record page for a folder: the sleeve draws the cover the files carried, and the rows
+    // are the album's tracks, so a page with no sleeve and no rows is the fault this catches.
+    if (!n) return "the screen reported nothing";
+    if (!n.sleeveBox) return "the local album page has no sleeve";
+    if (!n.trackRows) return "the local album page lists no tracks";
+  }
   const want = EXPECT[`${screen}@${size.width}x${size.height}`];
   if (!want) return "";
   if (!shot.numbers || shot.numbers.tapes === null) return "the screen has no shelf, but this size expects one";
@@ -443,6 +453,14 @@ function expectation(screen, size, shot) {
     return `the rows cover ${shot.numbers.wallScrollHeight}px of a ${shot.numbers.wallHeight}px wall`;
   }
   if (!shot.numbers.rows) return "the wall laid out no rows";
+  // The local shelf exists to show local tapes and a printed card beside the records. A frame
+  // with none of them is a shelf that has not finished laying out, however many tapes it holds.
+  if (want.leastLocal && (shot.numbers.localTapes ?? 0) < want.leastLocal) {
+    return `${shot.numbers.localTapes ?? 0} local tapes in frame, expected at least ${want.leastLocal}`;
+  }
+  if (want.leastPaper && (shot.numbers.paperTapes ?? 0) < want.leastPaper) {
+    return `${shot.numbers.paperTapes ?? 0} paper tapes in frame, expected at least ${want.leastPaper}`;
+  }
   return "";
 }
 

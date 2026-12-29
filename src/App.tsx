@@ -10,6 +10,7 @@ import { clearResume, readResume, readResumeEnabled, saveResume, writeResumeEnab
 import { NowPlaying } from "./NowPlaying";
 import { isTauri, openExternal } from "./lib/native";
 import { createUpdater, tauriBackend, type UpdateState } from "./lib/update";
+import { actionErrorMessage } from "./lib/action-error";
 import type { AuthState } from "./lib/session";
 import type { PlaybackSnapshot } from "./lib/playback";
 import type { ShelfItem } from "./Shelf";
@@ -20,6 +21,10 @@ import { attachMediaActions, syncMediaSession } from "./lib/media-session";
 import { reportPlaying } from "./lib/tray";
 import { broadcastMiniState, onMiniAction, readThemeTokens, type MiniAction } from "./lib/mini-bridge";
 import { onTaskbarAction, publishTaskbarRow, sameTaskbarRow, taskbarRow, type TaskbarRow } from "./lib/taskbar";
+import { createLocalEngine, toLocalId } from "./lib/local/engine";
+import { createRoutedEngine } from "./lib/local/routed";
+import { fileUrl } from "./lib/local/library";
+import { readAlbumTracks } from "./lib/local/client";
 import {
   createDiscordPresence,
   readDiscordSettings,
@@ -34,7 +39,7 @@ export type Route =
   | { name: "search" }
   | { name: "library" }
   | { name: "settings" }
-  | { name: "album"; id: string }
+  | { name: "album"; id: string; local?: boolean }
   | { name: "artist"; id: string }
   | { name: "playlist"; id: string };
 
@@ -148,7 +153,24 @@ export default function App() {
     return () => updater.stop();
   }, [updater]);
 
-  const engine = session.getPlaybackEngine();
+  // The files on this computer play through an engine of their own, and the app still holds one
+  // boundary: the routed engine sends a `local:` id to this computer and everything else to
+  // Spotify. It is built here rather than in the session because local playback needs no account,
+  // so it has to exist before anything is connected and keep working if nothing ever is.
+  const localEngine = useMemo(
+    () =>
+      createLocalEngine({
+        url: fileUrl,
+        artwork: (track) => (track.artwork ? fileUrl(track.artwork) : undefined),
+        storage: typeof window === "undefined" ? undefined : window.localStorage,
+        loadAlbum: (albumKey) => readAlbumTracks(albumKey),
+      }),
+    [],
+  );
+  const engine = useMemo(
+    () => createRoutedEngine(() => session.getPlaybackEngine(), localEngine),
+    [session, localEngine],
+  );
   const catalog = session.getCatalog();
 
   const updateShelfSettings = useCallback((next: ShelfSettings) => {
@@ -168,7 +190,7 @@ export default function App() {
       setNotice("");
     } catch (error) {
 
-      setNotice(error instanceof Error ? error.message : "That did not work. Try again.");
+      setNotice(actionErrorMessage(error));
       setShelfPreview(null);
     }
   }, []);
@@ -531,10 +553,13 @@ export default function App() {
         canModifyLibrary={session.getCanModifyLibrary()}
         shelfSettings={shelfSettings}
         onUnavailable={onUnavailable}
+        onRememberLocalTracks={(tracks) => localEngine.remember(tracks)}
         onShelfTrack={(item: ShelfItem) => setShelfPreview({
           previousId: track?.id ?? null,
           track: {
-            id: item.uri ?? item.id,
+            // A local tape names its album, not a file, so its id is the album key behind the
+            // local prefix and the engine asks the scan for the album's tracks when it plays.
+            id: item.source === "local" ? toLocalId(item.id) : item.uri ?? item.id,
             title: item.name,
             artist: item.by,
             album: item.name,

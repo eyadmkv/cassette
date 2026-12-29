@@ -534,3 +534,24 @@ html[data-window-hidden="true"] *::before,
 html[data-window-hidden="true"] *::after {
   animation-play-state: paused !important;
 }
+
+/* A block that says what happened to one thing: an album that failed to load, a folder that was
+   scanned. It lives here rather than in album.css because Settings uses it too, and a screen
+   importing another screen's stylesheet to borrow a box is how the two drift apart. */
+.record-state {
+  max-width: 560px;
+  padding: 18px 20px;
+  border: 1px solid var(--color-border);
+  border-radius: 5px;
+  background: var(--color-surface);
+}
+.record-state h2, .record-state h3 { margin: 0 0 8px; font-size: 19px; font-weight: 800; }
+.record-state p { color: var(--color-text-secondary); }
+.record-state-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.record-state-actions .key { width: auto; min-width: 120px; }
+
+/* The skipped files under a scanned folder: a list of paths, so it scrolls rather than pushing
+   the rest of Settings down the page. */
+.local-skips { margin-top: 12px; max-width: 560px; }
+.local-skips ul { margin: 6px 0 0; padding: 0 0 0 18px; max-height: 180px; overflow-y: auto; }
+.local-skips li { margin-bottom: 4px; color: var(--color-text-secondary); font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }

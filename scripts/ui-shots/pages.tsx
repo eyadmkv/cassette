@@ -16,6 +16,7 @@ import { setLyricsMode } from "./stub-native";
 import { Browse } from "../../src/Browse";
 import { Search } from "../../src/Search";
 import { Crate } from "../../src/Crate";
+import { LocalFolder } from "../../src/LocalFolder";
 import { buildCrate } from "../../src/lib/crate";
 import type { Album } from "../../src/lib/spotify/types";
 import { DEFAULT_SHELF_SETTINGS } from "../../src/lib/shelf-settings";
@@ -385,6 +386,36 @@ const searchCatalog = {
   }),
 } as unknown as Catalog;
 
+/** Scrolls the rack to its last row once it has laid out, so a still can show the end of it. */
+function ScrollToEnd() {
+  React.useEffect(() => {
+    // The rack lays out after it has measured the window, so a single scroll on mount is lost.
+    // Keep pushing it to the end for a moment, then stop.
+    let tries = 0;
+    const timer = window.setInterval(() => {
+      const wall = document.querySelector(".wall");
+      if (wall) wall.scrollTop = wall.scrollHeight;
+      tries += 1;
+      if (tries > 12) window.clearInterval(timer);
+    }, 60);
+    return () => window.clearInterval(timer);
+  }, []);
+  return null;
+}
+
+/** A catalog whose only interesting answer is forty playlists, so the rack overflows the window. */
+const playlistsCatalog = {
+  playlists: async (offset = 0) => ({
+    items: Array.from({ length: 40 }, (_, index) => ({
+      id: `pl-${index}`,
+      uri: `spotify:playlist:${index}`,
+      name: `Playlist ${String(index + 1).padStart(2, "0")}`,
+      trackCount: 8 + index,
+    })).slice(offset, offset + 50),
+    next: null,
+  }),
+} as unknown as Catalog;
+
 const screens: Record<string, () => React.ReactNode> = {
   // The album page, reached the way the crate reaches it.
   "album-page": () => (
@@ -398,6 +429,25 @@ const screens: Record<string, () => React.ReactNode> = {
         onPlayTracks={() => undefined}
         onPlayContext={() => undefined}
         onQueue={() => undefined}
+        onRememberLocalTracks={() => undefined}
+        shelfSettings={DEFAULT_SHELF_SETTINGS}
+      />
+    </Shell>
+  ),
+  // The record page for a folder on this computer: the sleeve is its cover when the files carried
+  // one, the rows play from this computer, and the print line says what is in the folder.
+  "local-album": () => (
+    <Shell>
+      <Browse
+        route={{ name: "album", id: "recorded at home\u001fkitchen 2019", local: true }}
+        catalog={albumCatalog}
+        canGoBack
+        onBack={() => undefined}
+        onOpen={() => undefined}
+        onPlayTracks={() => undefined}
+        onPlayContext={() => undefined}
+        onQueue={() => undefined}
+        onRememberLocalTracks={() => undefined}
         shelfSettings={DEFAULT_SHELF_SETTINGS}
       />
     </Shell>
@@ -416,6 +466,7 @@ const screens: Record<string, () => React.ReactNode> = {
         onPlayTracks={() => undefined}
         onPlayContext={() => undefined}
         onQueue={() => undefined}
+        onRememberLocalTracks={() => undefined}
         shelfSettings={DEFAULT_SHELF_SETTINGS}
       />
     </Shell>
@@ -432,6 +483,7 @@ const screens: Record<string, () => React.ReactNode> = {
         onPlayTracks={() => undefined}
         onPlayContext={() => undefined}
         onQueue={() => undefined}
+        onRememberLocalTracks={() => undefined}
         shelfSettings={DEFAULT_SHELF_SETTINGS}
         initialTab="Artists"
       />
@@ -450,6 +502,7 @@ const screens: Record<string, () => React.ReactNode> = {
         onPlayTracks={() => undefined}
         onPlayContext={() => undefined}
         onQueue={() => undefined}
+        onRememberLocalTracks={() => undefined}
         shelfSettings={DEFAULT_SHELF_SETTINGS}
         initialTab="Artists"
       />
@@ -522,6 +575,138 @@ const screens: Record<string, () => React.ReactNode> = {
       </section>
     </Shell>
   ),
+  // The Settings panel for a folder of the person's own music, answered from fixtures: a folder
+  // chosen, 312 files in it, three that could not be read.
+  "settings-local": () => (
+    <Shell>
+      <section className="page settings">
+        <h1>Settings</h1>
+        <LocalFolder />
+      </section>
+    </Shell>
+  ),
+  // The shelf with local tapes on it, in the six cases the design argues about: a Spotify album
+  // with a cover, a local album that has artwork, a single file whose name is all it has, a
+  // mixtape, a folder of three hundred loose tracks, and a Spotify album with no cover at all.
+  "local-shelf": () => {
+    // A library, not a demo row: the shelf fills the window with planks, which is what the shelf
+    // is for. The first row carries the two tapes the design argues about, a local album whose
+    // art came out of its tags beside a Spotify album printed to the edge, and the rest is what a
+    // real library looks like: mostly records, a couple of home recordings, one mixtape, one
+    // folder of loose files.
+    const fillers: ShelfItem[] = Array.from({ length: 24 }, (_, index) => {
+      const names = [
+        ["Salt Flats", "Nadia Rizk"], ["Paper Radio", "The Loom"], ["Winter Ferry", "Okra"],
+        ["Blue Hour", "Samir Haddad"], ["Tin Roof", "Marguerite"], ["Slow Weather", "Nadia Rizk"],
+        ["Harbour Lights", "The Loom"], ["Dust and Rain", "Okra"], ["Night Bus", "Samir Haddad"],
+        ["Field Notes", "Marguerite"], ["Copper Wire", "Nadia Rizk"], ["Long Way Round", "The Loom"],
+        ["Second Language", "Okra"], ["Riverbed", "Samir Haddad"], ["Honeycomb", "Marguerite"],
+        ["Static Bloom", "Nadia Rizk"], ["Milk Teeth", "The Loom"], ["Held Open", "Okra"],
+        ["Small Hours", "Samir Haddad"], ["Green Room", "Marguerite"], ["Tape Hiss", "Nadia Rizk"],
+        ["Weather Report", "The Loom"], ["Door Left Open", "Okra"], ["First Light", "Samir Haddad"],
+      ];
+      const [name, by] = names[index % names.length];
+      return {
+        id: `sp-fill-${index}`,
+        name,
+        by,
+        image: coverFor(index % 9),
+        trackCount: 8 + (index % 7),
+        uri: `spotify:album:fill-${index}`,
+      };
+    });
+    const items: ShelfItem[] = [
+      { id: "sp-1", name: "Low Tide", by: "Marina Fell", image: coverFor(1), trackCount: 12, uri: "spotify:album:1" },
+      { id: "local:album:a|b", name: "Kitchen 2019", by: "Recorded at home", image: coverFor(7), trackCount: 9, source: "local", written: true, side: null },
+      // A single file whose name is all it has: the transform has already taken the number off
+      // and split the artist out, so this is what the spine is handed.
+      { id: "local:album:c|d", name: "First take", by: "Marina Fell", trackCount: 1, face: "blank", source: "local", written: true, side: null },
+      { id: "mix-1", name: "Sunday tapes", by: "18 tracks", trackCount: 18, face: "paper", uri: "spotify:playlist:1" },
+      { id: "local:folder:eyad|music", name: "Eyad", by: "Music", trackCount: 300, face: "blank", source: "local", written: true, side: null },
+      { id: "sp-2", name: "No cover", by: "Somebody", trackCount: 7, uri: "spotify:album:2" },
+      ...fillers,
+    ];
+    return (
+      <Shell>
+        <section className="page shelf-page">
+          <h1>Library</h1>
+          <div className="tabs" role="tablist" aria-label="Library section">
+            {(["Playlists", "Albums", "Artists", "Liked"] as const).map((name) => (
+              <button key={name} role="tab" aria-selected={name === "Albums"} aria-pressed={name === "Albums"}>
+                {name === "Liked" ? "Liked songs" : name}
+              </button>
+            ))}
+          </div>
+          <Shelf
+            label="Saved albums"
+            items={items}
+            totalItems={items.length}
+            letterIndex={{ E: 4, K: 1, L: 0, N: 5, S: 3 }}
+            letterIndexStatus="complete"
+            onPlay={() => undefined}
+            openDeck={() => undefined}
+          />
+        </section>
+      </Shell>
+    );
+  },
+  // The real Playlists tab, through the real Browse, with forty playlists and the wall scrolled
+  // to its last row. This is the screen the bug was reported on.
+  "library-playlists": () => (
+    <Shell>
+      <Browse
+        route={{ name: "library" }}
+        catalog={playlistsCatalog}
+        canGoBack={false}
+        onBack={() => undefined}
+        onOpen={() => undefined}
+        onPlayTracks={() => undefined}
+        onPlayContext={() => undefined}
+        onQueue={() => undefined}
+        onRememberLocalTracks={() => undefined}
+        shelfSettings={DEFAULT_SHELF_SETTINGS}
+        initialTab="Playlists"
+      />
+      <ScrollToEnd />
+    </Shell>
+  ),
+  // Forty playlists, so the rack has more rows than the window and the wall has to scroll. The
+  // screen scrolls itself to the bottom after mounting, because a still of the top of a list
+  // proves nothing about whether the list can be read to its end.
+  "playlists-many": () => {
+    const many: ShelfItem[] = Array.from({ length: 40 }, (_, index) => ({
+      id: `pl-${index}`,
+      name: `Playlist ${String(index + 1).padStart(2, "0")}`,
+      by: `${8 + index} tracks`,
+      trackCount: 8 + index,
+      face: "paper",
+      uri: `spotify:playlist:${index}`,
+    }));
+    return (
+      <Shell>
+        <section className="page shelf-page">
+          <h1>Library</h1>
+          <div className="tabs" role="tablist" aria-label="Library section">
+            {(["Playlists", "Albums", "Artists", "Liked"] as const).map((name) => (
+              <button key={name} role="tab" aria-selected={name === "Playlists"} aria-pressed={name === "Playlists"}>
+                {name === "Liked" ? "Liked songs" : name}
+              </button>
+            ))}
+          </div>
+          <Shelf
+            label="Playlists"
+            items={many}
+            letterRail={false}
+            letterIndex={{}}
+            letterIndexStatus="complete"
+            onPlay={() => undefined}
+            openDeck={() => undefined}
+          />
+          <ScrollToEnd />
+        </section>
+      </Shell>
+    );
+  },
   playlists: () => (
     <Shell>
       <section className="page shelf-page">
@@ -673,6 +858,7 @@ const screens: Record<string, () => React.ReactNode> = {
         onPlayTracks={() => undefined}
         onPlayContext={() => undefined}
         onQueue={() => undefined}
+        onRememberLocalTracks={() => undefined}
         shelfSettings={DEFAULT_SHELF_SETTINGS}
       />
     </Shell>
@@ -969,6 +1155,12 @@ type Shot = Record<string, number | boolean | null>;
     documentScrollHeight: document.documentElement.scrollHeight,
     documentScrollTop: Math.round(window.scrollY),
     tapes: shelfWall ? shelfWall.querySelectorAll(".spine").length : null,
+    // The local tapes on the shelf, and the ones printed on a card: a still of the local shelf
+    // that has none of either is not showing the thing it exists to show.
+    localTapes: shelfWall ? shelfWall.querySelectorAll(".tape-face.is-local").length : null,
+    sleeveBox: box(document.querySelector(".record-sleeve"))?.height ?? null,
+    trackRows: document.querySelectorAll(".tracklist .track").length,
+    paperTapes: shelfWall ? shelfWall.querySelectorAll(".tape-face.is-paper").length : null,
     // The line being sung, printed on the tape's label under the artist.
     labelLine: document.querySelectorAll(".label-line").length,
     wallWidth: shelfWall ? shelfWall.scrollWidth : null,

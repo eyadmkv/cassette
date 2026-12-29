@@ -18,6 +18,11 @@ export default defineConfig({
       { find: /^\.\.\/native$/, replacement: path.resolve(import.meta.dirname, "stub-native.ts") },
       // The app screen needs a session that is already playing; nothing else about it is replaced.
       { find: /^\.\/lib\/session$/, replacement: path.resolve(import.meta.dirname, "stub-session.ts") },
+      // Settings' folder panel asks the local commands; a browser build has none, so it answers
+      // from fixtures instead of photographing an empty screen.
+      { find: /^\.\/lib\/local\/client$/, replacement: path.resolve(import.meta.dirname, "stub-local-client.ts") },
+      // The library hook reaches the same commands by a shorter path from inside the folder.
+      { find: /^\.\/client$/, replacement: path.resolve(import.meta.dirname, "stub-local-client.ts") },
       { find: /^\.\.\/\.\.\/src\/lib\/native$/, replacement: path.resolve(import.meta.dirname, "stub-native.ts") },
     ],
   },

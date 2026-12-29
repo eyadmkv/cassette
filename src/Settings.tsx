@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { LocalFolder } from "./LocalFolder";
 import type { AuthState } from "./lib/session";
 import type { PlaybackSnapshot } from "./lib/playback";
 import type { UpdateState } from "./lib/update";
@@ -554,6 +555,8 @@ export function Settings({
           </div>
         )}
       </div>
+
+      <LocalFolder />
 
       <div className="panel">
         <h2>Updates</h2>

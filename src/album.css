@@ -77,17 +77,6 @@
 
 /* The states a record can be in, in the same shell as the record itself: a page that
    only exists in its happy state is what makes an app feel unfinished. */
-.record-state {
-  max-width: 560px;
-  padding: 18px 20px;
-  border: 1px solid var(--color-border);
-  border-radius: 5px;
-  background: var(--color-surface);
-}
-.record-state h2 { margin: 0 0 8px; font-size: 19px; font-weight: 800; }
-.record-state p { color: var(--color-text-secondary); }
-.record-state-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-.record-state-actions .key { width: auto; min-width: 120px; }
 
 .record-state-line {
   font-size: 12px;
@@ -105,6 +94,36 @@
   border: 1px solid var(--color-border);
   border-radius: 4px;
   background: linear-gradient(160deg, var(--color-surface) 0%, var(--color-surface-inset) 100%);
+}
+
+/* A local album with no artwork gets a written J-card rather than an invisible square: paper
+   stock, an edge, and the name written on it. No lip — a sleeve is not a case, so a strip along
+   its top would be a header wearing the lip's clothes. */
+.album-jcard {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-surface);
+  color: var(--on-object, var(--color-ink));
+  text-align: start;
+}
+.album-jcard__name {
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  top: 68%;
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
 }
 
 /* Track rows before their text is known. */
