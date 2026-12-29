@@ -38,13 +38,32 @@ const snapshot: PlaybackSnapshot = {
 
 const noop = async () => undefined;
 
+/**
+ * The deck's motion cannot be judged from a still, so a capture script drives this stub:
+ * `window.__deckPlayback({ positionMs, playing })` moves the tape and tells the app, the way
+ * the engine would. Nothing in the app reads this; it exists for the harness only.
+ */
+const listeners = new Set<(snapshot: PlaybackSnapshot) => void>();
+let live = snapshot;
+if (typeof window !== "undefined") {
+  (window as unknown as { __deckPlayback?: (patch: Partial<PlaybackSnapshot>) => void }).__deckPlayback = (
+    patch,
+  ) => {
+    live = { ...live, ...patch };
+    for (const listener of listeners) listener(live);
+  };
+}
+
 const engine: PlaybackEngine = {
   start: noop,
   stop: noop,
-  getSnapshot: async () => snapshot,
+  getSnapshot: async () => live,
   subscribe: (listener) => {
-    listener(snapshot);
-    return () => undefined;
+    listeners.add(listener);
+    listener(live);
+    return () => {
+      listeners.delete(listener);
+    };
   },
   play: noop,
   playHere: noop,
@@ -70,6 +89,8 @@ export function createSession() {
     },
     state: () => auth,
     getPlaybackEngine: () => engine,
+    // The app asks this of a real session; the stub answers for a library it may change.
+    getCanModifyLibrary: () => true,
     getCatalog: (): Catalog | null => null,
     // The app asks whether it may change the library before it draws anything; a stub that does not
     // answer throws on mount and the screen photographs blank instead of failing loudly.
