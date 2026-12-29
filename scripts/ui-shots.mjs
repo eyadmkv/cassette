@@ -17,7 +17,9 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-const OUT = "/downloads/ui-shots";
+// Where the frames go. CI has no /downloads, so it names its own directory rather than the job
+// failing on a folder this machine happens to have.
+const OUT = process.env.SHOT_OUT ?? "/downloads/ui-shots";
 /** The content areas to shoot at. 1440x790 is the window he runs; 900x640 is the floor. */
 const SIZES = process.env.SHOT_SIZES
   ? process.env.SHOT_SIZES.split(",").map((pair) => {

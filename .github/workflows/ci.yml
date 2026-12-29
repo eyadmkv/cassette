@@ -52,11 +52,10 @@ jobs:
   # against the old code, protected nothing. A test nothing invokes is indistinguishable from a
   # test that passes.
   #
-  # `library-artists-count` is deliberately not here. It is not flaky: since the crate began
-  # keeping its front by record key, re-filing the crate keeps the same record at the front, and
-  # that screen's gate still expects the busiest artist to move there. One of the two has to
-  # change and it is a decision about the product, not about this job. Do not widen this list
-  # without the same kind of reason, or the job stops meaning anything.
+  # `library-artists-count` is in it too. It failed for a while because the crate kept its front
+  # across a re-filing, which turned the memory into a pin; the front now resets to the first
+  # record of the new arrangement, so re-filing is re-filing and coming back from a record still
+  # lands where you were. Do not drop a screen from this list to make the job green.
   interactions:
     name: Interactions the stills cannot show
     runs-on: ubuntu-latest
@@ -74,9 +73,12 @@ jobs:
           command -v google-chrome
           google-chrome --version
       - name: Drive the screens
+        env:
+          # The runner has no /downloads; the frames are only looked at when a step fails.
+          SHOT_OUT: ${{ runner.temp }}/ui-shots
         run: |
           set -euo pipefail
-          SHOT_SIZES=1440x790 node scripts/ui-shots.mjs crate-return launch-search
+          SHOT_SIZES=1440x790 node scripts/ui-shots.mjs crate-return library-artists-count launch-search
 
   rust:
     name: Rust format, clippy and tests
