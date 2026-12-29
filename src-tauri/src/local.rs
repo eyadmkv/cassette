@@ -205,3 +205,49 @@ pub fn local_forget(app: tauri::AppHandle) -> Result<(), String> {
     }
     Ok(())
 }
+
+/// What the interface needs to draw the folder row without scanning anything.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LocalStatus {
+    /// The folder the person chose, if they have chosen one.
+    pub folder: Option<String>,
+    /// False when the folder has been moved, renamed or unmounted since it was chosen.
+    pub present: bool,
+    /// How many tracks the index holds.
+    pub tracks: usize,
+    /// How many albums those tracks make, which is the unit the shelf pages over.
+    pub albums: usize,
+}
+
+/// The chosen folder and what the index holds, read without scanning.
+///
+/// Settings needs this so a restart does not make the app look as if it has forgotten the folder.
+/// It reads and returns; it never scans, writes or touches the index.
+#[tauri::command]
+pub fn local_status(app: tauri::AppHandle) -> Result<LocalStatus, String> {
+    let store = Store::new(&app)?;
+    let index = store.read_index();
+    let folder = store.read_settings().folder.or_else(|| {
+        if index.folder.is_empty() {
+            None
+        } else {
+            Some(index.folder.clone())
+        }
+    });
+    let present = folder
+        .as_ref()
+        .is_some_and(|chosen| PathBuf::from(chosen).is_dir());
+    let albums = index
+        .tracks
+        .iter()
+        .map(|track| track.album_key.as_str())
+        .collect::<std::collections::BTreeSet<_>>()
+        .len();
+    Ok(LocalStatus {
+        folder,
+        present,
+        tracks: index.tracks.len(),
+        albums,
+    })
+}
