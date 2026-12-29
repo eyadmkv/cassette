@@ -4,7 +4,7 @@ A desktop music player for Windows that plays your Spotify library and draws it 
 
 Cassette is written by one person, Eyad Mohammed. It is in **beta**. Some of it is unfinished and some of it breaks, and the rough parts are listed further down rather than left for you to find.
 
-Current version: 0.11.4.
+Current version: 0.12.0.
 
 ![The shelf](docs/images/library.png)
 
