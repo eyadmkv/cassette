@@ -21,6 +21,7 @@ mod soloist;
 mod soloist_fetch;
 mod soloist_runtime;
 mod spines;
+mod taskbar;
 mod tray;
 
 use std::io::{Read, Write};
@@ -235,6 +236,26 @@ fn window_behaviour_set(
 #[tauri::command]
 fn playback_playing_set(playing: bool, state: tauri::State<'_, NowPlaying>) {
     state.0.store(playing, Ordering::Relaxed);
+}
+
+/// Draw the taskbar thumbnail's transport row, or take it away.
+///
+/// Windows draws the row itself, on the thread that owns the window, so the work is handed there
+/// and its answer comes back: a command that quietly did nothing would leave the page believing
+/// the row is on screen. The page sends `{ visible, playing, tooltip }` and nothing else.
+#[tauri::command]
+fn taskbar_set(app: tauri::AppHandle, row: serde_json::Value) -> Result<(), String> {
+    let row = taskbar::Row::from_json(&row);
+    let (sender, receiver) = std::sync::mpsc::channel();
+    app.run_on_main_thread(move || {
+        let _ = sender.send(taskbar::apply(&row));
+    })
+    .map_err(|error| format!("Cassette could not reach its window: {error}"))?;
+    match receiver.recv_timeout(std::time::Duration::from_secs(2)) {
+        Ok(result) => result,
+        // The window went before the row could be drawn, so there is nothing left to draw on.
+        Err(_) => Ok(()),
+    }
 }
 
 /// Fetch Spotify's current Soloist build when the machine has none.
@@ -939,6 +960,13 @@ pub fn run() {
             // A person who chose to keep playing in the tray gets the icon at launch; everyone
             // else never sees one.
             let _ = tray::apply(app.handle());
+
+            // The taskbar's thumbnail row needs the window's handle and one icon set, both of
+            // which exist now. A machine where the shell will not take a row still plays music,
+            // so this is reported and not fatal.
+            if let Err(error) = taskbar::install(app.handle()) {
+                eprintln!("Cassette will not show a taskbar row: {error}");
+            }
             Ok(())
         })
         .manage(NowPlaying::default())
@@ -979,6 +1007,7 @@ pub fn run() {
             window_behaviour_get,
             window_behaviour_set,
             playback_playing_set,
+            taskbar_set,
         ])
         .on_window_event(|window, event| {
             // The tray window is a popup: it goes when it loses focus, the way every other tray
