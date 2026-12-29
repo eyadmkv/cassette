@@ -29,6 +29,7 @@ import { mixtapeItem } from "./lib/mixtape";
 import { artworkUrl, useLocalLibrary } from "./lib/local/library";
 import { readAlbumTracks } from "./lib/local/client";
 import type { LocalTrack } from "./lib/local/types";
+import { toLocalId } from "./lib/local/engine";
 import { AlbumJCard } from "./AlbumJCard";
 import { recordPrint } from "./lib/record-print";
 import { albumSpineLines, localCopies, splitMerged } from "./lib/local/shelf";
@@ -385,6 +386,7 @@ export function Browse({
   onPlayTracks,
   onPlayContext,
   onQueue,
+  onRememberLocalTracks,
   onShelfTrack,
   shelfSettings,
   onUnavailable,
@@ -403,6 +405,8 @@ export function Browse({
   onPlayTracks: (uris: string[], startUri?: string) => void;
   onPlayContext: (uri: string) => void;
   onQueue: (uri: string) => void;
+  /** What the scan knows about these files, so a pulled local tape prints its names at once. */
+  onRememberLocalTracks: (tracks: LocalTrack[]) => void;
   onShelfTrack?: (item: ShelfItem) => void;
   shelfSettings: ShelfSettings;
   /** The tab the library opens on, so a route restore can bring someone back where they were. */
@@ -433,6 +437,7 @@ export function Browse({
     onPlayTracks,
     onPlayContext,
     onQueue,
+    onRememberLocalTracks,
   };
   if (route.name === "album" && route.local) return <LocalAlbumView albumKey={route.id} {...shared} />;
   if (route.name === "album") return <AlbumView id={route.id} {...shared} />;
@@ -1006,6 +1011,7 @@ type DetailProps = {
   onPlayTracks: (uris: string[], startUri?: string) => void;
   onPlayContext: (uri: string) => void;
   onQueue: (uri: string) => void;
+  onRememberLocalTracks: (tracks: LocalTrack[]) => void;
 };
 
 /** The artist line on an album: each artist opens their page, or the plain name if it cannot. */
@@ -1045,6 +1051,8 @@ function LocalAlbumView({
   canGoBack,
   onBack,
   onOpen,
+  onPlayTracks,
+  onRememberLocalTracks,
 }: DetailProps & { albumKey: string }) {
   const library = useLocalLibrary();
   const album = library.albums.find((held) => held.albumKey === albumKey);
@@ -1073,13 +1081,16 @@ function LocalAlbumView({
     folder: album && !album.album.trim() ? lines.title : undefined,
   });
   const rows: Track[] = tracks.map((track) => ({
-    id: track.path,
+    // A local file's id is its path behind the local prefix, so the engine can tell it from a
+    // Spotify URI and route it to this computer rather than to Spotify.
+    id: toLocalId(track.path),
     title: track.title,
     artist: track.artist,
     album: album?.album || lines.title,
     albumId: track.albumKey,
     ...(track.discNumber === undefined ? {} : { discNumber: track.discNumber }),
     durationMs: track.durationMs,
+    ...(track.artwork ? { artworkUrl: artworkUrl(track.artwork) } : {}),
   }));
 
   return (
@@ -1106,8 +1117,20 @@ function LocalAlbumView({
               <p role="alert">{failure}</p>
             ) : (
               <>
-                <p className="fine">These files are on this computer. Playing them from here is not wired up yet.</p>
-                <TrackList tracks={rows} onPlay={() => undefined} empty="This folder has no tracks Cassette can read." />
+                <p className="fine">These files are on this computer, and they play from it.</p>
+                <TrackList
+                  tracks={rows}
+                  onPlay={(_picked, startUri) => {
+                    // The scan's names and durations reach the engine first, so the deck prints
+                    // them the moment the tape lands rather than after the file is opened.
+                    onRememberLocalTracks(tracks);
+                    onPlayTracks(
+                      rows.map((row) => row.id),
+                      startUri,
+                    );
+                  }}
+                  empty="This folder has no tracks Cassette can read."
+                />
               </>
             )}
           </div>

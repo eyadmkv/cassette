@@ -23,6 +23,20 @@ export function artworkUrl(path: string | null | undefined): string | undefined 
   }
 }
 
+/**
+ * A file on disk as a URL the webview can load. A plain browser preview has no asset protocol,
+ * so the path comes back as it went in and the element decides what to do with it.
+ */
+export function fileUrl(path: string): string {
+  if (/^(https?|data|blob|asset):/.test(path)) return path;
+  if (!isTauri()) return path;
+  try {
+    return convertFileSrc(path);
+  } catch {
+    return path;
+  }
+}
+
 export type LocalLibrary = {
   status: "loading" | "ready" | "error";
   albums: AlbumSummary[];

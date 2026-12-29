@@ -28,6 +28,7 @@ const render = (canGoBack: boolean) =>
       onPlayTracks: () => undefined,
       onPlayContext: () => undefined,
       onQueue: () => undefined,
+      onRememberLocalTracks: () => undefined,
       shelfSettings: DEFAULT_SHELF_SETTINGS,
     }),
   );
