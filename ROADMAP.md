@@ -14,9 +14,11 @@ The detail - phases, priorities and release gates - lives in [docs/roadmap.md](d
 - Lyrics with a source picker and word-by-word timing, including Arabic lines that keep their spaces.
 - Fixes: the tape counts the songs a collection really holds, the playlists rack scrolls, the mini player opens on the monitor you clicked from, small labels are readable, the retry after a sign-in waits for the rate limit instead of failing on it, Discord replies are read.
 
-## Off in this build
+## Built, and off by choice
 
-- **Local files.** The code is in the repo, behind one flag, and switched off. It needs one real track played out of a speaker on Windows before it ships, so Settings has no folder panel and the shelf shows no local tapes.
+> "Your own music: a folder you choose, tags and artwork read properly, lyrics files beside a track, and everything playable offline - currently implemented but chosen to be off temporarily."
+
+That is his wording, and it is accurate: the feature is in the tree and implemented. It is off for now because no track has been played from a local folder on a real Windows machine yet. While it is off, Settings shows no folder panel and the shelf shows no local tapes.
 
 ## Next
 

@@ -105,7 +105,7 @@ What you are getting into, up front:
 - **It is beta.** Things break. Some screens are half built.
 - **Windows only.** There is no macOS or Linux build.
 - **Spotify Premium is required.** A free account will not stream through the SDK.
-- **Local file playback does not exist in this build.** The code is in the repo, but it is switched off while it is being finished. Do not expect to point Cassette at a folder of files.
+- **Local playback is built and switched off while it is being finished.** Do not expect to point Cassette at a folder of files yet.
 - **You need your own Spotify app**, and the Personal tier caps you at the owner plus five people.
 - **Whether Cassette is inside Spotify's developer policy is unresolved.** See [Spotify integration](docs/SPOTIFY_INTEGRATION.md).
 

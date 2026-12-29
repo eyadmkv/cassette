@@ -46,7 +46,7 @@ What a person gets in the download:
 - Lyrics with a source picker and word-by-word timing, Arabic lines included.
 - Fixes: real collection counts, the scrolling playlists rack, the mini player on the monitor the click came from, readable small labels, the retry after a sign-in waiting for the rate limit, Discord replies read.
 
-Deliberately off in this build: **local files**. The code is in the tree behind `LOCAL_LIBRARY_ENABLED` in `src/lib/local/feature.ts` and the flag is false, because no track has yet been played out of a speaker from a local folder on Windows. Turning it on is one line, once that has happened.
+Built, and off by choice: **your own music**. In his words: "Your own music: a folder you choose, tags and artwork read properly, lyrics files beside a track, and everything playable offline - currently implemented but chosen to be off temporarily." The feature is implemented in the tree and read through `LOCAL_LIBRARY_ENABLED` in `src/lib/local/feature.ts`, where the flag is false. It is off because no track has been played from a local folder on a real Windows machine yet; turning it on is one line, once that has happened.
 
 The phases below are the plan this release was cut against. Where they and the shipped list disagree, the shipped list is what happened.
 
