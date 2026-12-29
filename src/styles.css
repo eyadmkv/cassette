@@ -8,6 +8,20 @@
   font-display: swap;
 }
 
+/* Arabic is bundled for the same reason, and for a second one: Archivo has no Arabic, so every
+   Arabic string used to be shaped by whatever face the machine happened to fall back to. On
+   Windows that is Segoe UI, and the forms it produced read as different words from the ones in
+   the sheet. The unicode-range is what keeps this from touching Latin: the browser only reaches
+   for this face for the Arabic blocks, so nothing about the deck's own type changes. */
+@font-face {
+  font-family: 'Noto Sans Arabic';
+  src: url('./assets/fonts/noto-sans-arabic-var.woff2') format('woff2-variations');
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+200C-200F, U+2010-2011, U+204F,
+    U+2E41, U+FB50-FDFF, U+FE70-FEFF;
+}
+
 /* Aluminium hi-fi: cool metal, smoked shell, red and blue label bands. */
 :root {
   /* The crate is a wooden object; nothing in the palette is a warm mid-brown. */
@@ -45,7 +59,7 @@
   --pool-well: transparent; --pool-crate: transparent;
   --motion-fast: 120ms; --motion-standard: 200ms;
 
-  font-family: 'Archivo', 'Segoe UI', sans-serif;
+  font-family: 'Archivo', 'Noto Sans Arabic', 'Segoe UI', sans-serif;
   font-variant-numeric: tabular-nums;
   color: var(--color-ink); background: var(--color-canvas);
   -webkit-font-smoothing: antialiased;
