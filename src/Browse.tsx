@@ -866,6 +866,11 @@ function LikedTracks({
   if (loaded.state === "error") return <PageError loaded={loaded} onOpenSettings={() => onOpen({ name: "settings" })} />;
   const songs = loaded.data.items.filter((song) => !removed.includes(song.id));
   const hoveredTrack = hovered ? (songs.find((song) => song.id === hovered) ?? null) : null;
+  // The collection's card stands for all of it, so it shows the first few covers rather than one.
+  const covers = songs
+    .map((song) => song.artworkUrl)
+    .filter((url): url is string => Boolean(url))
+    .slice(0, 3);
 
   const similar = (() => {
     if (!hoveredTrack) return { heading: "", items: [] as Track[] };
@@ -899,6 +904,7 @@ function LikedTracks({
       <div className="liked-panes">
         <LikedDetail
           track={hoveredTrack}
+          covers={covers}
           loaded={songs.length}
           total={loaded.data.next === null ? null : undefined}
           canModify={canModifyLibrary}

@@ -57,9 +57,17 @@ describe("the panel beside the list", () => {
     expect(markup).toContain("Liked songs");
     expect(markup).toContain("12 of 248 songs");
     expect(markup).toContain("Point at a song");
-    // No cover to show, and a blank square would read as a cover that failed to load.
-    expect(markup).toContain("detail-art is-blank");
+    // A collection is not one record, so it shows a stack rather than one square: a single flat
+    // square there reads as a cover that failed to load.
+    expect(markup).toContain("detail-stack");
+    expect(markup.match(/detail-sleeve/g)?.length).toBe(3);
     expect(markup).not.toContain("like-button");
+  });
+
+  it("puts the collection's own covers on the stack", () => {
+    const markup = panel({ track: null, covers: ["a.jpg", "b.jpg"] });
+    expect(markup).toContain("a.jpg");
+    expect(markup).toContain("b.jpg");
   });
 
   it("counts what has loaded when the collection has no total", () => {
