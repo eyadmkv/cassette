@@ -285,7 +285,7 @@ nav button[aria-current] { background: var(--color-chip); color: var(--on-chip);
 .tape:active { transform: none; }
 .tape[aria-current] { outline: 3px solid var(--color-accent); }
 .tape-label { display: flex; gap: 8px; align-items: center; height: 58%; padding: 8px; border-radius: 4px; background: #f7f8f8; border-bottom: 8px solid var(--color-ink); color: var(--on-object); }
-.tape-label img { height: 100%; aspect-ratio: 1; object-fit: contain; }
+.tape-label img { height: 100%; aspect-ratio: 1; object-fit: cover; }
 .tape-label > span { min-width: 0; }
 .tape-label strong, .tape-label small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tape-reels { align-self: center; display: flex; gap: 40px; padding: 5px 14px; border-radius: 999px; background: #0e1012; border: 2px solid #d5d8da; }
@@ -375,7 +375,7 @@ nav button:focus-visible, .tabs button:focus-visible { outline: 2px solid var(--
 .page { max-width: 1240px; }
 .playlist { display: grid; grid-template-columns: 260px 1fr; gap: 32px; margin-top: 24px; align-items: start; }
 .playlist aside { position: sticky; top: 16px; animation: screen-in 280ms ease-out; }
-.playlist aside img { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; border-radius: 4px; box-shadow: 0 10px 20px var(--shadow-ink-25); }
+.playlist aside img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 4px; box-shadow: 0 10px 20px var(--shadow-ink-25); }
 .playlist aside h2 { margin: 16px 0 0; font-size: 26px; font-stretch: 110%; }
 .playlist aside p { margin-bottom: 16px; }
 .playlist .row .key { flex: 1; height: 48px; font-weight: 700; }
