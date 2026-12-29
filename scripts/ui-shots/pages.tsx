@@ -281,6 +281,11 @@ const crateAlbums: Album[] = LIBRARY.flatMap(({ artist, albums: records }, artis
     artists: artist,
     totalTracks: 8 + record,
     image: coverFor(artistIndex * 2 + record),
+    // The crate's spines sample the small variant of the cover, and the front record the one its
+    // sleeve is drawn from. The fixtures hold one file per cover, so the field carries the same
+    // picture with a marker on the URL: the bytes are the same, and the audit can still tell which
+    // of the two the code asked for instead of seeing one name for both.
+    spineImage: `${coverFor(artistIndex * 2 + record)}?spine`,
     artistIds: [`artist-${artistIndex}`],
   })),
 );
