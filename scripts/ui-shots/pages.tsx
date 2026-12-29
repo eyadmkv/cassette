@@ -234,7 +234,9 @@ const likedSongs: Track[] = libraryRecords.slice(0, 12).map((record, index) => (
 
 /** A catalog that answers the Liked tab: one page of saved songs, and nothing else asked. */
 const likedCatalog = {
-  likedTracks: async () => ({ items: likedSongs, total: likedSongs.length, next: null }),
+  // A library bigger than one page, which is the case the count is for: the tape and the panel
+  // both print what is loaded and what the collection holds, and they have to agree on both.
+  likedTracks: async () => ({ items: likedSongs, total: 248, next: likedSongs.length }),
   saveTrack: async () => undefined,
   unsaveTrack: async () => undefined,
 } as unknown as Catalog;
