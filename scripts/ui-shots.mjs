@@ -192,6 +192,30 @@ async function shoot(client, screen, size) {
       if (!found) return { file, ok: false, settled: false, state: "", numbers: null, note: "the search never answered" };
     }
 
+    if (screen === "liked-hover") {
+      // The panel, the tape and the label all follow the hand, so the still is taken with the
+      // hand actually on a row: the pointer is moved through the page's own event.
+      // The list arrives with the first page of songs, so the row is waited for rather than
+      // assumed: a still taken before it lands would fail for the wrong reason.
+      let hovered = false;
+      for (let tries = 0; tries < 60 && !hovered; tries += 1) {
+        hovered = Boolean(await evaluate(`(() => {
+          const row = document.querySelectorAll(".liked-list .tracklist li")[2];
+          if (!row) return false;
+          row.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+          return true;
+        })()`));
+        if (!hovered) await delay(100);
+      }
+      if (!hovered) return { file, ok: false, settled: false, state: "", numbers: null, note: "the Liked list has no third row to point at" };
+      // The shell is sampled from the cover on a canvas, so it lands a frame or two later.
+      for (let tries = 0; tries < 40; tries += 1) {
+        const shell = String(await evaluate(`getComputedStyle(document.querySelector(".top-tape")).getPropertyValue("--liked-shell")`)).trim();
+        if (shell && shell.toLowerCase() !== "#c9a03c") break;
+        await delay(100);
+      }
+    }
+
     if (screen === "library-artists-count") {
       // The filing is changed through the control, not by a prop: a still that reached the
       // second order some other way would not show what pressing it does.
@@ -336,6 +360,21 @@ function expectation(screen, size, shot) {
     if (!n || n.topTapeHeight === null || n.topTapeHeight === undefined) return "the Liked songs tape is missing";
     if (n.topTapeHeight > n.innerHeight * 0.3) {
       return `the tape is ${n.topTapeHeight}px of a ${n.innerHeight}px window`;
+    }
+  }
+  if (screen === "liked-hover") {
+    // The tape, its label and the panel all stand for the same record. A tape left on the
+    // collection's gold while the panel shows a cover is the defect, and so is a label that
+    // still reads the collection.
+    if (!n || !n.panelTitle) return "the Liked panel is empty while a row is under the hand";
+    if (n.tapeTitle !== n.panelTitle) {
+      return `the tape's label reads ${JSON.stringify(n.tapeTitle)} while the panel shows ${JSON.stringify(n.panelTitle)}`;
+    }
+    if (!n.tapeShell || n.tapeShell.toLowerCase() === "#c9a03c") {
+      return `the tape's shell is still the collection's gold (${n.tapeShell}) while a record is under the hand`;
+    }
+    if (!n.tapeShellDeep || n.tapeShellDeep.toLowerCase() === "#8a6a1f") {
+      return `the tape's deep shade is still the collection's gold (${n.tapeShellDeep}) while a record is under the hand`;
     }
   }
   if (screen === "app") {

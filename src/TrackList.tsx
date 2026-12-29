@@ -11,6 +11,7 @@ export function TrackList({
   label,
   hideArtist = false,
   like,
+  onHover,
 }: {
   tracks: Track[];
   currentUri?: string;
@@ -30,19 +31,25 @@ export function TrackList({
     canModify: boolean;
     onToggle: (id: string, next: boolean) => void;
   };
+  /** Which row the hand or the keyboard is on, so a panel beside the list can follow it. */
+  onHover?: (id: string | null) => void;
 }) {
   if (!tracks.length) return <p>{empty}</p>;
   return (
-    <ol className="tracklist" aria-label="Tracks">
+    <ol className="tracklist" aria-label="Tracks" onMouseLeave={onHover ? () => onHover(null) : undefined}>
       {tracks.map((track, index) => {
         const current = track.id === currentUri;
         return (
-          <li key={`${track.id}-${index}`}>
+          <li
+            key={`${track.id}-${index}`}
+            onMouseEnter={onHover ? () => onHover(track.id) : undefined}
+          >
             <button
               className="track"
               aria-current={current ? "true" : undefined}
               aria-label={`Play ${track.title} by ${track.artist}`}
               onClick={() => onPlay(tracks, track.id)}
+              onFocus={onHover ? () => onHover(track.id) : undefined}
             >
               <span className="track-index">{current ? "▶" : label ? label(index) : index + 1}</span>
               <span className="track-main">
