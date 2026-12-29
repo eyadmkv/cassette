@@ -1,0 +1,45 @@
+name: Something broke
+description: Tell me what happened, so it can be fixed.
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Cassette is beta and written by one person, so the three facts below are what make a report
+        fixable. If it is about playback, say where the sound was meant to come from.
+
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Settings shows it, and so does the release you downloaded.
+      placeholder: 0.11.3
+    validations:
+      required: true
+
+  - type: input
+    id: windows
+    attributes:
+      label: Windows
+      description: Windows 10 or 11, and the build number from `winver`.
+      placeholder: Windows 11 24H2, build 26100
+    validations:
+      required: true
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What you did, what you expected, what happened
+      description: The steps in order, and the exact wording of any message the app showed.
+    validations:
+      required: true
+
+  - type: input
+    id: playback
+    attributes:
+      label: Where the sound was going
+      description: Cassette as the device, another Spotify device, or nothing playing.
+      placeholder: Cassette as the device, Spotify Premium, paused at 0:22
+    validations:
+      required: false
