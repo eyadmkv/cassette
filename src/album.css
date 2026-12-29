@@ -77,17 +77,6 @@
 
 /* The states a record can be in, in the same shell as the record itself: a page that
    only exists in its happy state is what makes an app feel unfinished. */
-.record-state {
-  max-width: 560px;
-  padding: 18px 20px;
-  border: 1px solid var(--color-border);
-  border-radius: 5px;
-  background: var(--color-surface);
-}
-.record-state h2 { margin: 0 0 8px; font-size: 19px; font-weight: 800; }
-.record-state p { color: var(--color-text-secondary); }
-.record-state-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-.record-state-actions .key { width: auto; min-width: 120px; }
 
 .record-state-line {
   font-size: 12px;

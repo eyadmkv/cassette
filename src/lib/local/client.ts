@@ -5,7 +5,13 @@
  */
 import { invoke } from "@tauri-apps/api/core";
 import { isTauri } from "../native";
-import type { AlbumPage, LocalTrack, ScanReport } from "./types";
+import type { AlbumPage, LocalStatus, LocalTrack, ScanReport } from "./types";
+
+/** The folder that is set and what the last scan found, read without scanning. */
+export async function readStatus(): Promise<LocalStatus> {
+  if (!isTauri()) return { folder: null, present: false, tracks: 0, albums: 0, formats: [] };
+  return invoke<LocalStatus>("local_status");
+}
 
 /** Ask for a folder and remember it. Null when the person closed the dialog. */
 export async function pickFolder(): Promise<string | null> {

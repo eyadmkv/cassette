@@ -239,6 +239,8 @@ pub struct LocalStatus {
     pub scanned_at: Option<u64>,
     /// What the last scan found, if one has run since the folder was chosen.
     pub report: Option<ScanReport>,
+    /// The extensions the scanner reads, from the scanner's own list rather than a second copy.
+    pub formats: Vec<String>,
 }
 
 /// A scan report with the moment it was written, so the screen can say how old it is.
@@ -283,5 +285,9 @@ pub fn local_status(app: tauri::AppHandle) -> Result<LocalStatus, String> {
         albums,
         scanned_at,
         report,
+        formats: pure::AUDIO_EXTENSIONS
+            .iter()
+            .map(|extension| extension.to_string())
+            .collect(),
     })
 }

@@ -69,3 +69,19 @@ export type AlbumPage = {
   offset: number;
   next: number | null;
 };
+
+/** What the app knows about the chosen folder without scanning it. */
+export type LocalStatus = {
+  /** The folder the person chose, if any. */
+  folder: string | null;
+  /** False when that folder has been moved, renamed or unmounted since it was chosen. */
+  present: boolean;
+  tracks: number;
+  albums: number;
+  /** When the stored report was written, in seconds since the Unix epoch. */
+  scannedAt?: number;
+  /** The last scan's report, which survives a restart. */
+  report?: ScanReport;
+  /** The extensions the scanner reads, so the copy names the real list rather than a copy of it. */
+  formats: string[];
+};
