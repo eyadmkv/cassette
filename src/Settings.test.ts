@@ -28,6 +28,8 @@ it("offers no folder of your own music while the local library is off", () => {
       onDiscordChange: () => undefined,
       resume: true,
       onResumeChange: () => undefined,
+      theme: "system",
+      onThemeChange: () => undefined,
     }),
   );
   expect(markup).not.toContain("Your own music");
@@ -55,6 +57,8 @@ it("shows Spotify sign-in errors in Settings", () => {
       onDiscordChange: () => undefined,
       resume: true,
       onResumeChange: () => undefined,
+      theme: "system",
+      onThemeChange: () => undefined,
     }),
   );
 
