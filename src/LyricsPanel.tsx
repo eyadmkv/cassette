@@ -179,6 +179,17 @@ export function LyricsPanel({ track, anchor, playing, onSeek, open, onSungLine, 
   // Words without timing are a real answer, not a failure, and they have to say so: a sheet
   // that silently never follows looks exactly like a bug, which is how it gets reported.
   const plainOnly = Boolean(result) && !timed;
+  /**
+   * Whether the words themselves carry timing, which is what the emphasis needs.
+   *
+   * A sheet can be timed by line and not by word - a plain LRC with a stamp on every line and no
+   * marks inside them - and that is a different thing from a timed sheet. It used to be counted as
+   * timed, so the panel said nothing, the words never lit one at a time, and the whole line lit at
+   * its start: the emphasis looked stuck, and the sheet looked broken rather than limited. A gap
+   * that is admitted is worth more than precision that is not there.
+   */
+  const wordTimed = useMemo(() => result?.lines.some((line) => line.words.length > 0) ?? false, [result]);
+  const lineOnly = Boolean(result) && timed && !wordTimed;
   const durationMs = trackDurationMs && trackDurationMs > 0 ? trackDurationMs : 0;
 
   const livePosition = useCallback(() => {
@@ -482,6 +493,12 @@ export function LyricsPanel({ track, anchor, playing, onSeek, open, onSungLine, 
       {plainOnly ? (
         <p className="lyrics-status lyrics-plain" role="status">
           Words only: {result?.source} has no timing for this song, so the sheet will not follow along.
+        </p>
+      ) : null}
+      {lineOnly ? (
+        <p className="lyrics-status lyrics-plain" role="status">
+          Lines only: {result?.source} has no word timing for this song, so the sheet follows by
+          line and the words do not light one at a time.
         </p>
       ) : null}
       {status === "loading" ? <p className="lyrics-status" role="status">Looking for lyrics…</p> : null}
