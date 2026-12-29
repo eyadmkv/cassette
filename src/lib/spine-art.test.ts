@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { paletteFromArtwork } from "./artwork-color";
 import { DEFAULT_PALETTE } from "./palette";
 import {
   PALETTE_CACHE_LIMIT,
@@ -191,6 +192,14 @@ describe("one cover, one request", () => {
     const [a, b] = await Promise.all([sampleCoverPalette(url), sampleCoverPalette(url)]);
     expect(requests).toHaveLength(1);
     expect(a).toEqual(b);
+  });
+
+  it("gives the deck the read the shelf already made, without a second request", async () => {
+    const requests = install();
+    const shelf = await sampleCoverPalette(url);
+    const deck = await paletteFromArtwork(url);
+    expect(requests).toHaveLength(1);
+    expect(deck).toEqual(shelf);
   });
 
   it("falls back to its own read when the cover on screen cannot be read back", async () => {
