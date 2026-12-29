@@ -14,8 +14,7 @@ The [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) page keeps 
 All of these run from the repository root.
 
 | Command | What it does |
-
-|---|---|
+|---|---|---|
 | npm install | Installs the JavaScript dependencies |
 | npm run tauri dev | Runs Cassette with its native layer |
 | npm run dev | Runs the frontend in a plain browser |
@@ -23,10 +22,16 @@ All of these run from the repository root.
 | npm run lint | ESLint |
 | npm run test | Vitest |
 | npm run check | Typecheck, lint and tests together |
+| npm run rust:fmt | Rust formatting, checked |
+| npm run rust:clippy | Clippy, with warnings as errors |
+| npm run rust:test | The Rust tests |
+| npm run check:rust | All three Rust checks, in that order |
+| npm run check:all | Both halves: `check` then `check:rust` |
 | npm run build | Builds the frontend |
 | npm run tauri build | Builds the Windows installers |
 
-The Rust checks run from the native project:
+The Rust scripts pass the flags below through `--manifest-path`, so they run from the
+repository root and need no `cd`. The same three run from the native project by hand:
 
 ```powershell
 Set-Location src-tauri
