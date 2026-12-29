@@ -1,6 +1,7 @@
 import { Artwork } from "./Artwork";
 import { LikeButton } from "./LikeButton";
 import { formatTime } from "./lib/format";
+import { tapeCountLabel } from "./lib/tape-count";
 import type { Track } from "./lib/playback";
 import "./liked-panes.css";
 
@@ -16,6 +17,7 @@ export function LikedDetail({
   covers = [],
   loaded,
   total,
+  more,
   canModify,
   onToggleSave,
   similar,
@@ -29,6 +31,8 @@ export function LikedDetail({
   loaded: number;
   /** The whole collection, when it is larger than what has loaded. */
   total?: number | null;
+  /** Whether the collection has more pages than have loaded. */
+  more?: boolean;
   canModify: boolean;
   onToggleSave: (id: string, next: boolean) => void;
   /** Other records that belong beside this one, already chosen by the caller. */
@@ -49,7 +53,7 @@ export function LikedDetail({
         </div>
         <h2 className="detail-title">Liked songs</h2>
         <p className="detail-meta">
-          {total && total > loaded ? `${loaded} of ${total} songs` : `${loaded} ${loaded === 1 ? "song" : "songs"}`}
+          {tapeCountLabel(loaded, total, more)}
         </p>
         <p className="detail-hint">Point at a song to see the record it belongs to.</p>
       </aside>

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { tapeCount, tapeCountLabel } from "./tape-count";
 
@@ -53,5 +54,24 @@ describe("what the tape's label says", () => {
     // the "of 812" half of the label was unreachable.
     const legacyTotal = page.next === null ? null : undefined;
     expect(typeof legacyTotal).not.toBe("number");
+  });
+});
+
+describe("the screens that print the count", () => {
+  // The rule above is tested against the numbers. This is about the wiring, which no test can
+  // reach without a component harness: the same fault landed twice, once on the tape at the head
+  // of Liked songs and once in the panel beside it, because each site derived its own numbers.
+  // So the guard is on the sources themselves, and it fails on the shape rather than the value.
+  const source = (name: string) =>
+    readFileSync(new URL(`../../src/${name}`, import.meta.url), "utf8");
+
+  it("never hands a screen a total that cannot be a number", () => {
+    for (const file of ["Browse.tsx", "LikedDetail.tsx"]) {
+      expect(source(file)).not.toContain("next === null ? null : undefined");
+    }
+  });
+
+  it("prints the count from the one rule rather than a second copy of it", () => {
+    expect(source("LikedDetail.tsx")).toContain("tapeCountLabel(");
   });
 });

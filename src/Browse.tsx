@@ -911,7 +911,8 @@ function LikedTracks({
           track={hoveredTrack}
           covers={covers}
           loaded={songs.length}
-          total={loaded.data.next === null ? null : undefined}
+          total={tape.total}
+          more={tape.more}
           canModify={canModifyLibrary}
           onToggleSave={toggleSave}
           similar={similar.items}
