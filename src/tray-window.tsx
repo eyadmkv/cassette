@@ -10,6 +10,7 @@ import {
   type MiniState,
 } from "./lib/mini-bridge";
 import { positionAt } from "./lib/lyrics/clock";
+import { holdChannel } from "./lib/shell-actions";
 import { applyTheme, readTheme, resolveTheme, systemPrefersDark } from "./lib/theme";
 import "./styles.css";
 import "./mini-player.css";
@@ -33,16 +34,19 @@ function TrayWindow() {
 
   const stateRef = useRef<MiniState | null>(null);
 
+  const applyState = (next: MiniState) => {
+    applyThemeTokens(next.theme);
+    stateRef.current = next;
+    setState(next);
+  };
+  const applyStateRef = useRef(applyState);
+  applyStateRef.current = applyState;
+
+  // Opened once and held: `listen` is asynchronous, so a channel that is opened again before its
+  // predecessor resolves leaves the predecessor registered. The handler is read at delivery time.
   useEffect(() => {
-    let stop: (() => void) | undefined;
-    void onMiniState((next) => {
-      applyThemeTokens(next.theme);
-      stateRef.current = next;
-      setState(next);
-    })
-      .then((unlisten) => { stop = unlisten; })
-      .catch(() => undefined);
-    return () => stop?.();
+    const channel = holdChannel(onMiniState, () => applyStateRef.current);
+    return () => channel.close();
   }, []);
 
   // Ask for the state rather than waiting for the next change.
@@ -63,15 +67,12 @@ function TrayWindow() {
     };
     // The shell says when the window has actually been shown, because a window shown by the OS
     // fires neither visibilitychange nor focus in here: this page was never hidden.
-    let stopOpen: (() => void) | undefined;
-    void onMiniOpen(ask)
-      .then((unlisten) => { stopOpen = unlisten; })
-      .catch(() => undefined);
+    const opened = holdChannel<void>(onMiniOpen, () => ask);
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", ask);
     return () => {
       timers.forEach((timer) => window.clearTimeout(timer));
-      stopOpen?.();
+      opened.close();
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("focus", ask);
     };

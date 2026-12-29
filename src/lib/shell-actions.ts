@@ -15,8 +15,10 @@
  */
 import type { MiniAction } from "./mini-bridge";
 
-export type ShellHandler = (action: MiniAction) => void;
-export type ShellOpener = (handler: ShellHandler) => Promise<(() => void) | undefined>;
+export type ShellHandler<P = MiniAction> = (payload: P) => void;
+export type ShellOpener<P = MiniAction> = (
+  handler: ShellHandler<P>,
+) => Promise<(() => void) | undefined>;
 
 export type HeldChannel = {
   /** The channel is open, or the open failed. Awaiting it is only for tests. */
@@ -31,10 +33,13 @@ export type HeldChannel = {
  * subscription changing. A channel that resolves after `close` unsubscribes itself instead of
  * leaving a listener behind, which is the same fault one layer down.
  */
-export function holdChannel(open: ShellOpener, latest: () => ShellHandler): HeldChannel {
+export function holdChannel<P = MiniAction>(
+  open: ShellOpener<P>,
+  latest: () => ShellHandler<P>,
+): HeldChannel {
   let closed = false;
   let stop: (() => void) | undefined;
-  const ready = open((action) => latest()(action))
+  const ready = open((payload) => latest()(payload))
     .then((unlisten) => {
       if (closed) unlisten?.();
       else stop = unlisten;
