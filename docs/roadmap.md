@@ -1,8 +1,8 @@
 # Roadmap
 
-**Last reviewed:** 2026-12-26  
+**Last reviewed:** 2026-12-29  
 **Platform:** Windows x64  
-**Where it stands:** the client is built and the Windows installer builds. A public release is blocked by three things: Spotify's answer on the Developer Policy, a real listening session on Windows, and a release path that promotes the tested artifact instead of rebuilding it.
+**Where it stands:** 0.11.0 is published as a beta, and the release path now promotes the installer that CI built and tested rather than rebuilding one. Two things still block a Spotify-connected public release: Spotify's answer on the Developer Policy, and a real listening session on Windows. The local-file player is in the tree behind one flag and ships off.
 
 Ordered by what blocks what. The priorities say how much something matters, not when it happens.
 
@@ -33,6 +33,22 @@ On the branch today:
 - Frontend and Rust test suites, CI checks, and Windows installer packaging.
 
 Nobody has yet listened to this build on Windows with a Premium account. The DRM probe asks WebView2 whether it can reach a key system; it says nothing about whether Spotify streams.
+
+## 0.11.0, shipped 2026-12-29
+
+What a person gets in the download:
+
+- The transport row on the Windows taskbar thumbnail.
+- Liked songs as a record on the left and its list on the right.
+- A heart that saves the playing track, on a list row and on the deck.
+- A square art window that shows the whole cover.
+- A crate that remembers the record you left.
+- Lyrics with a source picker and word-by-word timing, Arabic lines included.
+- Fixes: real collection counts, the scrolling playlists rack, the mini player on the monitor the click came from, readable small labels, the retry after a sign-in waiting for the rate limit, Discord replies read.
+
+Deliberately off in this build: **local files**. The code is in the tree behind `LOCAL_LIBRARY_ENABLED` in `src/lib/local/feature.ts` and the flag is false, because no track has yet been played out of a speaker from a local folder on Windows. Turning it on is one line, once that has happened.
+
+The phases below are the plan this release was cut against. Where they and the shipped list disagree, the shipped list is what happened.
 
 ## Phase 0 · Decide the Spotify integration and release model
 
