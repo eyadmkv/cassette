@@ -10,7 +10,22 @@
 //! shipped product targets Windows, and pretending a portable encryption scheme
 //! would be safe here would be worse than saying plainly what it is.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+
+/// The longest Spotify session that will be stored. A refresh token is a few hundred
+/// bytes; anything past this is not one. The IPC command used to accept any length at
+/// all, including a string too long to count in the `u32` the Windows API is given.
+const MAX_SESSION_LEN: usize = 8 * 1024;
+
+/// A Soloist API key is 1-4096 printable ASCII bytes with no spaces.
+const MAX_KEY_LEN: usize = 4096;
+
+/// Whether a string can be a Soloist API key.
+fn valid_key(key: &str) -> bool {
+    !key.is_empty()
+        && key.len() <= MAX_KEY_LEN
+        && key.bytes().all(|byte| (0x21..=0x7e).contains(&byte))
+}
 
 /// Where the credential file lives. Created on demand.
 pub fn credential_file(app: &tauri::AppHandle) -> Result<PathBuf, String> {
@@ -26,22 +41,29 @@ pub fn credential_file(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 }
 
 pub fn write(app: &tauri::AppHandle, secret: &str) -> Result<(), String> {
-    let path = credential_file(app)?;
+    write_to(&credential_file(app)?, secret)
+}
+
+fn write_to(path: &Path, secret: &str) -> Result<(), String> {
+    if secret.is_empty() {
+        return Err("Refusing to store an empty credential.".to_string());
+    }
+    if secret.len() > MAX_SESSION_LEN {
+        return Err("That session is too large to store. Connect again in Settings.".to_string());
+    }
     let bytes = platform::seal(secret.as_bytes())?;
-    std::fs::write(&path, bytes)
+    std::fs::write(path, bytes)
         .map_err(|e| format!("Cassette could not save your Spotify session: {e}"))
 }
 
 pub fn read(app: &tauri::AppHandle) -> Result<Option<String>, String> {
-    let path = credential_file(app)?;
-    let bytes = match std::fs::read(&path) {
-        Ok(bytes) => bytes,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(format!("Cassette could not read your Spotify session: {e}")),
-    };
-    if bytes.is_empty() {
+    read_from(&credential_file(app)?)
+}
+
+fn read_from(path: &Path) -> Result<Option<String>, String> {
+    let Some(bytes) = stored_bytes(path, "your Spotify session")? else {
         return Ok(None);
-    }
+    };
     let plain = platform::open(&bytes)?;
     String::from_utf8(plain)
         .map(Some)
@@ -49,13 +71,25 @@ pub fn read(app: &tauri::AppHandle) -> Result<Option<String>, String> {
 }
 
 pub fn clear(app: &tauri::AppHandle) -> Result<(), String> {
-    let path = credential_file(app)?;
-    match std::fs::remove_file(&path) {
+    clear_at(&credential_file(app)?, "your Spotify session")
+}
+
+/// Remove a stored secret. A file that is already gone is not an error.
+fn clear_at(path: &Path, what: &str) -> Result<(), String> {
+    match std::fs::remove_file(path) {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(format!(
-            "Cassette could not clear your Spotify session: {e}"
-        )),
+        Err(e) => Err(format!("Cassette could not clear {what}: {e}")),
+    }
+}
+
+/// The stored bytes, or nothing when there is no file or it is empty.
+fn stored_bytes(path: &Path, what: &str) -> Result<Option<Vec<u8>>, String> {
+    match std::fs::read(path) {
+        Ok(bytes) if bytes.is_empty() => Ok(None),
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("Cassette could not read {what}: {e}")),
     }
 }
 
@@ -75,49 +109,42 @@ pub fn soloist_key_file(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 
 /// Store a Soloist API key encrypted with the platform credential protection.
 pub fn soloist_key_write(app: &tauri::AppHandle, key: &str) -> Result<(), String> {
-    if key.is_empty() || key.len() > 4096 || !key.bytes().all(|byte| (0x21..=0x7e).contains(&byte))
-    {
+    soloist_key_write_to(&soloist_key_file(app)?, key)
+}
+
+fn soloist_key_write_to(path: &Path, key: &str) -> Result<(), String> {
+    if !valid_key(key) {
         return Err(
             "The Soloist API key must be 1-4096 printable ASCII characters with no spaces."
                 .to_string(),
         );
     }
-
-    let path = soloist_key_file(app)?;
     let bytes = platform::seal(key.as_bytes())?;
-    std::fs::write(&path, bytes)
+    std::fs::write(path, bytes)
         .map_err(|e| format!("Cassette could not save the Soloist API key: {e}"))
 }
 
 /// Read the Soloist API key for native provisioning. The key is never returned
 /// through IPC to the frontend.
 pub fn soloist_key_read(app: &tauri::AppHandle) -> Result<Option<String>, String> {
-    let path = soloist_key_file(app)?;
-    let bytes = match std::fs::read(&path) {
-        Ok(bytes) => bytes,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(format!("Cassette could not read the Soloist API key: {e}")),
-    };
-    if bytes.is_empty() {
+    soloist_key_read_to(&soloist_key_file(app)?)
+}
+
+fn soloist_key_read_to(path: &Path) -> Result<Option<String>, String> {
+    let Some(bytes) = stored_bytes(path, "the Soloist API key")? else {
         return Ok(None);
-    }
+    };
     let plain = platform::open(&bytes)?;
     let key = String::from_utf8(plain)
         .map_err(|_| "The saved Soloist API key is damaged. Set it again.".to_string())?;
-    if key.is_empty() || key.len() > 4096 || !key.bytes().all(|byte| (0x21..=0x7e).contains(&byte))
-    {
+    if !valid_key(&key) {
         return Err("The saved Soloist API key is invalid. Set it again.".to_string());
     }
     Ok(Some(key))
 }
 
 pub fn soloist_key_clear(app: &tauri::AppHandle) -> Result<(), String> {
-    let path = soloist_key_file(app)?;
-    match std::fs::remove_file(&path) {
-        Ok(()) => Ok(()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(format!("Cassette could not clear the Soloist API key: {e}")),
-    }
+    clear_at(&soloist_key_file(app)?, "the Soloist API key")
 }
 
 #[cfg(windows)]
@@ -176,9 +203,14 @@ mod platform {
         out
     }
 
+    /// The length the API counts in, or a refusal rather than a silent truncation.
+    fn length_of(bytes: &[u8]) -> Result<u32, String> {
+        u32::try_from(bytes.len()).map_err(|_| "That secret is too large to protect.".to_string())
+    }
+
     pub fn seal(plain: &[u8]) -> Result<Vec<u8>, String> {
         let input = DataBlob {
-            cb_data: plain.len() as u32,
+            cb_data: length_of(plain)?,
             pb_data: plain.as_ptr() as *mut u8,
         };
         let mut output = DataBlob {
@@ -205,7 +237,7 @@ mod platform {
 
     pub fn open(cipher: &[u8]) -> Result<Vec<u8>, String> {
         let input = DataBlob {
-            cb_data: cipher.len() as u32,
+            cb_data: length_of(cipher)?,
             pb_data: cipher.as_ptr() as *mut u8,
         };
         let mut output = DataBlob {
@@ -241,5 +273,116 @@ mod platform {
 
     pub fn open(cipher: &[u8]) -> Result<Vec<u8>, String> {
         Ok(cipher.to_vec())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    /// A file in the system temp folder that no other test uses, removed on drop.
+    struct TempFile(PathBuf);
+
+    impl TempFile {
+        fn new(name: &str) -> Self {
+            static NEXT: AtomicU32 = AtomicU32::new(0);
+            let unique = NEXT.fetch_add(1, Ordering::Relaxed);
+            let path = std::env::temp_dir().join(format!(
+                "cassette-secure-test-{}-{unique}-{name}",
+                std::process::id()
+            ));
+            let _ = std::fs::remove_file(&path);
+            Self(path)
+        }
+    }
+
+    impl Drop for TempFile {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+
+    #[test]
+    fn a_session_round_trips_and_clears() {
+        let file = TempFile::new("session.bin");
+        assert_eq!(read_from(&file.0).unwrap(), None);
+
+        write_to(&file.0, "refresh-token-1").unwrap();
+        assert_eq!(
+            read_from(&file.0).unwrap().as_deref(),
+            Some("refresh-token-1")
+        );
+
+        clear_at(&file.0, "your Spotify session").unwrap();
+        assert_eq!(read_from(&file.0).unwrap(), None);
+        // Clearing what is already gone is not an error.
+        clear_at(&file.0, "your Spotify session").unwrap();
+    }
+
+    #[test]
+    fn a_session_that_is_not_utf8_is_reported_as_damaged() {
+        let file = TempFile::new("damaged.bin");
+        std::fs::write(&file.0, [0xff, 0xfe, 0x00]).unwrap();
+        // On Windows the platform refuses the bytes first; elsewhere the text decode does.
+        assert!(read_from(&file.0).is_err());
+    }
+
+    #[test]
+    fn an_empty_session_file_reads_as_nothing_rather_than_damage() {
+        let file = TempFile::new("empty.bin");
+        std::fs::write(&file.0, []).unwrap();
+        assert_eq!(read_from(&file.0).unwrap(), None);
+    }
+
+    #[test]
+    fn a_session_is_refused_when_it_is_empty_or_too_large() {
+        let file = TempFile::new("length.bin");
+        assert!(write_to(&file.0, "").is_err());
+        assert!(write_to(&file.0, &"a".repeat(MAX_SESSION_LEN + 1)).is_err());
+        // Neither refusal wrote anything.
+        assert_eq!(read_from(&file.0).unwrap(), None);
+        // The limit itself is allowed.
+        write_to(&file.0, &"a".repeat(MAX_SESSION_LEN)).unwrap();
+        assert_eq!(
+            read_from(&file.0).unwrap().map(|secret| secret.len()),
+            Some(MAX_SESSION_LEN)
+        );
+    }
+
+    #[test]
+    fn a_soloist_key_is_printable_ascii_with_no_spaces() {
+        assert!(valid_key("aB3-_"));
+        assert!(valid_key(&"a".repeat(MAX_KEY_LEN)));
+        assert!(!valid_key(""));
+        assert!(!valid_key("with space"));
+        assert!(!valid_key("tab\there"));
+        assert!(!valid_key("caf\u{e9}"));
+        assert!(!valid_key(&"a".repeat(MAX_KEY_LEN + 1)));
+    }
+
+    #[test]
+    fn a_soloist_key_round_trips_and_is_checked_again_on_the_way_back() {
+        let file = TempFile::new("key.bin");
+        assert_eq!(soloist_key_read_to(&file.0).unwrap(), None);
+
+        assert!(soloist_key_write_to(&file.0, "not a key").is_err());
+        soloist_key_write_to(&file.0, "key-123").unwrap();
+        assert_eq!(
+            soloist_key_read_to(&file.0).unwrap().as_deref(),
+            Some("key-123")
+        );
+
+        clear_at(&file.0, "the Soloist API key").unwrap();
+        assert_eq!(soloist_key_read_to(&file.0).unwrap(), None);
+    }
+
+    #[test]
+    fn a_key_file_holding_something_that_is_not_a_key_is_refused() {
+        let file = TempFile::new("stale-key.bin");
+        // Refused either way: Windows cannot open plain bytes at all, and elsewhere the
+        // bytes simply are not a key.
+        std::fs::write(&file.0, "two words").unwrap();
+        assert!(soloist_key_read_to(&file.0).is_err());
     }
 }
