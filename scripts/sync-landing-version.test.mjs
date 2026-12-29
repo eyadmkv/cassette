@@ -35,3 +35,20 @@ describe("the landing page's version", () => {
     expect(() => withVersion(page("0.9.1"), "0.10")).toThrow(/not a version/);
   });
 });
+
+describe("the README's version", () => {
+  it("reads the line a reader sees", async () => {
+    const { readmeVersion } = await import("./sync-landing-version.mjs");
+    expect(readmeVersion("# Cassette\n\nCurrent version: 0.11.3.\n")).toBe("0.11.3");
+  });
+
+  it("refuses a README that stopped carrying the line", async () => {
+    const { readmeVersion } = await import("./sync-landing-version.mjs");
+    expect(() => readmeVersion("# Cassette\n\nVersion 1.2.3\n")).toThrow(/Current version/);
+  });
+
+  it("writes package.json's version into it", async () => {
+    const { withReadmeVersion } = await import("./sync-landing-version.mjs");
+    expect(withReadmeVersion("Current version: 0.11.0.\n", "0.11.3")).toBe("Current version: 0.11.3.\n");
+  });
+});

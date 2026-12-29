@@ -53,6 +53,12 @@ jobs:
       - name: Refuse a tag its commits do not make
         run: node scripts/next-version.mjs --check --tag "$GITHUB_REF_NAME"
 
+      # The README quotes the version to whoever is deciding whether to install this. It drifted
+      # two releases behind because nothing rewrote it; the release is where that has to be caught,
+      # because the README is what a stranger reads before downloading.
+      - name: Refuse a README that says another version
+        run: node scripts/sync-landing-version.mjs --check-readme
+
   promote:
     name: Take the installer CI built for this commit
     needs: [verify, version]
@@ -574,6 +580,15 @@ jobs:
           echo "stable copy: Cassette_x64-setup.exe from $SETUP"
           sha256sum "release/$SETUP" "release/Cassette_x64-setup.exe"
 
+      # A stranger needs something to compare their download against, and a number printed in a
+      # run log is not that: the log is not on the release page and it rotates.
+      - name: Write the checksums into the release
+        run: |
+          set -euo pipefail
+          cd release
+          sha256sum ./*.exe ./*.msi > SHA256SUMS
+          cat SHA256SUMS
+
       - name: Draft the release
         uses: softprops/action-gh-release@v2
         with:
@@ -585,3 +600,12 @@ jobs:
           # release page cannot say different things.
           body_path: release-notes.txt
           files: release/*
+
+      # A draft is invisible to /releases/latest and to the updater, so leaving one unpublished is
+      # the same as not releasing: the previous version keeps being served and nothing fails. Every
+      # check a person would make has already run in this job - the tag, the source commit, the
+      # artifact's checksums, the installer proof - so this publishes exactly what was verified.
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "$GITHUB_REF_NAME" --draft=false --repo "$GITHUB_REPOSITORY"
