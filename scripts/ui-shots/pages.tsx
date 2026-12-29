@@ -1155,6 +1155,12 @@ type Shot = Record<string, number | boolean | null>;
     documentScrollHeight: document.documentElement.scrollHeight,
     documentScrollTop: Math.round(window.scrollY),
     tapes: shelfWall ? shelfWall.querySelectorAll(".spine").length : null,
+    // The local tapes on the shelf, and the ones printed on a card: a still of the local shelf
+    // that has none of either is not showing the thing it exists to show.
+    localTapes: shelfWall ? shelfWall.querySelectorAll(".tape-face.is-local").length : null,
+    sleeveBox: box(document.querySelector(".record-sleeve"))?.height ?? null,
+    trackRows: document.querySelectorAll(".tracklist .track").length,
+    paperTapes: shelfWall ? shelfWall.querySelectorAll(".tape-face.is-paper").length : null,
     // The line being sung, printed on the tape's label under the artist.
     labelLine: document.querySelectorAll(".label-line").length,
     wallWidth: shelfWall ? shelfWall.scrollWidth : null,
