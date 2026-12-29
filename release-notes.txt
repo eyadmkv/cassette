@@ -1,5 +1,7 @@
-0.11.4 is a beta, and it carries one fix.
+0.12.0 is a beta, and it carries one thing: the room can be dark.
 
-The gap between two words in an Arabic lyric line was drawn with a stylesheet margin, which is measured between the boxes the letters advance through. Arabic final forms do not agree with those boxes, so the same rule produced gaps from 7 to 11 pixels across a single line, and after a word ending in ش the next word looked welded to it.
+The dark palette has been in the stylesheet for months and nothing ever turned it on, so every launch was light. Settings now has an Appearance panel with three answers: follow the machine, light, or dark. A choice of your own outlasts the machine, so a person who wants dark gets it at noon as well as at midnight, and a machine that turns over at dusk takes the app with it while the choice is "follow the machine".
 
-A right-to-left line now puts a real space between its words, so the gap is measured from the glyphs themselves. On the line this was found on, the six gaps were 10, 8, 11, 8, 10 and 7 pixels and are now 8, 6, 9, 8, 8 and 8. Latin lines are untouched, and the word being sung still lights up without changing the width of the line.
+The choice is applied before the first paint in both windows, so a dark launch does not flash white, and the tray popup follows the same choice as the window behind it. The keys, the transport row and the tab rows all go dark with the room, and the lyric sheet's words were re-measured against the paper they are actually read on rather than the one they were designed on.
+
+Nothing else changed: no fix and no feature from the last two releases is touched.
