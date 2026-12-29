@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "re
 import { flushSync } from "react-dom";
 import type { Track } from "./lib/playback";
 import { paletteFromArtwork } from "./lib/artwork-color";
-import { DEFAULT_PALETTE, type Palette } from "./lib/palette";
+import { accentAsText, DEFAULT_PALETTE, TEXT_PAPER, TEXT_PAPER_DARK, type Palette } from "./lib/palette";
 import { mixColour, mixPalette } from "./lib/oklch";
 
 type Side = { track: Track | null; palette: Palette };
@@ -13,6 +13,12 @@ let remembered: Side = { track: null, palette: DEFAULT_PALETTE };
 
 const wait = (ms: number) => new Promise<null>((resolve) => window.setTimeout(resolve, ms, null));
 
+/** The paper the words are read on right now: paper in a lit room, a dark panel in a dark one. */
+function currentPaper(): string {
+  if (typeof document === "undefined") return TEXT_PAPER;
+  return document.documentElement.dataset.theme === "dark" ? TEXT_PAPER_DARK : TEXT_PAPER;
+}
+
 /** Writes the palette straight to the deck. No state, so no render for a colour step. */
 function paintOn(element: HTMLElement, palette: Palette) {
   const values = {
@@ -20,7 +26,9 @@ function paintOn(element: HTMLElement, palette: Palette) {
     "--color-accent-hover": palette.accentDeep,
     "--color-accent-deep": palette.accentDeep,
     "--color-accent-ondark": palette.onDark,
-    "--color-accent-text": palette.accentText,
+    // Measured on the paper that is actually there: an accent that leads the words in a lit room
+    // disappears on the dark sheet, and the other way round.
+    "--color-accent-text": accentAsText(palette.accent, currentPaper()),
     "--on-accent": palette.onAccent,
     "--shell-tint": palette.shellTint,
     "--wood": mixColour("#8a4524", palette.accentDeep, 0.22),
@@ -52,6 +60,17 @@ export function useTrackTransition(track: Track | null, surface: RefObject<HTMLE
   // Before the first paint, so the deck never appears without its colours.
   useLayoutEffect(() => {
     if (surface.current) paintOn(surface.current, painted.current);
+  }, [surface]);
+
+  // A theme flip changes the paper under the words, so the ink that leads them is measured again
+  // straight away rather than waiting for the next tape.
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const observer = new MutationObserver(() => {
+      if (surface.current) paintOn(surface.current, painted.current);
+    });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => observer.disconnect();
   }, [surface]);
 
   const id = track?.id;

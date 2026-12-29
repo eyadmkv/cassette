@@ -29,7 +29,7 @@ const SIZES = process.env.SHOT_SIZES
       { width: 900, height: 640 },
       { width: 1280, height: 800 },
     ];
-const SCREENS = ["now-playing", "library", "local-shelf", "local-album", "crate-return", "crate", "crate-loading", "crate-empty", "crate-failed", "library-artists", "library-artists-count", "artist-page", "album-page", "album-failed", "album-missing", "liked", "liked-hover", "liked-readonly", "lyrics", "lyrics-local", "lyrics-plain", "lyrics-empty", "lyrics-error", "lyrics-dark", "source-open-dark", "verdict-win-dark", "app", "launch-shelf", "launch-crate", "launch-album", "launch-deck-a", "launch-deck-b", "launch-search"];
+const SCREENS = ["now-playing", "library", "local-shelf", "local-album", "crate-return", "crate", "crate-loading", "crate-empty", "crate-failed", "library-artists", "library-artists-count", "artist-page", "album-page", "album-failed", "album-missing", "liked", "liked-hover", "liked-readonly", "lyrics", "lyrics-local", "lyrics-plain", "lyrics-empty", "lyrics-error", "settings", "lyrics-dark", "source-open-dark", "verdict-win-dark", "app", "launch-shelf", "launch-crate", "launch-album", "launch-deck-a", "launch-deck-b", "launch-search"];
 
 /**
  * What each screen must hold once it has settled, per content area.
@@ -136,7 +136,11 @@ async function devtools() {
  * settles is reported rather than saved as the truth.
  */
 async function shoot(client, screen, size) {
-  const file = path.join(OUT, `${screen}-${size.width}x${size.height}.png`);
+  // A shot in a named theme keeps the theme in its name, so a light set and a dark set sit side by
+  // side in the folder instead of one overwriting the other. Every surface has to be looked at in
+  // both, and that is only possible if both survive the run.
+  const theme = process.env.SHOT_THEME ? `-${process.env.SHOT_THEME}` : "";
+  const file = path.join(OUT, `${screen}${theme}-${size.width}x${size.height}.png`);
   let probe = "";
   const created = await client.send("Target.createTarget", { url: "about:blank" });
   const attached = await client.send("Target.attachToTarget", { targetId: created.result.targetId, flatten: true });
@@ -152,7 +156,7 @@ async function shoot(client, screen, size) {
     // The deck pair differs in one thing only: which record is playing. The session stub reads it
     // from the URL, so both frames are the same screen with a different record in it.
     const track = screen === "launch-deck-b" ? "&track=b" : screen === "launch-deck-a" ? "&track=a" : "";
-    await client.send("Page.navigate", { url: `http://localhost:${PORT}/index.html?screen=${screen}${track}` }, session);
+    await client.send("Page.navigate", { url: `http://localhost:${PORT}/index.html?screen=${screen}${track}${process.env.SHOT_THEME ? `&theme=${process.env.SHOT_THEME}` : ""}` }, session);
 
     const evaluate = async (expression) => {
       const answer = await client.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, session);

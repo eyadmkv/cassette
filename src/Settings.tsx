@@ -24,6 +24,7 @@ import {
 import type { ShelfSettings } from "./lib/shelf-settings";
 import { readWindowBehaviour, writeWindowBehaviour } from "./lib/tray";
 import type { DiscordSettings } from "./lib/discord-presence";
+import { THEME_CHOICES, type ThemeChoice } from "./lib/theme";
 
 const DASHBOARD = "https://developer.spotify.com/dashboard";
 
@@ -41,6 +42,8 @@ export function Settings({
   onRestart,
   shelfSettings,
   onShelfSettingsChange,
+  theme,
+  onThemeChange,
   discord,
   onDiscordChange,
   resume,
@@ -59,6 +62,8 @@ export function Settings({
   onRestart: () => void;
   shelfSettings: ShelfSettings;
   onShelfSettingsChange: (settings: ShelfSettings) => void;
+  theme: ThemeChoice;
+  onThemeChange: (theme: ThemeChoice) => void;
   discord: DiscordSettings;
   onDiscordChange: (settings: DiscordSettings) => void;
   resume: boolean;
@@ -196,7 +201,10 @@ export function Settings({
       const reason = auth.engineReason ? ` ${auth.engineReason}` : "";
       return `Playing through Spotify's SDK player.${reason}`.trim();
     }
-    return "Cassette has not chosen a playback engine yet.";
+    // One engine, and it is not chosen here: Cassette plays through Spotify's own player. Before
+    // the session has reported one, the honest line is that it has not started yet - saying that
+    // nothing has been chosen reads as a decision still to make, which is not true.
+    return "Plays through Spotify's own player once you are connected.";
   })();
 
   const buildLine = build?.buildDate
@@ -223,9 +231,6 @@ export function Settings({
     if (snapshot.connection === "signed-out") {
       return "Not connected to Spotify. Sign in to play.";
     }
-    if (!soloistPath && !build?.buildDate) {
-      return "Cassette has not started a player yet.";
-    }
     return "Cassette has not started a player yet.";
   })();
 
@@ -249,6 +254,31 @@ export function Settings({
   return (
     <section className="page">
       <h1>Settings</h1>
+
+      <div className="panel">
+        <h2>Appearance</h2>
+        <fieldset className="shelf-setting">
+          <legend>Theme</legend>
+          <p className="fine">
+            Dark keeps the shelf wood and the tape lit, the way a room looks at night. Following the
+            system changes with Windows; choosing one keeps it until you change it.
+          </p>
+          <div className="setting-options">
+            {THEME_CHOICES.map((value) => (
+              <label key={value}>
+                <input
+                  type="radio"
+                  name="theme"
+                  value={value}
+                  checked={theme === value}
+                  onChange={() => onThemeChange(value)}
+                />
+                {value === "system" ? "Follow the system" : value[0].toUpperCase() + value.slice(1)}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      </div>
 
       <div className="panel engine-state">
         <h2>Playback</h2>

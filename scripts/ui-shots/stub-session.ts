@@ -71,6 +71,9 @@ export function createSession() {
     state: () => auth,
     getPlaybackEngine: () => engine,
     getCatalog: (): Catalog | null => null,
+    // The app asks whether it may change the library before it draws anything; a stub that does not
+    // answer throws on mount and the screen photographs blank instead of failing loudly.
+    getCanModifyLibrary: () => true,
     start: noop,
     connect: noop,
     cancel: noop,

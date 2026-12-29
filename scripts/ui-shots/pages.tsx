@@ -13,10 +13,13 @@ import { LyricsSourcePicker } from "../../src/LyricsSourcePicker";
 import { Shelf, type ShelfItem } from "../../src/Shelf";
 import { emptySnapshot, type Track } from "../../src/lib/playback";
 import { setLyricsMode } from "./stub-native";
+import { writeTheme } from "../../src/lib/theme";
 import { Browse } from "../../src/Browse";
 import { Search } from "../../src/Search";
 import { Crate } from "../../src/Crate";
 import { LocalFolder } from "../../src/LocalFolder";
+import { Settings } from "../../src/Settings";
+import { DEFAULT_DISCORD_SETTINGS } from "../../src/lib/discord-presence";
 import { buildCrate } from "../../src/lib/crate";
 import type { Album } from "../../src/lib/spotify/types";
 import { DEFAULT_SHELF_SETTINGS } from "../../src/lib/shelf-settings";
@@ -989,6 +992,34 @@ const miniProps = {
   onRepeat: () => undefined,
 };
 
+// Settings is a page like any other, and the theme control lives in it: shot so the panel can be
+// looked at in both rooms rather than only in the one the harness happens to open in.
+screens["settings"] = () => (
+  <Shell tab="settings">
+    <Settings
+      auth={{ phase: "signed-out", clientId: "a".repeat(32) }}
+      snapshot={{ ...emptySnapshot, connection: "signed-out" }}
+      onSaveClientId={async () => true}
+      onConnect={() => undefined}
+      onCancel={() => undefined}
+      onDisconnect={() => undefined}
+      onReset={() => undefined}
+      update={{ phase: "idle" }}
+      onCheckUpdate={() => undefined}
+      onInstallUpdate={() => undefined}
+      onRestart={() => undefined}
+      shelfSettings={DEFAULT_SHELF_SETTINGS}
+      onShelfSettingsChange={() => undefined}
+      theme="system"
+      onThemeChange={() => undefined}
+      discord={DEFAULT_DISCORD_SETTINGS}
+      onDiscordChange={() => undefined}
+      resume
+      onResumeChange={() => undefined}
+    />
+  </Shell>
+);
+
 screens["mini-player"] = () => (
   <div style={{ padding: 16, width: 380, background: "var(--color-canvas)" }}>
     <MiniPlayer {...miniProps} />
@@ -1153,7 +1184,19 @@ screens["verdict-win-dark"] = () => {
   return screens["verdict-win"]!();
 };
 
-const screen = new URLSearchParams(location.search).get("screen") ?? "now-playing";
+const params = new URLSearchParams(location.search);
+const screen = params.get("screen") ?? "now-playing";
+// SHOT_THEME=dark shoots any screen in the dark theme, so the whole set can be taken twice rather
+// than only the three screens that had a dark twin written by hand.
+//
+// The choice is also written to storage, because the App screen is the real component: it reads the
+// stored choice and applies it on mount, and a theme set only on the root would be replaced by the
+// app's own answer a moment later. That makes the deck shot a check of the switch itself.
+const forcedTheme = params.get("theme");
+if (forcedTheme === "dark" || forcedTheme === "light") {
+  writeTheme(forcedTheme);
+  document.documentElement.dataset.theme = forcedTheme;
+}
 const render = screens[screen];
 const root = ReactDOM.createRoot(document.getElementById("root")!);
 root.render(<React.StrictMode>{render ? render() : <p>Unknown screen {screen}</p>}</React.StrictMode>);
