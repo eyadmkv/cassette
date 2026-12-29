@@ -50,6 +50,8 @@ type Entry = {
   name: string;
   meta: string;
   image?: string;
+  /** The same picture at the size a 48px row draws, so a row does not load the lead's cover. */
+  thumbImage?: string;
 };
 
 const emptyResults = (): Results => ({ tracks: [], artists: [], albums: [], playlists: [] });
@@ -76,6 +78,7 @@ const artistEntry = (artist: Artist): Entry => ({
 
     typeof artist.popularity === "number" ? `Artist · popularity ${artist.popularity}` : "Artist",
   image: artist.image,
+  thumbImage: artist.thumbImage,
 });
 
 const albumEntry = (album: Album): Entry => ({
@@ -87,6 +90,7 @@ const albumEntry = (album: Album): Entry => ({
     .filter(Boolean)
     .join(" · "),
   image: album.image,
+  thumbImage: album.thumbImage,
 });
 
 const playlistEntry = (playlist: Playlist): Entry => ({
@@ -102,6 +106,7 @@ const playlistEntry = (playlist: Playlist): Entry => ({
     .filter(Boolean)
     .join(" · "),
   image: playlist.image,
+  thumbImage: playlist.thumbImage,
 });
 
 /**
@@ -391,7 +396,7 @@ export function Search({
           {rest.map((entry, index) => (
 
             <li className="s-row" key={`${entry.id}-${index}`}>
-              {thumb(entry.image, kind === "artists" ? "s-thumb s-round" : "s-thumb")}
+              {thumb(entry.thumbImage ?? entry.image, kind === "artists" ? "s-thumb s-round" : "s-thumb")}
               <button className="s-open" onClick={() => onOpen(entry.route)}>
                 {entry.name}
                 <span className="s-meta">{entry.meta}</span>

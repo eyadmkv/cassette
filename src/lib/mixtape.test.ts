@@ -18,6 +18,19 @@ describe("mixtapeItem", () => {
     expect(item.trackCount).toBe(12);
   });
 
+  it("puts the cover on the tape at the size the tape's face draws it", () => {
+    // The face is about 110px wide, so the tape asks for the 300px cover, not the 640px one.
+    const item = mixtapeItem({
+      id: "pl-5",
+      uri: "spotify:playlist:pl-5",
+      name: "Late night, Bilbeis",
+      image: "https://i.scdn.co/image/large.jpg",
+      spineImage: "https://i.scdn.co/image/medium.jpg",
+    });
+    expect(item.spineImage).toBe("https://i.scdn.co/image/medium.jpg");
+    expect(item.image).toBe("https://i.scdn.co/image/large.jpg");
+  });
+
   it("leaves the count line off when Spotify has not said how many tracks", () => {
     const item = mixtapeItem({ id: "pl-2", uri: "spotify:playlist:pl-2", name: "Untitled" });
     expect(item.subtitle).toBeUndefined();

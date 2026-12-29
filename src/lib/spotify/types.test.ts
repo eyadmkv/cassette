@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bestImage, pageOf, spineImage, toAlbum, toArtist, toPlaylist, toTrack, unwrapEntry } from "./types";
+import { bestImage, imageAtLeast, pageOf, spineImage, thumbImage, toAlbum, toArtist, toPlaylist, toTrack, unwrapEntry } from "./types";
 
 describe("track mapping", () => {
   it("maps a complete track", () => {
@@ -129,6 +129,40 @@ describe("images and pages", () => {
     ])).toBe("medium.jpg");
     expect(spineImage([{ url: "only.jpg", width: 64, height: 64 }])).toBe("only.jpg");
     expect(spineImage([])).toBeUndefined();
+  });
+
+  it("asks each surface for the variant nearest the size it draws", () => {
+    const ladder = [
+      { url: "tiny.jpg", width: 64, height: 64 },
+      { url: "medium.jpg", width: 300, height: 300 },
+      { url: "large.jpg", width: 640, height: 640 },
+    ];
+    // A 48px row at 2x wants 96 device pixels: the 300 is the smallest that covers it.
+    expect(thumbImage(ladder)).toBe("medium.jpg");
+    expect(imageAtLeast(ladder, 320)).toBe("large.jpg");
+    // Nothing big enough: the largest is still better than nothing.
+    expect(imageAtLeast([{ url: "only.jpg", width: 64, height: 64 }], 240)).toBe("only.jpg");
+    expect(imageAtLeast([], 240)).toBeUndefined();
+  });
+
+  it("carries the variant each surface needs on the mapped types", () => {
+    const images = [
+      { url: "tiny.jpg", width: 64, height: 64 },
+      { url: "medium.jpg", width: 300, height: 300 },
+      { url: "large.jpg", width: 640, height: 640 },
+    ];
+    const album = toAlbum({ id: "a1", name: "Late", images });
+    const artist = toArtist({ id: "ar1", name: "A", images });
+    const playlist = toPlaylist({ id: "p1", name: "Mix", images });
+    // The full-size cover is still the largest: the deck and the album page draw it big.
+    expect(album?.image).toBe("large.jpg");
+    expect(album?.spineImage).toBe("medium.jpg");
+    expect(album?.thumbImage).toBe("medium.jpg");
+    expect(artist?.thumbImage).toBe("medium.jpg");
+    // A playlist tape has the same 110px face an album tape has.
+    expect(playlist?.spineImage).toBe("medium.jpg");
+    expect(playlist?.thumbImage).toBe("medium.jpg");
+    expect(playlist?.image).toBe("large.jpg");
   });
 
   it("filters malformed rows out of a page instead of failing the page", () => {

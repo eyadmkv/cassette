@@ -16,6 +16,8 @@ export type Album = {
   totalTracks?: number;
   image?: string;
   spineImage?: string;
+  /** The cover variant for a 48px row thumbnail in search. */
+  thumbImage?: string;
   /** When the album was saved, as Spotify sent it. Only saved albums have one. */
   addedAt?: string;
   /**
@@ -30,6 +32,8 @@ export type Artist = {
   uri: string;
   name: string;
   image?: string;
+  /** The image variant for a 48px row thumbnail in search. */
+  thumbImage?: string;
   popularity?: number;
   genres: string[];
 };
@@ -41,6 +45,10 @@ export type Playlist = {
   owner?: string;
   description?: string;
   image?: string;
+  /** The cover variant for a tape's face on the shelf, where the surface is about 110px wide. */
+  spineImage?: string;
+  /** The cover variant for a 48px row thumbnail in search. */
+  thumbImage?: string;
   trackCount?: number;
 };
 
@@ -70,8 +78,15 @@ export function bestImage(value: unknown): string | undefined {
   return images.sort((a, b) => b.w - a.w)[0].url;
 }
 
-/** Pick a cover variant that can fill the shelf's 120px cover crop at 2x. */
-export function spineImage(value: unknown): string | undefined {
+/**
+ * The smallest image variant that still fills a surface `minWidth` device pixels wide.
+ *
+ * Spotify offers the same cover at a few fixed widths, and asking for the largest one everywhere
+ * is what makes a shelf of tapes cost far more memory than the pixels it draws: a 640px cover
+ * decoded for a 110px face is 1.6 MB of bitmap where 0.36 MB would look the same. A surface picks
+ * the variant nearest its own size, and takes the largest only when nothing is big enough.
+ */
+export function imageAtLeast(value: unknown, minWidth: number): string | undefined {
   const images = arr(value)
     .map((entry) => {
       if (!isRecord(entry)) return null;
@@ -79,11 +94,21 @@ export function spineImage(value: unknown): string | undefined {
       const height = num(entry.height) ?? width;
       return { url: text(entry.url), width, height };
     })
-    .filter((entry): entry is { url: string; width: number; height: number } =>
-      entry !== null && typeof entry.url === "string" && entry.width >= 240 && entry.height >= 240,
-    );
-  if (!images.length) return bestImage(value);
-  return images.sort((a, b) => a.width - b.width)[0].url;
+    .filter((entry): entry is { url: string; width: number; height: number } => entry !== null && typeof entry.url === "string");
+  if (!images.length) return undefined;
+  const enough = images.filter((entry) => entry.width >= minWidth && entry.height >= minWidth);
+  if (!enough.length) return images.sort((a, b) => b.width - a.width)[0].url;
+  return enough.sort((a, b) => a.width - b.width)[0].url;
+}
+
+/** Pick a cover variant that can fill the shelf's 120px cover crop at 2x. */
+export function spineImage(value: unknown): string | undefined {
+  return imageAtLeast(value, 240);
+}
+
+/** Pick an image variant for a 48px row thumbnail at 2x. */
+export function thumbImage(value: unknown): string | undefined {
+  return imageAtLeast(value, 96);
 }
 
 const namesOf = (value: unknown): string =>
@@ -166,6 +191,7 @@ export function toAlbum(raw: unknown): Album | null {
     totalTracks: num(raw.total_tracks),
     image: bestImage(raw.images),
     spineImage: spineImage(raw.images),
+    thumbImage: thumbImage(raw.images),
     artistIds: idsOf(raw.artists),
   };
 }
@@ -188,6 +214,7 @@ export function toArtist(raw: unknown): Artist | null {
     uri,
     name,
     image: bestImage(raw.images),
+    thumbImage: thumbImage(raw.images),
     popularity: num(raw.popularity),
     genres: arr(raw.genres).filter((g): g is string => typeof g === "string"),
   };
@@ -208,6 +235,8 @@ export function toPlaylist(raw: unknown): Playlist | null {
     owner,
     description: text(raw.description),
     image: bestImage(raw.images),
+    spineImage: spineImage(raw.images),
+    thumbImage: thumbImage(raw.images),
     trackCount: counts ? num(counts.total) : undefined,
   };
 }

@@ -18,6 +18,9 @@ export function mixtapeItem(playlist: Playlist): ShelfItem {
     uri: playlist.uri,
     trackCount: playlist.trackCount,
     image: playlist.image,
+    // A tape's face is about 110px wide, so it asks for the cover at that size rather than the
+    // largest one Spotify has. The shelf already prefers this when it is there.
+    spineImage: playlist.spineImage,
     face: cover ? "art" : "paper",
     subtitle: playlist.trackCount ? plural(playlist.trackCount, "track") : undefined,
   };
