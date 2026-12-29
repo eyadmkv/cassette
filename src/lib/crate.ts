@@ -89,6 +89,31 @@ const UNFILED_RANK = "ZZZ";
 /** The two orders the data supports. There is no "recently played": nothing records it. */
 export type CrateOrder = "artist" | "records";
 
+/**
+ * One cover per artist for the crate's palettes.
+ *
+ * A spine is a strip of ink, so the colours can come from the 300 variant; the front record is a
+ * sleeve and keeps the largest, which is why this is a map of its own rather than the crate's art
+ * map. Pass the front artist's key and that one artist samples the largest, because the crate is
+ * decoding it for the sleeve anyway. An album that arrived without a size ladder falls back to
+ * the largest, exactly as it did before there was a choice.
+ */
+export function cratePaletteArt(crate: Crate, keepLargest?: string): Map<string, string | undefined> {
+  const images = new Map<string, string | undefined>();
+  let artist: string | null = null;
+  for (const item of crate.items) {
+    if (item.kind === "artist") artist = item.key;
+    else if (item.kind === "letter") artist = null;
+    else if (artist && !images.get(artist)) {
+      // The record standing at the front is already decoded at its largest for the sleeve, so its
+      // palette reads that same file rather than paying a second, smaller decode to save nothing.
+      const largest = artist === keepLargest;
+      images.set(artist, largest ? item.album.image : item.album.spineImage ?? item.album.image);
+    }
+  }
+  return images;
+}
+
 export function buildCrate(albums: readonly Album[], order: CrateOrder = "artist"): Crate {
   const groups = new Map<string, { artist: string; artistId?: string; albums: Album[]; credited: boolean }>();
   for (const album of albums) {

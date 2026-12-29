@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildCrate, crateAlbums, crateArtist, crateLetter, cratePrefixIndex } from "./crate";
+import { buildCrate, crateAlbums, crateArtist, crateLetter, cratePaletteArt, cratePrefixIndex } from "./crate";
 import { toAlbum, type Album } from "./spotify/types";
 
 const album = (id: string, name: string, artists: string, artistIds?: string[]): Album => ({
@@ -192,5 +192,42 @@ describe("crate order", () => {
     // No letters: the run is no longer in letter order, so a divider would lie.
     expect(crate.items.some((item) => item.kind === "letter")).toBe(false);
     expect(Object.keys(crate.letters)).toHaveLength(0);
+  });
+});
+
+describe("cratePaletteArt", () => {
+  const album = (id: string, extra: { spineImage?: string } = {}) => ({
+    id,
+    uri: `spotify:album:${id}`,
+    name: `Record ${id}`,
+    artists: "Autechre",
+    artistIds: ["artist-autechre"],
+    image: `https://i.scdn.co/image/large-${id}.jpg`,
+    ...extra,
+  });
+
+  /** The artist tab's own key, which is what the crate's spines are keyed by. */
+  const tabKey = (crate: ReturnType<typeof buildCrate>) =>
+    crate.items.find((item) => item.kind === "artist")?.key ?? "";
+
+  it("gives the palette the spine variant and the front the largest", () => {
+    const crate = buildCrate([album("1", { spineImage: "https://i.scdn.co/image/medium-1.jpg" })]);
+    expect(cratePaletteArt(crate).get(tabKey(crate))).toBe("https://i.scdn.co/image/medium-1.jpg");
+  });
+
+  it("keeps the largest for the record standing at the front, which is decoded anyway", () => {
+    const crate = buildCrate([
+      album("3", { spineImage: "https://i.scdn.co/image/medium-3.jpg" }),
+      { ...album("4", { spineImage: "https://i.scdn.co/image/medium-4.jpg" }), artists: "Boards of Canada", artistIds: ["artist-boc"] },
+    ]);
+    const front = tabKey(crate);
+    expect(cratePaletteArt(crate, front).get(front)).toBe("https://i.scdn.co/image/large-3.jpg");
+    // Every other spine still takes the small variant.
+    expect(cratePaletteArt(crate, front).get("artist:artist-boc")).toBe("https://i.scdn.co/image/medium-4.jpg");
+  });
+
+  it("falls back to the largest when the album arrived without a ladder", () => {
+    const crate = buildCrate([album("2")]);
+    expect(cratePaletteArt(crate).get(tabKey(crate))).toBe("https://i.scdn.co/image/large-2.jpg");
   });
 });

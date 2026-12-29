@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Album } from "./lib/spotify/types";
-import type { Crate, CrateItem } from "./lib/crate";
+import { cratePaletteArt, type Crate, type CrateItem } from "./lib/crate";
 import { Artwork } from "./Artwork";
 import {
   STRIP,
@@ -110,6 +110,11 @@ export function Crate({ crate, deckHeight, letterIndexStatus = "complete", onPul
   const entries = runFor(run, front, slots, sleeve);
   const frontItem = entries[0]?.item;
   const match = frontLetter(run, front);
+  // The palettes read the small variant, because a spine is a strip of ink and its colour does
+  // not need the 640. The exception is the record at the front: that sleeve is drawn at its
+  // largest anyway, so its palette reads the file already decoded rather than a second one.
+  const frontKey = frontItem?.kind === "artist" ? frontItem.key : undefined;
+  const paletteArt = useMemo(() => cratePaletteArt(crate, frontKey), [crate, frontKey]);
 
   const spineKeys = entries.filter((entry) => entry.item.kind === "artist").map((entry) => entry.item.key).join("|");
   useEffect(() => {
@@ -117,7 +122,7 @@ export function Crate({ crate, deckHeight, letterIndexStatus = "complete", onPul
     const pending = spineKeys.split("|").filter((key) => key && !palettes.has(key));
     if (!pending.length) return () => controller.abort();
     void Promise.all(pending.map(async (key) => {
-      const next = await sampleCoverPalette(art.get(key), controller.signal);
+      const next = await sampleCoverPalette(paletteArt.get(key), controller.signal);
       return next ? ([key, next] as const) : null;
     })).then((pairs) => {
       if (controller.signal.aborted) return;
@@ -130,7 +135,7 @@ export function Crate({ crate, deckHeight, letterIndexStatus = "complete", onPul
     return () => controller.abort();
     // palettes is read only to skip work already done; the keys decide when to run.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [art, spineKeys]);
+  }, [paletteArt, spineKeys]);
 
   const flipTo = useCallback((index: number) => {
     const next = clampFront(run, index);
