@@ -3,9 +3,11 @@
   width: 100%;
   /* The list is the reason people open this tab, so the tape gives up height first: it is
      capped against the window and never taller than a quarter of it. */
-  /* 900/260 is the drawing's aspect, so capping the width against the window height caps the
-     tape's height: it takes about a quarter of the window at most, and gives way before the list. */
-  max-width: min(720px, 100%, 90vh);
+  /* 520/200 is the drawing's aspect - a cassette is 2.6 to 1 - so the cap is a height budget
+     turned into a width through that ratio. Capping the width against 90vh was the same thing at
+     the old 3.46 aspect; at 2.6 the same width is a third taller, and the tape pushed the list
+     down past the quarter of the window it is allowed. */
+  max-width: min(720px, 100%, calc(2.6 * 28vh));
   margin: 4px auto 14px;
 }
 .top-tape svg { display: block; width: 100%; height: auto; filter: drop-shadow(0 6px 6px var(--shadow-ink-35)); }
@@ -19,13 +21,21 @@
 .top-tape-tooth { fill: #6f6a61; }
 .top-tape-spindle { fill: #2a2620; }
 .top-tape-hub.is-spinning { animation: top-tape-spin 2.6s linear infinite; }
-.top-tape-ribbon { stroke: #6b5433; stroke-width: 4; fill: none; }
-.top-tape-bridge { fill: #16181b; opacity: .9; stroke: #00000059; }
+/* The tape itself, seen through the notch: the one part of the drawing that is a colour of its own. */
+.top-tape-ribbon { stroke: #7d4a3a; stroke-width: 6; fill: none; }
+/* The counter window and the scale printed beside it. */
+.top-tape-counter { fill: #24272b; stroke: #0d0f11; stroke-width: 1.5; }
+.top-tape-scale { stroke: #b9b4a8; stroke-width: 1; fill: none; }
+.top-tape-tick { stroke: #8e887c; stroke-width: 1; fill: none; }
+.top-tape-scale-text { font-size: 7px; fill: #6a6459; letter-spacing: .06em; }
+/* The trapezoid along the bottom edge, and the tape that shows through it. */
+.top-tape-notch { fill: #17191c; stroke: #0d0f11; stroke-width: 1.5; }
+.top-tape-pocket { fill: #101214; stroke: #00000066; stroke-width: 1; }
 .top-tape-screws circle { fill: #5d564b; stroke: #2c2620; stroke-width: 1; }
 .top-tape-label { fill: #f7f8f8; stroke: #00000026; }
-.top-tape-title { font-size: 21px; font-weight: 800; fill: #1b1a17; letter-spacing: .01em; }
-.top-tape-count { font-size: 14px; fill: #4a463c; }
-.top-tape-side { font-size: 12px; fill: #6a6459; letter-spacing: .14em; }
+.top-tape-title { font-size: 15px; font-weight: 800; fill: #1b1a17; letter-spacing: .01em; }
+.top-tape-count { font-size: 9.5px; fill: #4a463c; }
+.top-tape-side { font-size: 8px; fill: #6a6459; letter-spacing: .14em; }
 
 @keyframes top-tape-spin {
   to { transform: rotate(360deg); }
