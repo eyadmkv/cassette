@@ -1,7 +1,7 @@
-0.13.4 is a beta, and it settles one rule: a cover fills a square sleeve the way print fills a label.
+0.14.0 is a beta, and it turns on the thing that has been sitting in the tree: your own music.
 
-Every sleeve box in the app draws the cover the same way now - the playlist's sleeve, the tape card's label and the tape's own window. The one box that is not square, the cassette's spine, still fits the whole cover inside it, because a spine is tall and a cover is not.
+Settings now has a folder panel. Point it at a folder of your own files and they stand on the shelf beside the Spotify albums as tapes: Cassette reads the tags, takes the artwork out of the files, and keeps an index on this computer. Nothing is uploaded and nothing is renamed, and a file it cannot read is listed with the reason rather than dropped quietly.
 
-You will not see a difference on any Spotify cover: every sleeve box in the app is square and every Spotify cover is square, so the two rules drew the same picture. What changes is a file on your own computer whose embedded art is not square. It now fills the sleeve instead of sitting inside it with paper above and below.
+Nothing about your Spotify library changes. The folder is a second place to look, not a replacement, and if you never open that panel you will not notice this release at all.
 
-A test holds the rule rather than the numbers: it reads the stylesheets, works out each artwork box's shape, requires a square box to fill and a tall one to fit, and refuses a new sleeve that has not been classified. It cannot see a sleeve that sets no rule at all, or the one box whose squareness is measured rather than declared, so the screenshots still matter for those.
+This has been off until now for one reason: no file had ever been played from a folder on a real Windows machine. The feature was finished and hidden. It is on now because the build you are holding is the first one where the screenshots and the shipped app are the same configuration, which means the evidence finally describes what you have. If a file does not play, that is the thing to tell me about, with the file's extension.
