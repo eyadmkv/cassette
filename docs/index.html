@@ -96,6 +96,29 @@ p:has(+ h2){display:none}
 @font-face{font-family:"Archivo fallback";src:local("Arial"),local("Helvetica Neue"),local("DejaVu Sans"),local("Liberation Sans");size-adjust:99.66%;ascent-override:88%;descent-override:21%;line-gap-override:0%}
 :root{--font-sans:"Archivo","Archivo fallback",ui-sans-serif,system-ui,sans-serif}
 
+/* ---- audit rule 16: shadows carry the page's own hues, not pure black ---- */
+/* Every shadow that was rgb(0 0 0) now takes a hue from what it falls on: a warm
+   ink (26 16 10) under the wood, the cabinet and the dark keys, a cool aluminium
+   grey (74 84 96) under the light keys and the aluminium frame. The red buttons
+   already carried their own red shadow and are untouched. */
+.key{--rest:0 4px 0 #8c949b,0 8px 14px rgb(74 84 96/.35)}
+.key-dark{--rest:0 4px 0 #050607,0 8px 14px rgb(26 16 10/.5)}
+.timeline{box-shadow:inset 0 1px 2px rgb(26 16 10/.62)}
+[class*="drop-shadow-[0_40px_60px"]{--tw-drop-shadow:drop-shadow(0 40px 60px rgb(26 16 10/.6))}
+[class*="shadow-[0_40px_80px_-20px"]{--tw-shadow:0 40px 80px -20px rgb(26 16 10/.5),inset 0 2px 0 rgb(255 255 255/.12)}
+[class*="shadow-[0_10px_16px"]{--tw-shadow:0 10px 16px rgb(26 16 10/.55),inset 0 2px 0 rgb(255 255 255/.18)}
+[class*="shadow-[0_50px_100px_-20px"]{--tw-shadow:0 50px 100px -20px rgb(18 10 6/.9),0 0 0 1px rgb(18 10 6/.6)}
+[class*="shadow-[0_40px_70px_-30px"]{--tw-shadow:0 40px 70px -30px rgb(74 84 96/.45),inset 0 2px 0 rgb(255 255 255/.6)}
+[class*="shadow-[inset_0_2px_6px_rgba(0,0,0,0.9)]"]{--tw-shadow:inset 0 2px 6px rgb(21 23 26/.9)}
+[class*="shadow-[inset_0_2px_6px_#000]"]{--tw-shadow:inset 0 2px 6px rgb(21 23 26/.9)}
+.shadow-lg{--tw-shadow:0 10px 15px -3px rgb(26 16 10/.18),0 4px 6px -4px rgb(26 16 10/.18)}
+.shadow-2xl{--tw-shadow:0 25px 50px -12px rgb(26 16 10/.35)}
+[class~="shadow-black/30"]{--tw-shadow-color:rgb(26 16 10/.3)}
+[class~="shadow-black/50"]{--tw-shadow-color:rgb(26 16 10/.5)}
+[class~="shadow-black/60"]{--tw-shadow-color:rgb(26 16 10/.6)}
+/* the cabinet's inner shadow is an inline style in the bundle, so it needs !important */
+[class~="bg-[#2c1e17]"]{box-shadow:inset 0 10px 40px rgb(26 16 10/.8)!important}
+
 </style>
   </head>
   <body>
