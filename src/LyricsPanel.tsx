@@ -1,7 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Track } from "./lib/playback";
 import { formatTime } from "./lib/format";
-import { fetchLyricsOutcome, type LyricsResult } from "./lib/lyrics/provider";
+import {
+  fetchLyricsCandidates,
+  fetchLyricsOutcome,
+  LYRICS_PROVIDER_ORDER,
+  type LyricsResult,
+} from "./lib/lyrics/provider";
+import {
+  readLyricsSourceChoice,
+  recommendSource,
+  writeLyricsSourceChoice,
+  type LyricsRecommendation,
+  type LyricsSourceChoice,
+} from "./lib/lyrics/sources";
 import { watchWindowVisibility, windowIsHidden } from "./lib/window-visibility";
 import {
   activeLineIndex,
@@ -42,6 +54,9 @@ export function LyricsPanel({ track, anchor, playing, onSeek, open, onSungLine, 
   const [following, setFollowing] = useState(true);
   const [activeIndex, setActiveIndex] = useState(-1);
   const [focusLine, setFocusLine] = useState(-1);
+  const [choice, setChoice] = useState<LyricsSourceChoice>(() => readLyricsSourceChoice(LYRICS_PROVIDER_ORDER));
+  const [comparing, setComparing] = useState(false);
+  const [recommendation, setRecommendation] = useState<LyricsRecommendation | null>(null);
   const panel = useRef<HTMLElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const lineElements = useRef(new Map<number, HTMLParagraphElement>());
@@ -86,7 +101,7 @@ export function LyricsPanel({ track, anchor, playing, onSeek, open, onSungLine, 
     // happened is worse than a miss.
     const controller = new AbortController();
     setStatus("loading");
-    void fetchLyricsOutcome(requestTrack, controller.signal)
+    void fetchLyricsOutcome(requestTrack, controller.signal, choice === "auto" ? null : choice)
       .then((outcome) => {
         if (controller.signal.aborted) return;
         if (outcome.state === "found") {
@@ -104,7 +119,7 @@ export function LyricsPanel({ track, anchor, playing, onSeek, open, onSungLine, 
         }
       });
     return () => controller.abort();
-  }, [requestTrack, attempt]);
+  }, [requestTrack, attempt, choice]);
 
   useEffect(() => {
     anchorRef.current = anchor;
@@ -336,6 +351,69 @@ export function LyricsPanel({ track, anchor, playing, onSeek, open, onSungLine, 
         <h2>Lyrics</h2>
         {result?.lines.length && timed && !following ? <button className="text lyrics-follow" onClick={followNow}>Follow</button> : null}
       </div>
+
+      {/* Which source the words come from, and which one is actually better for this record.
+          The choice is kept between songs; the judgement is made again for every track, because
+          a source that has the best sheet for one record may not have it for the next. */}
+      <div className="lyrics-source">
+        <label>
+          <span>Source</span>
+          <select
+            value={choice}
+            onChange={(event) => {
+              const next = event.target.value as LyricsSourceChoice;
+              setChoice(next);
+              writeLyricsSourceChoice(next);
+              setRecommendation(null);
+            }}
+          >
+            <option value="auto">Automatic</option>
+            {LYRICS_PROVIDER_ORDER.map((provider) => (
+              <option key={provider} value={provider}>{provider}</option>
+            ))}
+          </select>
+        </label>
+        <button
+          className="text lyrics-compare"
+          disabled={!requestTrack || comparing}
+          onClick={() => {
+            if (!requestTrack) return;
+            setComparing(true);
+            void fetchLyricsCandidates(requestTrack)
+              .then((candidates) => setRecommendation(recommendSource(requestTrack, candidates)))
+              .catch(() => setRecommendation({ ranked: [], best: null, summary: "The sources did not answer." }))
+              .finally(() => setComparing(false));
+          }}
+        >
+          {comparing ? "Checking every source…" : "Which source is better?"}
+        </button>
+      </div>
+
+      {recommendation ? (
+        <div className="lyrics-verdict">
+          <p role="status">{recommendation.summary}</p>
+          {recommendation.ranked.length > 1 ? (
+            <ul>
+              {recommendation.ranked.map((entry) => (
+                <li key={entry.provider}>
+                  <strong>{entry.source}</strong> {entry.reason}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {recommendation.best && recommendation.best.provider !== choice && choice !== "auto" ? (
+            <p className="fine">
+              You have {choice} chosen. It answered with a sheet that scores {recommendation.best.score > 0 ? "lower" : "the same or lower"} than {recommendation.best.source} for this track.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
+      {choice !== "auto" && result && result.provider && result.provider !== choice ? (
+        <p className="lyrics-status">
+          {choice} had nothing for this track, so these words come from {result.source}.
+        </p>
+      ) : null}
       {plainOnly ? (
         <p className="lyrics-status lyrics-plain" role="status">
           Words only: {result?.source} has no timing for this song, so the sheet will not follow along.

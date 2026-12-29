@@ -87,3 +87,36 @@
   .lyrics-panel { margin-top: 18px; padding: 14px; }
   .lyrics-viewport { height: 32vh; min-height: 160px; }
 }
+
+/* The source picker and the verdict sit above the sheet: one row, then a short answer when it
+   has been asked for. Nothing here changes the sheet's own scroll or spacing. */
+.lyrics-source {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 0 0 8px;
+  font-size: 12px;
+}
+.lyrics-source label { display: flex; align-items: center; gap: 6px; }
+.lyrics-source select {
+  font: inherit;
+  padding: 2px 4px;
+  border: 1px solid var(--color-border);
+  border-radius: 3px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+}
+.lyrics-compare { font-size: 12px; }
+
+.lyrics-verdict {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--color-accent);
+  background: #ffffff80;
+  font-size: 12px;
+  line-height: 18px;
+}
+.lyrics-verdict p { margin: 0 0 4px; }
+.lyrics-verdict ul { margin: 0; padding-left: 16px; }
+.lyrics-verdict li { margin: 2px 0; }

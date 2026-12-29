@@ -1,9 +1,14 @@
 import { fetchLyricsProvider, type LyricsProvider, type LyricsProviderResult } from "../native";
+import type { LyricsCandidate } from "./sources";
 import type { Track } from "../playback";
 
 export type LyricWord = { text: string; startMs: number; endMs: number };
 export type LyricLine = { text: string; startMs: number; endMs: number; words: LyricWord[] };
-export type LyricsResult = LyricsProviderResult & { lines: LyricLine[] };
+export type LyricsResult = LyricsProviderResult & {
+  lines: LyricLine[];
+  /** Which of the walk's sources answered. Absent on a result that came from somewhere else. */
+  provider?: LyricsProvider;
+};
 
 export const LYRICS_PROVIDER_ORDER: readonly LyricsProvider[] = [
   "LRCLIB",
@@ -319,7 +324,39 @@ export const LYRICS_ARABIC_HUNT_MS = 1_500;
  * The walk, with the difference between "nothing was found" and "nothing could be asked"
  * kept. A failure is not an absence: the panel has to be able to say which one it is.
  */
-export async function fetchLyricsOutcome(track: Track, signal?: AbortSignal): Promise<LyricsOutcome> {
+/**
+ * Ask every source, not just the first that answers.
+ *
+ * The walk stops at the first good sheet because that is what playing a song needs. A comparison
+ * needs all of them, so this asks in the same order and keeps everything that matched the track.
+ * It is only ever called when somebody asks for it: five requests per track is not something to
+ * do behind a record that is already playing.
+ */
+export async function fetchLyricsCandidates(
+  track: Track,
+  signal?: AbortSignal,
+): Promise<LyricsCandidate[]> {
+  const found: LyricsCandidate[] = [];
+  for (const provider of LYRICS_PROVIDER_ORDER) {
+    if (signal?.aborted) break;
+    try {
+      const result = await fetchLyricsProvider(provider, track);
+      if (!result || !matchesTrack(result, track, provider)) continue;
+      const lines = parseLyrics(result);
+      if (!lines.length) continue;
+      found.push({ provider, result: { ...result, lines, provider }, lines });
+    } catch {
+      // A public fallback that does not answer is expected, and is not a reason to stop.
+    }
+  }
+  return found;
+}
+
+export async function fetchLyricsOutcome(
+  track: Track,
+  signal?: AbortSignal,
+  preferred?: LyricsProvider | null,
+): Promise<LyricsOutcome> {
   let timedFallback: LyricsResult | null = null;
   let plainFallback: LyricsResult | null = null;
   let plainArabic: LyricsResult | null = null;
@@ -328,7 +365,12 @@ export async function fetchLyricsOutcome(track: Track, signal?: AbortSignal): Pr
   // A Latin track keeps the walk it had: first synced sheet wins, no waiting.
   const hunt = looksArabic(track);
   let huntDeadline = Infinity;
-  for (const provider of LYRICS_PROVIDER_ORDER) {
+  // A source the person chose is asked first; the rest of the walk still runs behind it, because
+  // a chosen source that has nothing for this track should not leave the song wordless.
+  const order: readonly LyricsProvider[] = preferred
+    ? [preferred, ...LYRICS_PROVIDER_ORDER.filter((provider) => provider !== preferred)]
+    : LYRICS_PROVIDER_ORDER;
+  for (const provider of order) {
     if (signal?.aborted) break;
     const remaining = Math.min(deadline, huntDeadline) - performance.now();
     // Keep already matched plain lyrics when the walk has no budget left.
@@ -340,7 +382,7 @@ export async function fetchLyricsOutcome(track: Track, signal?: AbortSignal): Pr
       if (!result || !matchesTrack(result, track, provider)) continue;
       const lines = parseLyrics(result);
       if (!lines.length) continue;
-      const matched = { ...result, lines };
+      const matched = { ...result, lines, provider };
       const arabic = isArabicScript(lines);
       if (result.format !== "plain") {
         if (arabic || !hunt) return { state: "found", result: matched };
