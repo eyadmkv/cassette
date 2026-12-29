@@ -28,7 +28,7 @@ export type LyricsProviderResult = {
 };
 
 /** Which answer the lyrics fetch gives: a timed lyric, nothing, or a failure. */
-let lyricsMode: "synced" | "plain" | "none" | "error" = "synced";
+let lyricsMode: "synced" | "plain" | "words" | "none" | "error" = "synced";
 export function setLyricsMode(mode: "synced" | "plain" | "none" | "error") {
   lyricsMode = mode;
 }
@@ -68,6 +68,24 @@ const metadata = (() => {
 export async function fetchLyricsProvider(): Promise<LyricsProviderResult | null> {
   if (lyricsMode === "error") throw new Error("provider unreachable");
   if (lyricsMode === "none") return null;
+  // Enhanced LRC, the shape lrc.red actually answers with: a mark per word inside the line. The
+  // deck sits at 0:42, so the third word of the line below is the one being sung.
+  if (lyricsMode === "words") {
+    return {
+      source: "lrc.red",
+      sourceHref: "https://lrc.red/s/EGA252500250",
+      format: "lrc",
+      lyrics: [
+        "[00:24.01]<00:24.01>الدنيا <00:24.70>مش <00:25.01>فاكراك، <00:25.94>وش <00:26.50>الطيبة <00:27.01>مش <00:27.48>نافع",
+        "[00:29.44]<00:29.44>جواك <00:30.00>كتير <00:30.38>يتقال <00:31.19>لكن <00:31.80>ما <00:32.12>حدش <00:32.67>سامع",
+        "[00:33.06]<00:33.06>(صوت)",
+        "[00:38.20]<00:38.20>تروح <00:40.10>لمين <00:42.40>ولو <00:44.60>حبيت <00:46.90>تقول",
+        "[00:49.10]<00:49.10>مين <00:51.30>هيسمعك <00:53.60>وأنت <00:55.80>بعيد",
+      ].join("\n"),
+      ...metadata,
+      isrc: null,
+    };
+  }
   // Words with no timing at all: the case that used to look like a broken sheet.
   if (lyricsMode === "plain") {
     return {

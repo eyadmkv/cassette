@@ -12,10 +12,12 @@ const result = (format: string, lyrics: string) => ({
 });
 
 describe("lyrics fallback contract", () => {
-  it("keeps the requested public-provider order and omits credentialed Genius", () => {
+  it("asks lrc.red first, keeps the public-provider order behind it, and omits credentialed Genius", () => {
+    // lrc.red leads because it answers with word timing, which is what lets the sheet light the
+    // word being sung. LRCLIB is the fallback behind it.
     expect(LYRICS_PROVIDER_ORDER).toEqual([
-      "LRCLIB",
       "lrc.red",
+      "LRCLIB",
       "BiniLyrics",
       "LyricsPlus",
       "Unison",

@@ -822,6 +822,12 @@ const screens: Record<string, () => React.ReactNode> = {
     setLyricsMode("none");
     return localDeck();
   },
+  // A sheet with word timing: the line being sung has one word lit, the words already sung in it
+  // behind, and the words still to come muted. That is the difference this screen exists to show.
+  "lyrics-words": () => {
+    setLyricsMode("words");
+    return deck();
+  },
   "lyrics-plain": () => {
     setLyricsMode("plain");
     return deck();
@@ -1247,6 +1253,21 @@ type Shot = Record<string, number | boolean | null>;
     sleeveBox: box(document.querySelector(".record-sleeve"))?.height ?? null,
     // What the lyric sheet is showing: how many lines, and whether any of them carry timing.
     lyricLines: document.querySelectorAll(".lyrics-line").length,
+    // The first line that has words: how many, and the empty space between each pair. A lost space
+    // between two Arabic words is not a typo, it is a different word, so this is measured rather
+    // than eyeballed.
+    lyricWords: (() => {
+      const line = Array.from(document.querySelectorAll(".lyrics-line"))
+        .find((element) => element.querySelectorAll(".lyrics-word").length > 1);
+      if (!line) return null;
+      const boxes = Array.from(line.querySelectorAll(".lyrics-word")).map((word) => word.getBoundingClientRect());
+      const gaps = boxes.slice(1).map((box, index) => {
+        const before = boxes[index];
+        const centres = Math.abs((box.left + box.right) / 2 - (before.left + before.right) / 2);
+        return Math.round(centres - (box.width + before.width) / 2);
+      });
+      return { count: boxes.length, gaps };
+    })(),
     lyricTimed: Array.from(document.querySelectorAll(".lyrics-line")).some((line) => {
       const label = line.getAttribute("aria-label") ?? "";
       return !/,\s*0:00$/.test(label);

@@ -50,12 +50,23 @@
   transition: color 180ms ease, opacity 180ms ease;
 }
 .lyrics-line.is-active { color: var(--color-ink); }
+/* A line whose source gives word timing does not light as a whole: the words still to come in it
+   stay muted, and the word being sung is the only thing at full strength. A source with line timing
+   only has no words to light, so it keeps the rule above and arrives as a line. */
+/* The three weights inside the line being sung, made with opacity so every colour stays one of the
+   vetted inks: the word being sung at full strength, the words already sung a step back, and the
+   words still to come further back again. Nothing outside that line is touched. */
+.lyrics-line.is-active:has(.lyrics-word.is-current) .lyrics-word.is-sung { opacity: .78; }
+.lyrics-line.is-active:has(.lyrics-word.is-current) .lyrics-word:not(.is-sung):not(.is-current) { opacity: .5; }
 /* A line with no word timing still arrives rather than switching. */
 .lyrics-line.is-active:not(:has(.lyrics-word.is-current)) { animation: lyrics-line-in 200ms ease-out; }
 @keyframes lyrics-line-in { from { opacity: .55; } to { opacity: 1; } }
 .lyrics-word { white-space: pre-wrap; transition: color 140ms linear; }
-.lyrics-word + .lyrics-word { margin-left: .28em; }
-.lyrics-word.is-sung { color: var(--color-accent-text); }
+/* The gap between two words goes on the side the line reads from. A physical margin-left put it
+   between the second and third words of a right-to-left line and left the first two joined, which
+   in Arabic is not a missing space, it is a different word. */
+.lyrics-word + .lyrics-word { margin-inline-start: .28em; }
+
 /* The word being sung fills across its own start and end. The panel sets the duration and
    a delay counted from the word's start, negative when the song is already inside it, so the
    browser paints the right progress at once and runs the rest without any script per frame. */

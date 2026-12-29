@@ -12,8 +12,10 @@ export type LyricsResult = LyricsProviderResult & {
 };
 
 export const LYRICS_PROVIDER_ORDER: readonly LyricsProvider[] = [
-  "LRCLIB",
+  // lrc.red first: it answers with word timing, so the panel can light the word being sung rather
+  // than the whole line. LRCLIB stays behind it as the fallback he asked for.
   "lrc.red",
+  "LRCLIB",
   "BiniLyrics",
   "LyricsPlus",
   "Unison",
