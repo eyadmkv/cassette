@@ -18,6 +18,8 @@ export type Album = {
   spineImage?: string;
   /** The cover variant for a 48px row thumbnail in search. */
   thumbImage?: string;
+  /** The cover variant for the 160px lead card at the head of a search. */
+  leadImage?: string;
   /** When the album was saved, as Spotify sent it. Only saved albums have one. */
   addedAt?: string;
   /**
@@ -34,6 +36,8 @@ export type Artist = {
   image?: string;
   /** The image variant for a 48px row thumbnail in search. */
   thumbImage?: string;
+  /** The image variant for the 160px lead card at the head of a search. */
+  leadImage?: string;
   popularity?: number;
   genres: string[];
 };
@@ -49,6 +53,8 @@ export type Playlist = {
   spineImage?: string;
   /** The cover variant for a 48px row thumbnail in search. */
   thumbImage?: string;
+  /** The cover variant for the 160px lead card at the head of a search. */
+  leadImage?: string;
   trackCount?: number;
 };
 
@@ -111,6 +117,15 @@ export function thumbImage(value: unknown): string | undefined {
   return imageAtLeast(value, 96);
 }
 
+/**
+ * Pick a cover variant for the lead card at the head of a search: 160px drawn at 2x is 320, and
+ * the 300 variant is the nearest below it. The 640 is what `image` carries, and using it here
+ * spends four times the bytes of the one image every result leads with for pixels nobody sees.
+ */
+export function leadImage(value: unknown): string | undefined {
+  return imageAtLeast(value, 300);
+}
+
 const namesOf = (value: unknown): string =>
   arr(value)
     .map((entry) => (isRecord(entry) ? text(entry.name) : undefined))
@@ -165,6 +180,7 @@ export function toTrack(raw: unknown, fallbackAlbum?: unknown): Track | null {
     albumId: isRecord(album) && text(album.uri) ? text(album.uri) : undefined,
     discNumber: Number.isInteger(discNumber) && (discNumber ?? 0) >= 1 ? discNumber : undefined,
     artworkUrl: isRecord(album) ? bestImage(album.images) : undefined,
+    leadArtworkUrl: isRecord(album) ? leadImage(album.images) : undefined,
     spotifyUrl: spotifyContentUrl(externalUrls?.spotify),
     durationMs,
     isrc: text(externalIds?.isrc),
@@ -192,6 +208,7 @@ export function toAlbum(raw: unknown): Album | null {
     image: bestImage(raw.images),
     spineImage: spineImage(raw.images),
     thumbImage: thumbImage(raw.images),
+    leadImage: leadImage(raw.images),
     artistIds: idsOf(raw.artists),
   };
 }
@@ -215,6 +232,7 @@ export function toArtist(raw: unknown): Artist | null {
     name,
     image: bestImage(raw.images),
     thumbImage: thumbImage(raw.images),
+    leadImage: leadImage(raw.images),
     popularity: num(raw.popularity),
     genres: arr(raw.genres).filter((g): g is string => typeof g === "string"),
   };
@@ -237,6 +255,7 @@ export function toPlaylist(raw: unknown): Playlist | null {
     image: bestImage(raw.images),
     spineImage: spineImage(raw.images),
     thumbImage: thumbImage(raw.images),
+    leadImage: leadImage(raw.images),
     trackCount: counts ? num(counts.total) : undefined,
   };
 }

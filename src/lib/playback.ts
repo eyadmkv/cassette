@@ -10,6 +10,8 @@ export type Track = {
   /** The source album's disc number, when supplied. */
   discNumber?: number;
   artworkUrl?: string;
+  /** The artwork variant for the 160px lead card at the head of a search. */
+  leadArtworkUrl?: string;
   /** Spotify's own web URL, when present in the source payload. */
   spotifyUrl?: string;
   durationMs: number;

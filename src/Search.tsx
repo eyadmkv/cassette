@@ -52,6 +52,8 @@ type Entry = {
   image?: string;
   /** The same picture at the size a 48px row draws, so a row does not load the lead's cover. */
   thumbImage?: string;
+  /** The same picture at the size the 160px lead card draws, which is smaller than the cover. */
+  leadImage?: string;
 };
 
 const emptyResults = (): Results => ({ tracks: [], artists: [], albums: [], playlists: [] });
@@ -79,6 +81,7 @@ const artistEntry = (artist: Artist): Entry => ({
     typeof artist.popularity === "number" ? `Artist · popularity ${artist.popularity}` : "Artist",
   image: artist.image,
   thumbImage: artist.thumbImage,
+  leadImage: artist.leadImage,
 });
 
 const albumEntry = (album: Album): Entry => ({
@@ -91,6 +94,7 @@ const albumEntry = (album: Album): Entry => ({
     .join(" · "),
   image: album.image,
   thumbImage: album.thumbImage,
+  leadImage: album.leadImage,
 });
 
 const playlistEntry = (playlist: Playlist): Entry => ({
@@ -107,6 +111,7 @@ const playlistEntry = (playlist: Playlist): Entry => ({
     .join(" · "),
   image: playlist.image,
   thumbImage: playlist.thumbImage,
+  leadImage: playlist.leadImage,
 });
 
 /**
@@ -519,7 +524,8 @@ export function Search({
 
           {leadTrack && (
             <div className="s-lead">
-              {leadTrack.artworkUrl && thumb(leadTrack.artworkUrl, "s-lead-art")}
+              {leadTrack.artworkUrl &&
+                thumb(leadTrack.leadArtworkUrl ?? leadTrack.artworkUrl, "s-lead-art")}
               <div className="s-lead-text">
                 <strong className="s-lead-name">{leadTrack.title}</strong>
                 <span className="s-meta">{trackMeta(leadTrack)}</span>
@@ -536,9 +542,9 @@ export function Search({
 
           {leadEntry && (
             <div className="s-lead">
-              {leadEntry.image &&
+              {(leadEntry.leadImage ?? leadEntry.image) &&
                 thumb(
-                  leadEntry.image,
+                  leadEntry.leadImage ?? leadEntry.image,
                   leadKind === "artists" ? "s-lead-art s-round" : "s-lead-art",
                 )}
               <div className="s-lead-text">

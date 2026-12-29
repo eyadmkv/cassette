@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bestImage, imageAtLeast, pageOf, spineImage, thumbImage, toAlbum, toArtist, toPlaylist, toTrack, unwrapEntry } from "./types";
+import { bestImage, imageAtLeast, leadImage, pageOf, spineImage, thumbImage, toAlbum, toArtist, toPlaylist, toTrack, unwrapEntry } from "./types";
 
 describe("track mapping", () => {
   it("maps a complete track", () => {
@@ -139,6 +139,9 @@ describe("images and pages", () => {
     ];
     // A 48px row at 2x wants 96 device pixels: the 300 is the smallest that covers it.
     expect(thumbImage(ladder)).toBe("medium.jpg");
+    // The 160px lead card at 2x wants 320, and the 300 is the nearest below it: the 640 would be
+    // four times the bytes for pixels the card never shows.
+    expect(leadImage(ladder)).toBe("medium.jpg");
     expect(imageAtLeast(ladder, 320)).toBe("large.jpg");
     // Nothing big enough: the largest is still better than nothing.
     expect(imageAtLeast([{ url: "only.jpg", width: 64, height: 64 }], 240)).toBe("only.jpg");
@@ -158,6 +161,9 @@ describe("images and pages", () => {
     expect(album?.image).toBe("large.jpg");
     expect(album?.spineImage).toBe("medium.jpg");
     expect(album?.thumbImage).toBe("medium.jpg");
+    expect(album?.leadImage).toBe("medium.jpg");
+    expect(artist?.leadImage).toBe("medium.jpg");
+    expect(playlist?.leadImage).toBe("medium.jpg");
     expect(artist?.thumbImage).toBe("medium.jpg");
     // A playlist tape has the same 110px face an album tape has.
     expect(playlist?.spineImage).toBe("medium.jpg");
