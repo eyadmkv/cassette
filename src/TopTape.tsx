@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { tapeCountLabel } from "./lib/tape-count";
 import "./tape-top.css";
 
 /**
@@ -35,6 +36,7 @@ const HUB = 10;
 export function TopTape({
   count,
   total,
+  more = false,
   progress,
   spinning,
   shell = LIKED_SHELL,
@@ -44,8 +46,10 @@ export function TopTape({
 }: {
   /** How many songs are on the tape as far as the page knows. */
   count: number;
-  /** The whole collection, when it is larger than what has loaded. */
+  /** The whole collection, when Spotify sent a size for it. */
   total?: number | null;
+  /** Whether the collection has more rows than have loaded, so a partial list can say so. */
+  more?: boolean;
   /** How far down the list the reader is, 0 at the top and 1 at the end. */
   progress: number;
   /** True only while a song from this collection is playing. */
@@ -79,7 +83,7 @@ export function TopTape({
   // other way round. That is the whole of the motion, and it is tied to reading, not a timer.
   const leftRadius = reduced ? 17 : 25 - 16 * wound;
   const rightRadius = reduced ? 17 : 9 + 16 * wound;
-  const label = total && total > count ? `${count} of ${total} songs` : `${count} ${count === 1 ? "song" : "songs"}`;
+  const label = tapeCountLabel(count, total, more);
 
   const spool = (cx: number, radius: number, spin: boolean) => (
     <g>

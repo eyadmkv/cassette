@@ -12,6 +12,7 @@ import { Crate } from "./Crate";
 import { buildCrate, type CrateOrder } from "./lib/crate";
 import { crateRun } from "./lib/crate-layout";
 import { TopTape } from "./TopTape";
+import { tapeCount } from "./lib/tape-count";
 import { LikedDetail } from "./LikedDetail";
 import { sampleCoverPalette } from "./lib/spine-art";
 import type { Palette } from "./lib/palette";
@@ -865,6 +866,9 @@ function LikedTracks({
   if (loaded.state === "loading") return <p role="status">Loading your saved songs…</p>;
   if (loaded.state === "error") return <PageError loaded={loaded} onOpenSettings={() => onOpen({ name: "settings" })} />;
   const songs = loaded.data.items.filter((song) => !removed.includes(song.id));
+  // The tape's head gets the collection's real size and whether it is still partial, rather than
+  // the loaded count dressed up as the whole thing.
+  const tape = tapeCount(loaded.data, songs.length);
   const hoveredTrack = hovered ? (songs.find((song) => song.id === hovered) ?? null) : null;
   // The collection's card stands for all of it, so it shows the first few covers rather than one.
   const covers = songs
@@ -891,8 +895,9 @@ function LikedTracks({
   return (
     <>
       <TopTape
-        count={songs.length}
-        total={loaded.data.next === null ? null : undefined}
+        count={tape.count}
+        total={tape.total}
+        more={tape.more}
         progress={progress}
         spinning={Boolean(currentUri && songs.some((song) => song.id === currentUri))}
         shell={palette?.accent}
