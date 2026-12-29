@@ -4,6 +4,7 @@ import type { AuthState } from "./lib/session";
 import type { PlaybackSnapshot } from "./lib/playback";
 import type { UpdateState } from "./lib/update";
 import { clientIdPattern, redirectUri } from "./lib/spotify/auth";
+import { transportShortcutSentence } from "./lib/shortcuts";
 import {
   chooseSoloistExecutable,
   openExternal,
@@ -726,8 +727,8 @@ export function Settings({
       <div className="panel">
         <h2>Keyboard</h2>
         <p>
-          Space: play or pause. Ctrl + Left or Right: previous or next track. Neither applies while a
-          button, a field or a tape has focus.
+          {transportShortcutSentence()} None of them applies while a button, a field or a tape has
+          focus.
         </p>
         <p>
           On the shelf: arrow keys move between tapes and planks, Home and End go to the first and last
