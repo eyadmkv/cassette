@@ -69,7 +69,8 @@
       }
     },
     "resources": [
-      "../src/assets/fonts/OFL.txt"
+      "../src/assets/fonts/OFL.txt",
+      "../src/assets/fonts/noto-sans-arabic-OFL.txt"
     ],
     "createUpdaterArtifacts": true
   },

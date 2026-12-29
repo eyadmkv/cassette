@@ -1,9 +1,15 @@
 #!/usr/bin/env node
 /**
- * The landing page's version is package.json's version.
+ * The version a reader sees is package.json's version.
  *
- *   node scripts/sync-landing-version.mjs           # write package.json's version into docs/index.html
- *   node scripts/sync-landing-version.mjs --check   # fail when the page and package.json disagree
+ *   node scripts/sync-landing-version.mjs           # write package.json's version into the page and the README
+ *   node scripts/sync-landing-version.mjs --check   # fail when either says something else
+ *
+ * Two places quote the version to a person: docs/index.html, which the Pages workflow rewrites on
+ * every deploy, and README.md, which nothing rewrote - so it said 0.11.0 while the build said
+ * 0.11.3. The README is checked by the release workflow now, which means a tag whose README has
+ * drifted fails instead of shipping: a refusal, not a rewrite, because the README is read in the
+ * repository and a workflow that commits back to main is a second thing that can go wrong.
  *
  * docs/index.html is a hand-built bundle published straight out of docs/, with no build step in
  * front of it. The version lives in one constant (`Bu="0.10.0"`), and the badge, the download
@@ -70,12 +76,59 @@ export function withVersion(html, version) {
   return html.replace(assignment, `${name}="${version}"`);
 }
 
+/** The README's own line: `Current version: 1.2.3.` */
+const README_LINE = /^Current version: (\d+\.\d+\.\d+)\.$/m;
+
+export function readmeVersion(markdown) {
+  const match = markdown.match(README_LINE);
+  if (!match) {
+    throw new Error(
+      "README.md no longer carries a line saying `Current version: 1.2.3.`; update README_LINE in scripts/sync-landing-version.mjs.",
+    );
+  }
+  return match[1];
+}
+
+export function withReadmeVersion(markdown, version) {
+  if (!SEMVER.test(version)) throw new Error(`"${version}" is not a version of the form 1.2.3`);
+  return markdown.replace(README_LINE, `Current version: ${version}.`);
+}
+
 async function main(argv) {
+  // The page is rewritten by the Pages workflow on every deploy, so it is not required to match in
+  // the repository. The README is read here, in the repository, so a drifted README is refused.
+  const checkReadme = argv.includes("--check-readme");
   const check = argv.includes("--check");
   const pkg = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
+  const readmePath = join(root, "README.md");
+  const readme = await readFile(readmePath, "utf8");
+  const saidInReadme = readmeVersion(readme);
   const pagePath = join(root, "docs/index.html");
   const page = await readFile(pagePath, "utf8");
   const { version } = findVersionConstant(page);
+
+  if (checkReadme) {
+    if (saidInReadme !== pkg.version) {
+      console.error(
+        `README.md says ${saidInReadme}; package.json says ${pkg.version}. ` +
+          "Run node scripts/sync-landing-version.mjs to take the README's version from package.json.",
+      );
+      return 1;
+    }
+    console.log(`README.md says ${saidInReadme}, which is package.json's version.`);
+    return 0;
+  }
+  if (check && saidInReadme !== pkg.version) {
+    console.error(
+      `README.md says ${saidInReadme}; package.json says ${pkg.version}. ` +
+        "Run node scripts/sync-landing-version.mjs to take the README's version from package.json.",
+    );
+    return 1;
+  }
+  if (!check && saidInReadme !== pkg.version) {
+    await writeFile(readmePath, withReadmeVersion(readme, pkg.version));
+    console.log(`README.md: ${saidInReadme} -> ${pkg.version}`);
+  }
 
   if (version === pkg.version) {
     console.log(`docs/index.html already says ${version}, which is package.json's version.`);

@@ -4,7 +4,7 @@ A desktop music player for Windows that plays your Spotify library and draws it 
 
 Cassette is written by one person, Eyad Mohammed. It is in **beta**. Some of it is unfinished and some of it breaks, and the rough parts are listed further down rather than left for you to find.
 
-Current version: 0.11.0.
+Current version: 0.11.3.
 
 ![The shelf](docs/images/library.png)
 
@@ -149,6 +149,8 @@ That writes an NSIS `.exe` and an `.msi`. CI, the release path and what each run
 
 MIT. See [LICENSE](LICENSE).
 
-The Archivo typeface ships under the SIL Open Font License, and its licence travels with the installer. See [OFL.txt](src/assets/fonts/OFL.txt).
+The Archivo and Noto Sans Arabic typefaces ship under the SIL Open Font License, and both
+licences travel with the installer. See [OFL.txt](src/assets/fonts/OFL.txt) and
+[noto-sans-arabic-OFL.txt](src/assets/fonts/noto-sans-arabic-OFL.txt).
 
 Cassette is an independent project. It is not affiliated with, endorsed by or sponsored by Spotify.
