@@ -36,6 +36,10 @@ export function NowPlaying({
 }) {
   const deck = useRef<HTMLElement>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+  // A step in the transport, so the tape winds to where it now is instead of cutting to it.
+  const [wind, setWind] = useState<{ direction: 1 | -1; seq: number; at: number } | null>(null);
+  const step = (direction: 1 | -1) =>
+    setWind((was) => ({ direction, seq: (was?.seq ?? 0) + 1, at: Date.now() }));
   const [sungLine, setSungLine] = useState<{ text: string; startMs: number } | null>(null);
   const [plainLyrics, setPlainLyrics] = useState(false);
   const { current, previous } = useTrackTransition(track, deck);
@@ -108,6 +112,9 @@ export function NowPlaying({
             track={current}
             previous={previous}
             progress={duration ? Math.min(position / duration, 1) : 0}
+            duration={duration}
+            anchor={snapshot.positionAnchor ?? null}
+            wind={wind}
             playing={playing}
             sungLine={sungLine?.text ?? null}
             onOpenLyrics={() => setSheetOpen(true)}
@@ -187,7 +194,10 @@ export function NowPlaying({
             className="key"
             aria-label="Previous track"
             disabled={!ready}
-            onClick={() => void run(engine?.previous())}
+            onClick={() => {
+              step(-1);
+              void run(engine?.previous());
+            }}
           >
             Back
           </button>
@@ -203,7 +213,10 @@ export function NowPlaying({
             className="key"
             aria-label="Next track"
             disabled={!ready}
-            onClick={() => void run(engine?.next())}
+            onClick={() => {
+              step(1);
+              void run(engine?.next());
+            }}
           >
             Next
           </button>
