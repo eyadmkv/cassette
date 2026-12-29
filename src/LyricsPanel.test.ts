@@ -17,18 +17,30 @@ const SHEET = [
   "[00:30.00]<00:30.00>Is <00:30.32>it <00:30.54>wickedness",
 ].join("\n");
 
+// A plain LRC: a stamp on every line and no marks inside them, which is what most files are.
+const LINE_ONLY = [
+  "[00:24.01]الدنيا مش فاكراك",
+  "[00:30.00]Is it wickedness",
+].join("\n");
+
+/** Which sheet the stubbed walk answers with; a test sets it before rendering. */
+const sheet = vi.hoisted(() => ({ text: "" }));
+
 vi.mock("./lib/lyrics/provider", async (importOriginal) => {
   const actual = await importOriginal<typeof ProviderModule>();
-  const base = { source: "lrc.red", sourceHref: "https://lrc.red/s/probe", format: "lrc", lyrics: SHEET };
-  const result = { ...base, lines: actual.parseLyrics(base) } as LyricsResult;
   return {
     ...actual,
-    fetchLyricsOutcome: async () => ({ state: "found", result }),
+    fetchLyricsOutcome: async () => {
+      const base = { source: "lrc.red", sourceHref: "https://lrc.red/s/probe", format: "lrc", lyrics: sheet.text };
+      const result = { ...base, lines: actual.parseLyrics(base) } as LyricsResult;
+      return { state: "found", result };
+    },
     fetchLyricsCandidates: async () => [],
   };
 });
 
-async function render() {
+async function render(text = SHEET) {
+  sheet.text = text;
   const { LyricsPanel } = await import("./LyricsPanel");
   const track = {
     id: "spotify:track:probe", title: "تروح لمين", artist: "Lege-Cy", album: "probe",
@@ -44,6 +56,7 @@ async function render() {
   const lines = Array.from(host.querySelectorAll("p.lyrics-line"));
   return {
     host,
+    status: Array.from(host.querySelectorAll("p.lyrics-status")).map((node) => node.textContent ?? ""),
     arabic: lines.find((line) => (line.textContent ?? "").includes("الدنيا")),
     latin: lines.find((line) => (line.textContent ?? "").includes("wickedness")),
   };
@@ -80,5 +93,21 @@ describe("the word separator", () => {
     // The label carries the line as the sheet wrote it: one space between words, none doubled.
     expect(label).toBe("الدنيا مش فاكراك, 0:24");
     expect(label.includes("  ")).toBe(false);
+  });
+});
+
+describe("a sheet with line timing and no word timing", () => {
+  it("says so, instead of leaving the emphasis to look stuck", async () => {
+    const { status, arabic } = await render(LINE_ONLY);
+    expect(arabic).toBeTruthy();
+    // The line still renders and still follows by line; what is missing is the word emphasis,
+    // and nothing used to say so - the sheet simply never lit a word and looked broken.
+    expect(status.join(" ")).toMatch(/Lines only: .* no word timing .* the words do not light one at a time/);
+    expect(status.join(" ")).not.toMatch(/Words only/);
+  });
+
+  it("does not say it for a sheet whose words carry timing", async () => {
+    const { status } = await render();
+    expect(status.join(" ")).not.toMatch(/Lines only/);
   });
 });
