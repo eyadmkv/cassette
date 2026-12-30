@@ -24,12 +24,21 @@ describe("the local library when a build switches it off", () => {
     expect(readAlbums).not.toHaveBeenCalled();
   });
 
-  it("is on in the build that ships, and the harness agrees with it", () => {
-    // The flag is only worth having if the two builds answer deliberately, so both answers are
-    // read out of the configs rather than assumed.
+  it("is off in the build that ships, and the harness shoots that build", () => {
+    // The flag is only worth having if the build answers deliberately, so both answers are read
+    // out of the configs rather than assumed. The harness answers the same way as the app: a still
+    // of a feature the shipped build hides is a still of a configuration nobody runs.
     const app = readFileSync(new URL("../../../vite.config.ts", import.meta.url), "utf8");
     const harness = readFileSync(new URL("../../../scripts/ui-shots/vite.config.mjs", import.meta.url), "utf8");
-    expect(app).toMatch(/__LOCAL_LIBRARY__:\s*"true"/);
-    expect(harness).toMatch(/__LOCAL_LIBRARY__:\s*"true"/);
+    expect(app).toMatch(/__LOCAL_LIBRARY__:\s*"false"/);
+    expect(harness).toMatch(/__LOCAL_LIBRARY__:\s*"false"/);
+  });
+
+  it("says the same thing in the half that grants the folder to the player", () => {
+    // The asset protocol scope is granted from Rust, and a grant is not something a screen can take
+    // back. A build whose two halves disagree is a shelf of tapes whose files the player cannot
+    // open, so the disagreement is a red test rather than a bug report.
+    const rust = readFileSync(new URL("../../../src-tauri/src/local.rs", import.meta.url), "utf8");
+    expect(rust).toMatch(/LOCAL_LIBRARY_ENABLED: bool = false/);
   });
 });
