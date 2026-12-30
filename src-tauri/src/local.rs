@@ -21,6 +21,23 @@ pub mod tags;
 use pure::{AlbumSummary, ManifestEntry};
 use scan::{Index, LocalTrack, ScanReport};
 
+/// Whether this build offers the local library.
+///
+/// The interface has the same answer at build time (`__LOCAL_LIBRARY__` in `vite.config.ts`),
+/// because a screen decides what to draw before it runs. This one exists for the half a screen
+/// cannot reach: the asset protocol scope is granted from here, and a grant is not something the
+/// interface can take back. With the feature off and this left on, a folder remembered from an
+/// earlier run would still be readable by the webview, for a feature nobody can turn on.
+///
+/// Off is the shipped state again. Turning it on is this line and the flag in `vite.config.ts`, and
+/// the two have to agree: with the interface on and this off, the shelf lists tapes whose files the
+/// player cannot open. `src/lib/local/feature.test.ts` reads both and fails if they disagree.
+pub const LOCAL_LIBRARY_ENABLED: bool = false;
+
+/// What a command answers while the build does not offer the local library. Nothing in the
+/// interface reaches these, so this is for the person who finds them anyway.
+const OFF: &str = "Local files are switched off in this build.";
+
 /// What the person chose, remembered so a scan never asks twice.
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct Settings {
@@ -100,6 +117,11 @@ pub fn allow_folder(app: &tauri::AppHandle, folder: &str) -> Result<(), String> 
 
 /// Allow the folder an earlier run remembered, so a restart does not lose the player's access.
 pub fn allow_stored_folder(app: &tauri::AppHandle) -> Result<(), String> {
+    // Nothing is allowed while the feature is off. The scope is not remembered on disk, so a launch
+    // that skips this leaves a folder from an earlier run unreadable, which is what off means.
+    if !LOCAL_LIBRARY_ENABLED {
+        return Ok(());
+    }
     let store = Store::new(app)?;
     match store.read_settings().folder {
         Some(folder) => allow_folder(app, &folder),
@@ -110,6 +132,11 @@ pub fn allow_stored_folder(app: &tauri::AppHandle) -> Result<(), String> {
 /// Ask for the folder the local library lives in, and remember it.
 #[tauri::command]
 pub async fn local_pick_folder(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    // The pick is the only way a folder gets chosen, and it is also the first grant: refusing here
+    // keeps the asset protocol scope empty in a build that does not offer the feature.
+    if !LOCAL_LIBRARY_ENABLED {
+        return Err(OFF.to_string());
+    }
     let handle = app.clone();
     // The dialog blocks, so it is not run on the thread that draws the window.
     let picked =
@@ -142,6 +169,11 @@ pub async fn local_pick_folder(app: tauri::AppHandle) -> Result<Option<String>, 
 /// Scan the chosen folder. A second scan of an unchanged folder opens no files.
 #[tauri::command]
 pub async fn local_scan(app: tauri::AppHandle) -> Result<ScanReport, String> {
+    // A scan re-grants the folder, so it is the second way the scope gets filled. Off means it does
+    // not run at all rather than running and reporting nothing.
+    if !LOCAL_LIBRARY_ENABLED {
+        return Err(OFF.to_string());
+    }
     let store = Store::new(&app)?;
     let Some(folder) = store.read_settings().folder else {
         return Err("No folder has been chosen yet.".to_string());

@@ -6,14 +6,14 @@
  * where it is - a feature that has been deleted has to be rebuilt, and this one is coming back as
  * soon as he has heard a track play - so turning it on is this line and nothing else.
  *
- * On is the shipped state from 0.14.0. While it was off, off was the shipped state and the rule was
- * that there is no greyed-out control and no empty row: a disabled button invites a bug report, an
- * absent one does not. Both halves are the same rule read in the other direction, and the flag is
- * what the two builds disagree about, not what the screens do.
+ * Off is the shipped state again: 0.14.0 turned it on so there would be a build that could prove a
+ * file plays, and nobody has reported one that does. The rule while it is off is the one it always
+ * was - no greyed-out control and no empty row, because a disabled button invites a bug report and
+ * an absent one does not. The flag is what the two states disagree about, not what the screens do.
  */
-/** The build's answer. The app's own build leaves it undefined, which is off; the screenshot
-    harness defines it true, because a still of a feature nobody can reach is not evidence about
-    the build that ships. */
+/** The build's answer. The app's own build defines it false, and the screenshot harness defines it
+    false too, because a still of a feature the shipped build hides is a still of a configuration
+    nobody runs. A build that leaves the global absent also reads off. */
 declare const __LOCAL_LIBRARY__: boolean | undefined;
 
 export const LOCAL_LIBRARY_ENABLED = typeof __LOCAL_LIBRARY__ === "undefined" ? false : __LOCAL_LIBRARY__;

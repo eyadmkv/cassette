@@ -7,9 +7,10 @@ import react from "@vitejs/plugin-react";
 const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version: string };
 
 export default defineConfig({
-  // The local library ships on from 0.14.0. The flag stays because it is still one line to turn
-  // the feature off again, and because the harness and the app have to answer the same way.
-  define: { __APP_VERSION__: JSON.stringify(version), __LOCAL_LIBRARY__: "true" },
+  // The local library is off in the build that ships again: 0.14.0 turned it on so there would be
+  // a build that could prove a file plays, and no proof came back. The answer is written out rather
+  // than left absent, so a build says off instead of saying nothing.
+  define: { __APP_VERSION__: JSON.stringify(version), __LOCAL_LIBRARY__: "false" },
   plugins: [react()],
   clearScreen: false,
   server: { host: "127.0.0.1", port: 1420, strictPort: true },
